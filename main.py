@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -392,3 +392,125 @@ def xem_gia_von():
         {"san_pham_id": san_pham_id, "gia_von": gia, "goi_y": goi_y_cac_sp.get(san_pham_id)}
         for san_pham_id, gia in gia_von_cac_sp.items()
     ]
+
+
+# ---------------------------------------------------------------------------
+# Bảng giá
+# ---------------------------------------------------------------------------
+
+# Hình dạng khi thêm hoặc đổi tên một bảng giá
+class BangGiaNhap(BaseModel):
+    ten_bang_gia: str = ""
+
+
+# Hình dạng khi đặt giá của một sản phẩm ở một đơn vị.
+# ten_don_vi để trống là đơn vị chính. gia để trống (null) nghĩa là chưa nhập giá;
+# khong_ban = true là cố ý không bán đơn vị này (chỉ dành cho đơn vị quy đổi).
+class DatGiaNhap(BaseModel):
+    san_pham_id: int
+    ten_don_vi: str = ""
+    gia: float | None = None
+    khong_ban: bool = False
+
+
+# Hình dạng khi thêm một sản phẩm vào bảng giá tự tạo
+class SanPhamTrongBangNhap(BaseModel):
+    san_pham_id: int
+
+
+# Đọc lại dòng của một sản phẩm trong bảng giá, kèm tổng số dòng đang lỗ (giá thấp hơn giá vốn).
+# Sau mỗi lần sửa, trang dùng kết quả này để cập nhật đúng dòng đó và thanh thông báo.
+def doc_dong_san_pham_trong_bang(bang_gia_id, san_pham_id):
+    ket_noi = mo_ket_noi()
+    try:
+        noi_dung = bang_gia.doc_noi_dung_bang_gia(ket_noi, bang_gia_id)
+    finally:
+        ket_noi.close()
+    dong = next((d for d in noi_dung["san_pham"] if d["san_pham_id"] == san_pham_id), None)
+    return {"so_dong_lo": noi_dung["so_dong_lo"], "san_pham": dong}
+
+
+# Danh sách các bảng giá: hai bảng mặc định lên trước, rồi các bảng tự tạo
+@app.get("/bang-gia")
+def tim_cac_bang_gia():
+    ket_noi = mo_ket_noi()
+    try:
+        return bang_gia.doc_cac_bang_gia(ket_noi)
+    finally:
+        ket_noi.close()
+
+
+# Nội dung một bảng giá: các sản phẩm kèm giá vốn, giá, bảng con đơn vị quy đổi, gợi ý và cờ báo lỗ
+@app.get("/bang-gia/{bang_gia_id}")
+def xem_bang_gia(bang_gia_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        return bang_gia.doc_noi_dung_bang_gia(ket_noi, bang_gia_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=404, detail=str(loi))
+    finally:
+        ket_noi.close()
+
+
+# Thêm bảng giá tự tạo. Trùng tên hoặc thiếu tên thì trả lỗi 400 kèm câu giải thích.
+@app.post("/bang-gia", status_code=201)
+def them_bang_gia(du_lieu: BangGiaNhap):
+    bg = bang_gia.BangGia(ten_bang_gia=du_lieu.ten_bang_gia)
+    try:
+        bang_gia.luu_bang_gia_moi(bg)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return bg
+
+
+# Đổi tên bảng giá tự tạo (hai bảng mặc định không đổi tên được)
+@app.put("/bang-gia/{bang_gia_id}")
+def sua_bang_gia(bang_gia_id: int, du_lieu: BangGiaNhap):
+    bg = bang_gia.BangGia(ten_bang_gia=du_lieu.ten_bang_gia, id=bang_gia_id)
+    try:
+        bang_gia.luu_sua_bang_gia(bg)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return bg
+
+
+# Xóa bảng giá tự tạo cùng các giá bên trong (hai bảng mặc định không xóa được)
+@app.delete("/bang-gia/{bang_gia_id}")
+def xoa_bang_gia(bang_gia_id: int):
+    try:
+        bang_gia.xoa_bang_gia(bang_gia_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"da_xoa": bang_gia_id}
+
+
+# Đặt giá cho một sản phẩm ở một đơn vị. Trả về dòng đã cập nhật của sản phẩm và tổng số dòng đang lỗ.
+@app.put("/bang-gia/{bang_gia_id}/gia")
+def dat_gia(bang_gia_id: int, du_lieu: DatGiaNhap):
+    try:
+        bang_gia.dat_gia_don_vi(
+            bang_gia_id, du_lieu.san_pham_id, du_lieu.ten_don_vi, du_lieu.gia, du_lieu.khong_ban
+        )
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_dong_san_pham_trong_bang(bang_gia_id, du_lieu.san_pham_id)
+
+
+# Thêm một sản phẩm vào bảng giá tự tạo (giá chưa nhập)
+@app.post("/bang-gia/{bang_gia_id}/san-pham", status_code=201)
+def them_san_pham_vao_bang(bang_gia_id: int, du_lieu: SanPhamTrongBangNhap):
+    try:
+        bang_gia.them_san_pham_vao_bang_gia(bang_gia_id, du_lieu.san_pham_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_dong_san_pham_trong_bang(bang_gia_id, du_lieu.san_pham_id)
+
+
+# Bớt một sản phẩm khỏi bảng giá tự tạo, xóa luôn các giá của nó trong bảng này
+@app.delete("/bang-gia/{bang_gia_id}/san-pham/{san_pham_id}")
+def bot_san_pham_khoi_bang(bang_gia_id: int, san_pham_id: int):
+    try:
+        bang_gia.bot_san_pham_khoi_bang_gia(bang_gia_id, san_pham_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_dong_san_pham_trong_bang(bang_gia_id, san_pham_id)
