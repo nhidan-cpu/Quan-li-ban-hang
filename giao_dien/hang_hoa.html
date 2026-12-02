@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Hàng hóa</title>
+  <style>
+    /* Chữ và màu nền cơ bản của cả trang */
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
+    .trang { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+
+    /* Thanh chuyển giữa các trang ở đầu trang */
+    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
+    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
+    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
+    
+    /* Mục Đối tác xổ xuống hai mục con: Khách hàng và Nhà cung cấp */
+    .menu-con { position: relative; }
+    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
+    .menu-con summary::-webkit-details-marker { display: none; }
+    .menu-con.hien-tai summary { font-weight: 650; border-bottom: 2px solid #0e6655; }
+    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
+      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
+    .menu-xo a { display: block; padding: 8px 14px; }
+    .menu-xo a:hover { background: #f0f5f2; }
+
+    /* Ô nhập chữ và nút bấm dùng chung kiểu */
+    input[type=text], input[type=number], input[type=search], select {
+      width: 100%; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; background: #fff;
+    }
+    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+
+    /* Thanh phía trên: ô tìm kiếm, hai ô chọn lọc, nút thêm */
+    .thanh-tim { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .thanh-tim input[type=search] { flex: 1 1 260px; width: auto; }
+
+    /* Bảng danh sách; nếu màn hình hẹp thì bảng tự có thanh cuộn ngang */
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; min-width: 900px; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; }
+    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    .ngung-ban { color: #b23a2b; }
+    .trong { text-align: center; color: #5d6a64; padding: 24px; }
+    /* Tồn thấp hơn định mức: chữ đỏ đậm */
+    .sap-het { color: #b23a2b; font-weight: 650; }
+    /* Dòng sản phẩm bấm được: con trỏ hình bàn tay và đổi màu khi rê chuột qua */
+    .co-the-bam { cursor: pointer; }
+    .co-the-bam:hover { background: #f0f5f2; }
+
+    /* Hộp thoại form thêm / sửa sản phẩm */
+    dialog { width: min(640px, 94vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; }
+    dialog::backdrop { background: rgba(20, 30, 26, .45); }
+    .dau-hop { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; }
+    .than-hop { padding: 16px 20px; max-height: 65vh; overflow-y: auto; }
+    .chan-hop { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
+    .nhom { margin-top: 16px; }
+    /* Ô tick có chữ bên cạnh */
+    label.tick { display: flex; align-items: center; gap: 8px; font-size: 15px; color: #1d2723; margin: 0; padding-top: 8px; }
+    .goi-y { font-size: 13px; color: #5d6a64; margin: 0 0 8px; }
+    .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+
+    /* Các "thẻ" mã đã nhập, mỗi thẻ có nút × để bỏ */
+    .cac-ma { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .ma { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: #e9f1ed; border: 1px solid #c9dcd3; border-radius: 999px; font-size: 13px; }
+    .ma button { border: 0; background: none; padding: 0 6px; font-size: 15px; }
+
+    /* Mỗi dòng đơn vị chuyển đổi: mã đơn vị, tên đơn vị, hệ số quy đổi, nút xóa dòng */
+    .dong-dvt { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="trang">
+    <!-- Thanh chuyển giữa các trang -->
+        <nav class="menu">
+      <a href="/" class="hien-tai">Hàng hóa</a>
+      <details class="menu-con">
+        <summary>Đối tác ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
+          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+        </div>
+      </details>
+      <a href="/trang/phieu-nhap">Nhập hàng</a>
+    </nav>
+
+    <h1>Hàng hóa</h1>
+
+    <!-- Thanh tìm kiếm: gõ tên, nhãn hàng, phân loại hoặc mã -->
+    <div class="thanh-tim">
+      <input type="search" id="o-tim" placeholder="Tìm theo tên, nhãn hàng, phân loại hoặc mã" autofocus>
+      <label style="margin:0"><input type="checkbox" id="chi-dang-ban"> Chỉ hiện hàng đang bán</label>
+      <label style="margin:0"><input type="checkbox" id="chi-sap-het"> Chỉ hiện hàng sắp hết</label>
+      <button class="chinh" id="nut-them">Thêm sản phẩm</button>
+    </div>
+
+    <!-- Bảng danh sách; bấm vào một dòng để sửa. Phần thân bảng do JavaScript điền vào -->
+    <div class="bang-boc">
+      <table>
+        <thead>
+          <tr>
+            <th>Tên sản phẩm</th><th>Mã</th><th>Đơn vị chính</th><th>Nhãn hàng</th>
+            <th>Phân loại</th><th>Định mức tồn</th><th>Tồn</th><th>Thuế suất</th><th>Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody id="than-bang"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Hộp thoại thêm / sửa sản phẩm (ẩn cho đến khi được mở) -->
+  <dialog id="hop-form">
+    <div class="dau-hop" id="tieu-de-form">Thêm sản phẩm</div>
+    <div class="than-hop">
+      <div class="luoi">
+        <div><label for="f-ten">Tên sản phẩm *</label><input type="text" id="f-ten"></div>
+        <div><label for="f-dvt">Đơn vị tính chính *</label><input type="text" id="f-dvt" placeholder="chai, túi, gói..."></div>
+        <div><label for="f-nhan-hang">Nhãn hàng</label><input type="text" id="f-nhan-hang"></div>
+        <div><label for="f-phan-loai">Phân loại trong nhãn hàng</label><input type="text" id="f-phan-loai"></div>
+        <div><label for="f-dinh-muc">Định mức tồn (tối thiểu)</label><input type="number" id="f-dinh-muc" min="0" step="any"></div>
+        <div><label for="f-thue">Thuế suất</label><input type="text" id="f-thue" placeholder="ví dụ: 8%"></div>
+        <div>
+          <label>Trạng thái</label>
+          <label class="tick"><input type="checkbox" id="f-dang-ban"> Đang bán</label>
+        </div>
+      </div>
+
+      <!-- Danh sách mã (barcode): quét hoặc gõ rồi nhấn Enter để thêm -->
+      <div class="nhom">
+        <label>Mã sản phẩm (barcode)</label>
+        <p class="goi-y">Quét hoặc gõ mã rồi nhấn Enter. Để trống thì phần mềm tự tạo mã SPxxxx khi lưu.</p>
+        <div class="cac-ma" id="cac-ma"></div>
+        <input type="text" id="o-them-ma" placeholder="Nhập mã rồi nhấn Enter">
+      </div>
+
+      <!-- Đơn vị chuyển đổi (thùng, lốc...): mỗi dòng có đúng 1 mã đơn vị -->
+      <div class="nhom">
+        <label>Đơn vị chuyển đổi (thùng, lốc...)</label>
+        <p class="goi-y">Hệ số quy đổi: 1 đơn vị này bằng bao nhiêu đơn vị chính (ví dụ 1 thùng = 12 chai thì nhập 12).</p>
+        <div id="cac-dong-dvt"></div>
+        <button type="button" id="nut-them-dvt">Thêm đơn vị chuyển đổi</button>
+      </div>
+    </div>
+    <div class="chan-hop">
+      <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
+      <button type="button" id="nut-huy">Hủy</button>
+      <button type="button" class="chinh" id="nut-luu">Lưu</button>
+    </div>
+  </dialog>
+
+  <script>
+    // Lấy sẵn các phần tử trên trang để dùng bên dưới
+    const oTim = document.getElementById("o-tim");
+    const oChiDangBan = document.getElementById("chi-dang-ban");
+    const oChiSapHet = document.getElementById("chi-sap-het");
+    const thanBang = document.getElementById("than-bang");
+    const hopForm = document.getElementById("hop-form");
+    const tieuDeForm = document.getElementById("tieu-de-form");
+    const oThemMa = document.getElementById("o-them-ma");
+    const thongBaoLoi = document.getElementById("thong-bao-loi");
+
+    // Danh sách mã đang nhập trong form (chỉ nằm trên trang, chưa gửi đi đâu)
+    let danhSachMa = [];
+
+    // id của sản phẩm đang sửa; là null khi đang thêm sản phẩm mới
+    let sanPhamDangSua = null;
+
+    // Định dạng số kiểu Việt Nam (dấu chấm ngăn cách hàng nghìn), tối đa 2 số thập phân
+    function dinhDangSo(so) {
+      return Number(so).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+    }
+
+    // ---------------------------------------------------------------- Danh sách
+
+    // Tải danh sách sản phẩm và tồn kho từ máy chủ rồi vẽ lại bảng
+    async function taiDanhSach() {
+      // Ghép từ khóa và lựa chọn thành phần sau dấu "?" của địa chỉ
+      const thamSo = new URLSearchParams({
+        tu_khoa: oTim.value,
+        chi_dang_ban: oChiDangBan.checked,
+      });
+      // Lấy danh sách sản phẩm và tồn kho cùng lúc
+      const [phanHoiSanPham, phanHoiTon] = await Promise.all([
+        fetch("/hang-hoa?" + thamSo),
+        fetch("/ton-kho"),
+      ]);
+      const danhSachGoc = await phanHoiSanPham.json();
+
+      // Đổi danh sách tồn kho thành bảng tra cứu: id sản phẩm -> số tồn (theo đơn vị chính)
+      const bangTon = {};
+      for (const dong of await phanHoiTon.json()) bangTon[dong.san_pham_id] = dong.ton;
+
+      // Gắn tồn vào từng sản phẩm. Sản phẩm chưa có phiếu hoàn thành nào thì tồn là 0.
+      // Sắp hết = đang bán và tồn nhỏ hơn định mức tồn (hàng ngừng bán thì không cảnh báo).
+      let danhSach = danhSachGoc.map((sp) => {
+        const ton = bangTon[sp.id] ?? 0;
+                return { sp, ton, sapHet: sp.dang_ban && ton < sp.dinh_muc_ton };
+      });
+      if (oChiSapHet.checked) danhSach = danhSach.filter((muc) => muc.sapHet);
+
+      // Xóa các dòng cũ trước khi vẽ lại
+      thanBang.innerHTML = "";
+
+      // Không có sản phẩm nào thì hiện một dòng thông báo
+      if (danhSach.length === 0) {
+        const thongBao = oChiSapHet.checked ? "Không có sản phẩm nào sắp hết hàng." : "Không có sản phẩm nào.";
+        thanBang.innerHTML = '<tr><td colspan="9" class="trong"></td></tr>';
+        thanBang.querySelector("td").textContent = thongBao;
+        return;
+      }
+
+      // Mỗi sản phẩm là một dòng của bảng
+      for (const { sp, ton, sapHet } of danhSach) {
+        const dong = document.createElement("tr");
+        const cacO = [
+          sp.ten_san_pham,
+          sp.ma_san_pham.join(", "),
+          sp.don_vi_tinh_chinh,
+          sp.nhan_hang,
+          sp.phan_loai,
+          sp.dinh_muc_ton,
+          `${dinhDangSo(ton)} ${sp.don_vi_tinh_chinh}` + (sapHet ? " · sắp hết" : ""),
+          sp.thue_suat,
+          sp.dang_ban ? "Đang bán" : "Ngừng bán",
+        ];
+        cacO.forEach((noiDung, viTri) => {
+          const o = document.createElement("td");
+          // textContent chỉ hiện chữ thuần, nên chữ lạ do người dùng nhập không làm hỏng trang
+          o.textContent = noiDung;
+          // Ô tồn (cột thứ 7) hiện chữ đỏ đậm khi sắp hết
+          if (viTri === 6 && sapHet) o.classList.add("sap-het");
+          dong.appendChild(o);
+        });
+        // Hàng ngừng bán thì hiện chữ màu đỏ
+        if (!sp.dang_ban) dong.classList.add("ngung-ban");
+        // Bấm vào dòng thì mở form sửa, điền sẵn dữ liệu của sản phẩm này
+        dong.classList.add("co-the-bam");
+        dong.addEventListener("click", () => moFormSua(sp));
+        thanBang.appendChild(dong);
+      }
+    }
+
+    // Mỗi lần gõ chữ hoặc đổi ô chọn thì tải lại danh sách
+    oTim.addEventListener("input", taiDanhSach);
+    oChiDangBan.addEventListener("change", taiDanhSach);
+    oChiSapHet.addEventListener("change", taiDanhSach);
+
+    // ---------------------------------------------------------------- Danh sách mã trong form
+
+    // Vẽ lại các "thẻ" mã đang có, mỗi thẻ có nút × để bỏ
+    function veDanhSachMa() {
+      const vung = document.getElementById("cac-ma");
+      vung.innerHTML = "";
+      danhSachMa.forEach((ma, viTri) => {
+        const the = document.createElement("span");
+        the.className = "ma";
+        const chu = document.createElement("span");
+        chu.textContent = ma;
+        const nutBo = document.createElement("button");
+        nutBo.type = "button";
+        nutBo.textContent = "×";
+        nutBo.setAttribute("aria-label", "Bỏ mã " + ma);
+        // Bấm × thì bỏ mã ở vị trí này khỏi danh sách rồi vẽ lại
+        nutBo.addEventListener("click", () => { danhSachMa.splice(viTri, 1); veDanhSachMa(); });
+        the.append(chu, nutBo);
+        vung.appendChild(the);
+      });
+    }
+
+    // Nhấn Enter trong ô mã: thêm mã vào danh sách (máy quét mã vạch cũng tự gửi Enter)
+    oThemMa.addEventListener("keydown", (suKien) => {
+      if (suKien.key !== "Enter") return;
+      suKien.preventDefault();
+      const ma = oThemMa.value.trim();
+      // Chỉ thêm nếu có chữ và chưa có trong danh sách; việc kiểm tra trùng thật sự làm lúc bấm Lưu
+      if (ma && !danhSachMa.includes(ma)) danhSachMa.push(ma);
+      oThemMa.value = "";
+      veDanhSachMa();
+    });
+
+    // ---------------------------------------------------------------- Đơn vị chuyển đổi trong form
+
+    // Thêm một dòng đơn vị chuyển đổi vào form (truyền dữ liệu để điền sẵn, không truyền thì dòng trống)
+    function themDongDvt(duLieu = {}) {
+      const dong = document.createElement("div");
+      dong.className = "dong-dvt";
+      dong.innerHTML = `
+        <div><label>Mã đơn vị</label><input type="text" class="d-ma"></div>
+        <div><label>Tên đơn vị</label><input type="text" class="d-ten" placeholder="thùng"></div>
+        <div><label>Hệ số quy đổi</label><input type="number" class="d-he-so" min="0" step="any"></div>
+        <button type="button" aria-label="Xóa dòng">×</button>`;
+      // Điền sẵn giá trị (gán bằng .value nên chữ lạ không làm hỏng trang)
+      dong.querySelector(".d-ma").value = duLieu.ma_don_vi || "";
+      dong.querySelector(".d-ten").value = duLieu.ten_don_vi || "";
+      dong.querySelector(".d-he-so").value = duLieu.he_so_quy_doi ?? "";
+      // Bấm × thì xóa dòng này khỏi form
+      dong.querySelector("button").addEventListener("click", () => dong.remove());
+      document.getElementById("cac-dong-dvt").appendChild(dong);
+    }
+
+    // Đọc các dòng đơn vị đang có trong form thành một list để gửi lên máy chủ
+    function docCacDongDvt() {
+      const ketQua = [];
+      for (const dong of document.querySelectorAll(".dong-dvt")) {
+        ketQua.push({
+          ma_don_vi: dong.querySelector(".d-ma").value,
+          ten_don_vi: dong.querySelector(".d-ten").value,
+          // Ô để trống thì gửi 0, máy chủ sẽ báo lỗi "phải lớn hơn 0"
+          he_so_quy_doi: Number(dong.querySelector(".d-he-so").value || 0),
+        });
+      }
+      return ketQua;
+    }
+
+    // ---------------------------------------------------------------- Form thêm / sửa sản phẩm
+
+    // Điền dữ liệu của một sản phẩm vào form (truyền {} để có form trống)
+    function datForm(sp) {
+      document.getElementById("f-ten").value = sp.ten_san_pham || "";
+      document.getElementById("f-dvt").value = sp.don_vi_tinh_chinh || "";
+      document.getElementById("f-nhan-hang").value = sp.nhan_hang || "";
+      document.getElementById("f-phan-loai").value = sp.phan_loai || "";
+      document.getElementById("f-dinh-muc").value = sp.dinh_muc_ton ?? "";
+      document.getElementById("f-thue").value = sp.thue_suat || "";
+      document.getElementById("f-dang-ban").checked = sp.dang_ban ?? true;
+
+      // Danh sách mã: chép sang một list mới để sửa trong form không ảnh hưởng dữ liệu của bảng
+      danhSachMa = [...(sp.ma_san_pham || [])];
+      veDanhSachMa();
+      oThemMa.value = "";
+
+      // Các dòng đơn vị: xóa dòng cũ rồi vẽ lại theo sản phẩm
+      document.getElementById("cac-dong-dvt").innerHTML = "";
+      for (const don_vi of sp.don_vi_chuyen_doi || []) themDongDvt(don_vi);
+
+      thongBaoLoi.textContent = "";
+    }
+
+    // Mở form trống để thêm sản phẩm mới
+    function moForm() {
+      sanPhamDangSua = null;
+      tieuDeForm.textContent = "Thêm sản phẩm";
+      datForm({});
+      hopForm.showModal();
+      document.getElementById("f-ten").focus();
+    }
+
+    // Mở form điền sẵn dữ liệu để sửa một sản phẩm đã có
+    function moFormSua(sp) {
+      sanPhamDangSua = sp.id;
+      tieuDeForm.textContent = "Sửa sản phẩm";
+      datForm(sp);
+      hopForm.showModal();
+      document.getElementById("f-ten").focus();
+    }
+
+    // Gửi sản phẩm lên máy chủ (thêm mới hoặc sửa). Mọi kiểm tra do máy chủ làm lúc này.
+    async function luuSanPham() {
+      // Mã đang gõ dở trong ô nhưng chưa nhấn Enter vẫn được tính
+      const maDangGo = oThemMa.value.trim();
+      const cacMa = maDangGo && !danhSachMa.includes(maDangGo) ? [...danhSachMa, maDangGo] : [...danhSachMa];
+
+      const duLieu = {
+        ten_san_pham: document.getElementById("f-ten").value,
+        don_vi_tinh_chinh: document.getElementById("f-dvt").value,
+        nhan_hang: document.getElementById("f-nhan-hang").value,
+        phan_loai: document.getElementById("f-phan-loai").value,
+        // Ô để trống thì gửi 0
+        dinh_muc_ton: Number(document.getElementById("f-dinh-muc").value || 0),
+        thue_suat: document.getElementById("f-thue").value,
+        dang_ban: document.getElementById("f-dang-ban").checked,
+        ma_san_pham: cacMa,
+        don_vi_chuyen_doi: docCacDongDvt(),
+      };
+
+      // Đang sửa thì gửi PUT đến địa chỉ có id; thêm mới thì gửi POST
+      const dangSua = sanPhamDangSua !== null;
+      const phanHoi = await fetch(dangSua ? "/hang-hoa/" + sanPhamDangSua : "/hang-hoa", {
+        method: dangSua ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(duLieu),
+      });
+
+      // Lỗi thì hiện câu giải thích ngay trong form, không đóng form
+      if (!phanHoi.ok) {
+        const loi = await phanHoi.json();
+        thongBaoLoi.textContent = typeof loi.detail === "string" ? loi.detail : "Dữ liệu chưa đúng, bạn kiểm tra lại.";
+        return;
+      }
+
+      // Thành công thì đóng form và tải lại danh sách
+      hopForm.close();
+      taiDanhSach();
+    }
+
+    document.getElementById("nut-them").addEventListener("click", moForm);
+    document.getElementById("nut-huy").addEventListener("click", () => hopForm.close());
+    document.getElementById("nut-luu").addEventListener("click", luuSanPham);
+    // Dùng mũi tên () => để thêm dòng trống (nếu truyền thẳng tên hàm, thông tin cú nhấp chuột sẽ bị hiểu nhầm là dữ liệu)
+    document.getElementById("nut-them-dvt").addEventListener("click", () => themDongDvt());
+
+    // Mở trang là tải danh sách ngay
+    taiDanhSach();
+  </script>
+</body>
+</html>

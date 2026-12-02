@@ -1,0 +1,394 @@
+# Nhập FastAPI, thư viện dùng để tạo phần mềm chạy trên máy chủ web
+from fastapi import FastAPI, HTTPException
+
+# BaseModel: khai báo hình dạng dữ liệu mà trình duyệt gửi lên (FastAPI tự kiểm tra kiểu)
+from pydantic import BaseModel
+
+# FileResponse: trả về một file (ở đây là trang HTML); Path: ghép đường dẫn file
+from fastapi.responses import FileResponse
+from pathlib import Path
+
+# mo_ket_noi: mở kết nối dữ liệu; tao_bang: tạo bảng nếu chưa có
+from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
+
+# Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von
+
+# Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
+app = FastAPI()
+
+# Mỗi lần phần mềm khởi động, tạo các bảng nếu chưa có (đã có rồi thì bỏ qua)
+tao_bang()
+
+# Thư mục chứa các trang giao diện (HTML)
+THU_MUC_GIAO_DIEN = Path(__file__).parent / "giao_dien"
+
+
+# ---------------------------------------------------------------------------
+# Các trang giao diện
+# ---------------------------------------------------------------------------
+
+# Trang chủ ("/"): hiển thị trang danh sách hàng hóa
+@app.get("/")
+def trang_chu():
+    return FileResponse(THU_MUC_GIAO_DIEN / "hang_hoa.html")
+
+
+# Trang đối tác ("/trang/doi-tac"): danh sách đối tác có hai tab Nhà cung cấp và Khách hàng.
+# Mở bằng /trang/doi-tac?tab=nha-cung-cap hoặc ?tab=khach-hang để chọn sẵn tab
+@app.get("/trang/doi-tac")
+def trang_doi_tac():
+    return FileResponse(THU_MUC_GIAO_DIEN / "doi_tac.html")
+
+
+# Trang nhập hàng ("/trang/phieu-nhap"): hiển thị trang danh sách phiếu nhập
+@app.get("/trang/phieu-nhap")
+def trang_phieu_nhap():
+    return FileResponse(THU_MUC_GIAO_DIEN / "phieu_nhap.html")
+
+
+# ---------------------------------------------------------------------------
+# Hàng hóa
+# ---------------------------------------------------------------------------
+
+# Tìm kiếm sản phẩm: /hang-hoa?tu_khoa=comfort&chi_dang_ban=true
+# Không có tu_khoa thì lấy tất cả; chi_dang_ban=true thì bỏ qua hàng ngừng bán
+@app.get("/hang-hoa")
+def tim_kiem_hang_hoa(tu_khoa: str = "", chi_dang_ban: bool = False):
+    ket_noi = mo_ket_noi()
+    try:
+        # FastAPI tự đổi danh sách object SanPham thành JSON để trả về
+        return hang_hoa.tim_kiem_san_pham(ket_noi, tu_khoa, chi_dang_ban)
+    finally:
+        # Dù thành công hay lỗi đều đóng kết nối
+        ket_noi.close()
+
+
+# Quét mã: /hang-hoa/quet/893099
+# Trả về sản phẩm, tên đơn vị của mã đó và hệ số quy đổi; không thấy mã thì báo lỗi 404
+@app.get("/hang-hoa/quet/{ma}")
+def quet_ma(ma: str):
+    ket_noi = mo_ket_noi()
+    try:
+        ket_qua = hang_hoa.tim_theo_ma(ket_noi, ma)
+    finally:
+        ket_noi.close()
+    if ket_qua is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy mã {ma}.")
+    return ket_qua
+
+
+# Xem chi tiết một sản phẩm theo id nội bộ: /hang-hoa/1
+# Không thấy sản phẩm thì báo lỗi 404
+@app.get("/hang-hoa/{san_pham_id}")
+def xem_hang_hoa(san_pham_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        san_pham = hang_hoa.doc_san_pham(ket_noi, san_pham_id)
+    finally:
+        ket_noi.close()
+    if san_pham is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm.")
+    return san_pham
+
+
+# Hình dạng của một dòng đơn vị chuyển đổi khi gửi lên
+class DonViChuyenDoiNhap(BaseModel):
+    ma_don_vi: str
+    ten_don_vi: str
+    he_so_quy_doi: float
+
+
+# Hình dạng của một sản phẩm khi gửi lên (các trường có "=" là không bắt buộc)
+class SanPhamNhap(BaseModel):
+    ten_san_pham: str
+    don_vi_tinh_chinh: str
+    ma_san_pham: list[str] = []
+    don_vi_chuyen_doi: list[DonViChuyenDoiNhap] = []
+    dang_ban: bool = True
+    nhan_hang: str = ""
+    phan_loai: str = ""
+    dinh_muc_ton: float = 0
+    thue_suat: str = ""
+
+
+# Đổi dữ liệu gửi lên thành object SanPham của phần nghiệp vụ.
+# san_pham_id có giá trị khi sửa, là None khi thêm mới.
+def tao_san_pham_tu_du_lieu(du_lieu, san_pham_id=None):
+    return hang_hoa.SanPham(
+        ten_san_pham=du_lieu.ten_san_pham,
+        don_vi_tinh_chinh=du_lieu.don_vi_tinh_chinh,
+        ma_san_pham=list(du_lieu.ma_san_pham),
+        don_vi_chuyen_doi=[
+            hang_hoa.DonViChuyenDoi(dv.ma_don_vi, dv.ten_don_vi, dv.he_so_quy_doi)
+            for dv in du_lieu.don_vi_chuyen_doi
+        ],
+        dang_ban=du_lieu.dang_ban,
+        nhan_hang=du_lieu.nhan_hang,
+        phan_loai=du_lieu.phan_loai,
+        dinh_muc_ton=du_lieu.dinh_muc_ton,
+        thue_suat=du_lieu.thue_suat,
+        id=san_pham_id,
+    )
+
+
+# Thêm sản phẩm mới. Thành công trả về sản phẩm đã lưu (có id và mã SPxxxx nếu được tự tạo).
+# Vi phạm quy tắc (thiếu tên, trùng mã...) thì trả lỗi 400 kèm câu giải thích tiếng Việt.
+@app.post("/hang-hoa", status_code=201)
+def them_hang_hoa(du_lieu: SanPhamNhap):
+    san_pham = tao_san_pham_tu_du_lieu(du_lieu)
+    try:
+        hang_hoa.luu_san_pham_moi(san_pham)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return san_pham
+
+
+# Sửa sản phẩm theo id nội bộ. Thành công trả về sản phẩm sau khi sửa.
+@app.put("/hang-hoa/{san_pham_id}")
+def sua_hang_hoa(san_pham_id: int, du_lieu: SanPhamNhap):
+    san_pham = tao_san_pham_tu_du_lieu(du_lieu, san_pham_id)
+    try:
+        hang_hoa.luu_sua_san_pham(san_pham)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return san_pham
+
+
+# ---------------------------------------------------------------------------
+# Đối tác (nhà cung cấp, khách hàng, đối tượng nội bộ: một hồ sơ chung, một mã)
+# ---------------------------------------------------------------------------
+
+# Hình dạng của một đối tác khi gửi lên (các trường có "=" là không bắt buộc).
+# tab: hồ sơ đang được thêm hoặc sửa ở tab nào (nha_cung_cap hoặc khach_hang),
+# để chọn tiền tố NCC hoặc KH khi tự tạo mã.
+class DoiTacNhap(BaseModel):
+    ten_doi_tac: str
+    ma_doi_tac: str = ""
+    ma_so_thue: str = ""
+    dia_chi: str = ""
+    so_dien_thoai: str = ""
+    email: str = ""
+    ghi_chu: str = ""
+    dang_giao_dich: bool = True
+    la_khach_hang: bool = False
+    la_nha_cung_cap: bool = False
+    la_noi_bo: bool = False
+    tab: str = "nha_cung_cap"
+
+
+# Đổi dữ liệu gửi lên thành object DoiTac của phần nghiệp vụ.
+# dt_id có giá trị khi sửa, là None khi thêm mới.
+def tao_dt_tu_du_lieu(du_lieu, dt_id=None):
+    return doi_tac.DoiTac(
+        ten_doi_tac=du_lieu.ten_doi_tac,
+        ma_doi_tac=du_lieu.ma_doi_tac,
+        ma_so_thue=du_lieu.ma_so_thue,
+        dia_chi=du_lieu.dia_chi,
+        so_dien_thoai=du_lieu.so_dien_thoai,
+        email=du_lieu.email,
+        ghi_chu=du_lieu.ghi_chu,
+        dang_giao_dich=du_lieu.dang_giao_dich,
+        la_khach_hang=du_lieu.la_khach_hang,
+        la_nha_cung_cap=du_lieu.la_nha_cung_cap,
+        la_noi_bo=du_lieu.la_noi_bo,
+        tab=du_lieu.tab,
+        id=dt_id,
+    )
+
+
+# Tìm kiếm đối tác: /doi-tac?tu_khoa=abc&la_nha_cung_cap=true&la_khach_hang=true
+# Bộ lọc loại: tick nhà cung cấp thì chỉ lấy nhà cung cấp, tick khách hàng thì chỉ lấy khách hàng,
+# tick cả hai thì chỉ lấy đối tác có cả hai vai, không tick gì thì lấy tất cả.
+# chi_dang_giao_dich=true thì bỏ qua đối tác đã ngừng giao dịch.
+@app.get("/doi-tac")
+def tim_kiem_dt(tu_khoa: str = "", la_nha_cung_cap: bool = False, la_khach_hang: bool = False,
+                chi_dang_giao_dich: bool = False):
+    ket_noi = mo_ket_noi()
+    try:
+        return doi_tac.tim_kiem_doi_tac(ket_noi, tu_khoa, la_nha_cung_cap, la_khach_hang, chi_dang_giao_dich)
+    finally:
+        ket_noi.close()
+
+
+# Xem chi tiết một đối tác theo id nội bộ: /doi-tac/1. Không thấy thì báo lỗi 404.
+@app.get("/doi-tac/{dt_id}")
+def xem_dt(dt_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        dt = doi_tac.doc_doi_tac(ket_noi, dt_id)
+    finally:
+        ket_noi.close()
+    if dt is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đối tác.")
+    return dt
+
+
+# Thêm đối tác mới. Thành công trả về đối tác đã lưu (có id và mã NCCxxxx hoặc KHxxxx nếu được tự tạo).
+# Vi phạm quy tắc (thiếu tên, không chọn loại nào, trùng mã...) thì trả lỗi 400 kèm câu giải thích.
+@app.post("/doi-tac", status_code=201)
+def them_dt(du_lieu: DoiTacNhap):
+    dt = tao_dt_tu_du_lieu(du_lieu)
+    try:
+        doi_tac.luu_doi_tac_moi(dt)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return dt
+
+
+# Sửa đối tác theo id nội bộ. Thành công trả về đối tác sau khi sửa.
+@app.put("/doi-tac/{dt_id}")
+def sua_dt(dt_id: int, du_lieu: DoiTacNhap):
+    dt = tao_dt_tu_du_lieu(du_lieu, dt_id)
+    try:
+        doi_tac.luu_sua_doi_tac(dt)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return dt
+
+
+# ---------------------------------------------------------------------------
+# Phiếu nhập và tồn kho
+# ---------------------------------------------------------------------------
+
+# Hình dạng của một dòng hàng khi gửi lên. Không có hệ số quy đổi:
+# máy chủ tự lấy hệ số từ sản phẩm. Các trường thiếu thì để mặc định,
+# để phần nghiệp vụ báo lỗi bằng câu tiếng Việt.
+class DongPhieuNhapNhap(BaseModel):
+    san_pham_id: int | None = None
+    so_luong: float = 0
+    ten_don_vi: str = ""
+    don_gia: float = 0
+    chiet_khau_phan_tram: float = 0
+
+
+# Hình dạng của một phiếu nhập khi gửi lên
+class PhieuNhapNhap(BaseModel):
+    nha_cung_cap_id: int | None = None
+    cac_dong: list[DongPhieuNhapNhap] = []
+    loai_chiet_khau: str = "phan_tram"
+    gia_tri_chiet_khau: float = 0
+
+
+# Đổi dữ liệu gửi lên thành object PhieuNhap của phần nghiệp vụ.
+# phieu_id có giá trị khi sửa, là None khi thêm mới.
+def tao_phieu_tu_du_lieu(du_lieu, phieu_id=None):
+    return phieu_nhap.PhieuNhap(
+        nha_cung_cap_id=du_lieu.nha_cung_cap_id,
+        cac_dong=[
+            phieu_nhap.DongPhieuNhap(
+                san_pham_id=dong.san_pham_id,
+                so_luong=dong.so_luong,
+                ten_don_vi=dong.ten_don_vi,
+                don_gia=dong.don_gia,
+                chiet_khau_phan_tram=dong.chiet_khau_phan_tram,
+            )
+            for dong in du_lieu.cac_dong
+        ],
+        loai_chiet_khau=du_lieu.loai_chiet_khau,
+        gia_tri_chiet_khau=du_lieu.gia_tri_chiet_khau,
+        id=phieu_id,
+    )
+
+
+# Tìm phiếu nhập: /phieu-nhap?tu_khoa=nk&trang_thai=hoan_thanh
+# Không có tu_khoa thì lấy tất cả; không có trang_thai thì lấy mọi trạng thái. Phiếu mới nhất xếp trước.
+@app.get("/phieu-nhap")
+def tim_kiem_phieu_nhap(tu_khoa: str = "", trang_thai: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        danh_sach = phieu_nhap.tim_kiem_phieu(ket_noi, tu_khoa, trang_thai)
+    finally:
+        # Dù thành công hay lỗi đều đóng kết nối
+        ket_noi.close()
+    return [phieu.thanh_dict() for phieu in danh_sach]
+
+
+# Xem chi tiết một phiếu nhập theo id nội bộ: /phieu-nhap/1. Không thấy thì báo lỗi 404.
+@app.get("/phieu-nhap/{phieu_id}")
+def xem_phieu_nhap(phieu_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        phieu = phieu_nhap.doc_phieu(ket_noi, phieu_id)
+    finally:
+        ket_noi.close()
+    if phieu is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu nhập.")
+    return phieu.thanh_dict()
+
+
+# Thêm phiếu nhập mới (luôn ở trạng thái đặt hàng). Vi phạm quy tắc thì trả lỗi 400.
+@app.post("/phieu-nhap", status_code=201)
+def them_phieu_nhap(du_lieu: PhieuNhapNhap):
+    phieu = tao_phieu_tu_du_lieu(du_lieu)
+    try:
+        phieu_nhap.luu_phieu_moi(phieu)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return phieu.thanh_dict()
+
+
+# Sửa phiếu nhập (chỉ phiếu đang đặt hàng; phiếu hoàn thành phải Mở lại trước)
+@app.put("/phieu-nhap/{phieu_id}")
+def sua_phieu_nhap(phieu_id: int, du_lieu: PhieuNhapNhap):
+    phieu = tao_phieu_tu_du_lieu(du_lieu, phieu_id)
+    try:
+        phieu_nhap.luu_sua_phieu(phieu)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return phieu.thanh_dict()
+
+
+# Đổi trạng thái phiếu rồi trả về phiếu sau khi đổi (dùng chung cho 3 đường dẫn bên dưới)
+def doi_trang_thai(phieu_id, trang_thai_moi):
+    try:
+        phieu = phieu_nhap.doi_trang_thai_phieu(phieu_id, trang_thai_moi)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return phieu.thanh_dict()
+
+
+# Hoàn thành phiếu: tồn kho tăng theo phiếu
+@app.post("/phieu-nhap/{phieu_id}/hoan-thanh")
+def hoan_thanh_phieu_nhap(phieu_id: int):
+    return doi_trang_thai(phieu_id, "hoan_thanh")
+
+
+# Mở lại phiếu đã hoàn thành để sửa: tồn kho trừ lại
+@app.post("/phieu-nhap/{phieu_id}/mo-lai")
+def mo_lai_phieu_nhap(phieu_id: int):
+    return doi_trang_thai(phieu_id, "dat_hang")
+
+
+# Hủy phiếu đang đặt hàng (phiếu không bao giờ bị xóa)
+@app.post("/phieu-nhap/{phieu_id}/huy")
+def huy_phieu_nhap(phieu_id: int):
+    return doi_trang_thai(phieu_id, "da_huy")
+
+
+# Xem tồn kho: danh sách các sản phẩm đã có phiếu hoàn thành, tồn tính theo đơn vị chính
+@app.get("/ton-kho")
+def xem_ton_kho():
+    ket_noi = mo_ket_noi()
+    try:
+        ton = ton_kho.tinh_ton_kho(ket_noi)
+    finally:
+        ket_noi.close()
+    return [{"san_pham_id": san_pham_id, "ton": so_luong} for san_pham_id, so_luong in ton.items()]
+
+
+# Giá vốn bình quân và gợi ý nhập gần nhất của các sản phẩm đã có phiếu nhập hoàn thành: /gia-von.
+# Mỗi dòng gồm id sản phẩm, giá vốn (tính cho 1 đơn vị chính, hiện trên dòng chính của bảng giá)
+# và thông tin lần nhập gần nhất (dùng cho khung note gợi ý). Sản phẩm chưa nhập hàng thì không có dòng.
+@app.get("/gia-von")
+def xem_gia_von():
+    ket_noi = mo_ket_noi()
+    try:
+        gia_von_cac_sp = gia_von.tinh_gia_von(ket_noi)
+        goi_y_cac_sp = gia_von.goi_y_nhap_gan_nhat(ket_noi)
+    finally:
+        ket_noi.close()
+    return [
+        {"san_pham_id": san_pham_id, "gia_von": gia, "goi_y": goi_y_cac_sp.get(san_pham_id)}
+        for san_pham_id, gia in gia_von_cac_sp.items()
+    ]

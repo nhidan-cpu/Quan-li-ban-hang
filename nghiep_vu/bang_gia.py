@@ -1,0 +1,397 @@
+# dataclass: giúp tạo class chứa dữ liệu gọn hơn (tự viết sẵn phần khởi tạo)
+from dataclasses import dataclass
+
+# math: kiểm tra số hợp lệ; contextmanager: tạo hàm "mở kết nối, tự lưu hoặc hủy, tự đóng" dùng với lệnh with
+import math
+from contextlib import contextmanager
+
+# Hàm mở kết nối cơ sở dữ liệu (viết ở file co_so_du_lieu.py)
+from nghiep_vu.co_so_du_lieu import mo_ket_noi
+
+# Giá vốn bình quân và gợi ý nhập gần nhất (viết ở file gia_von.py)
+from nghiep_vu.gia_von import tinh_gia_von, goi_y_nhap_gan_nhat
+
+
+@dataclass
+class BangGia:
+    """Một bảng giá. Hai bảng mặc định (niêm yết, bán lẻ) không xóa và không đổi tên được."""
+    ten_bang_gia: str
+    # 'niem_yet' hoặc 'ban_le' cho hai bảng mặc định; None cho bảng tự tạo
+    ma_mac_dinh: str = None
+    # id nội bộ trong cơ sở dữ liệu; là None khi chưa được lưu
+    id: int = None
+    # True cho hai bảng mặc định (giao diện dùng để ẩn nút xóa và đổi tên)
+    la_mac_dinh: bool = False
+
+    def kiem_tra(self):
+        """Làm sạch và kiểm tra. Sai thì báo lỗi."""
+        # Quy tắc: bắt buộc có tên bảng giá
+        self.ten_bang_gia = self.ten_bang_gia.strip()
+        if not self.ten_bang_gia:
+            raise ValueError("Chưa nhập tên bảng giá.")
+
+
+def tao_bang_gia_tu_dong(dong):
+    """Đổi một dòng đọc từ cơ sở dữ liệu thành object BangGia."""
+    return BangGia(
+        id=dong["id"],
+        ten_bang_gia=dong["ten_bang_gia"],
+        ma_mac_dinh=dong["ma_mac_dinh"],
+        la_mac_dinh=dong["ma_mac_dinh"] is not None,
+    )
+
+
+def doc_cac_bang_gia(ket_noi):
+    """Đọc tất cả bảng giá: hai bảng mặc định lên trước (niêm yết rồi bán lẻ), sau đó các bảng tự tạo
+    theo thứ tự tạo."""
+    cac_dong = ket_noi.execute(
+        "SELECT * FROM bang_gia ORDER BY ma_mac_dinh IS NULL, id"
+    ).fetchall()
+    return [tao_bang_gia_tu_dong(dong) for dong in cac_dong]
+
+
+def doc_bang_gia(ket_noi, bang_gia_id):
+    """Đọc một bảng giá theo id nội bộ. Không có thì trả về None."""
+    dong = ket_noi.execute("SELECT * FROM bang_gia WHERE id = ?", (bang_gia_id,)).fetchone()
+    if dong is None:
+        return None
+    return tao_bang_gia_tu_dong(dong)
+
+
+def kiem_tra_ten_khong_trung(ket_noi, ten, bo_qua_id=None):
+    """Báo lỗi nếu tên đã được dùng cho bảng giá khác (không phân biệt hoa thường).
+    Khi sửa, bảng đang sửa được bỏ qua. Việc so sánh làm bằng Python vì hàm lower() của SQLite
+    không xử lý được chữ hoa có dấu tiếng Việt."""
+    for dong in ket_noi.execute("SELECT id, ten_bang_gia FROM bang_gia"):
+        if dong["id"] != bo_qua_id and dong["ten_bang_gia"].lower() == ten.lower():
+            raise ValueError(f'Đã có bảng giá tên "{dong["ten_bang_gia"]}".')
+
+
+def luu_bang_gia_moi(bang_gia):
+    """Lưu một bảng giá tự tạo mới. Trả về id nội bộ. Bảng mới luôn không phải bảng mặc định."""
+    # Kiểm tra và làm sạch dữ liệu (sai thì báo lỗi và dừng ngay tại đây)
+    bang_gia.kiem_tra()
+
+    ket_noi = mo_ket_noi()
+    try:
+        kiem_tra_ten_khong_trung(ket_noi, bang_gia.ten_bang_gia)
+        con_tro = ket_noi.execute(
+            "INSERT INTO bang_gia (ten_bang_gia, ma_mac_dinh) VALUES (?, NULL)",
+            (bang_gia.ten_bang_gia,),
+        )
+        bang_gia.id = con_tro.lastrowid
+        bang_gia.ma_mac_dinh = None
+        bang_gia.la_mac_dinh = False
+        # Thành công thì mới lưu thật vào file
+        ket_noi.commit()
+        return bang_gia.id
+    except Exception:
+        # Có lỗi thì hủy hết và trả id về như cũ vì bảng chưa được lưu thật
+        ket_noi.rollback()
+        bang_gia.id = None
+        raise
+    finally:
+        # Dù thành công hay lỗi đều đóng kết nối
+        ket_noi.close()
+
+
+def luu_sua_bang_gia(bang_gia):
+    """Đổi tên một bảng giá tự tạo (object phải có id). Hai bảng mặc định có tên cố định."""
+    # Bảng giá chưa từng được lưu thì chưa có id, không thể sửa
+    if bang_gia.id is None:
+        raise ValueError("Bảng giá chưa được lưu nên không thể sửa.")
+
+    # Kiểm tra và làm sạch dữ liệu (sai thì báo lỗi và dừng ngay tại đây)
+    bang_gia.kiem_tra()
+
+    ket_noi = mo_ket_noi()
+    try:
+        cu = ket_noi.execute(
+            "SELECT ten_bang_gia, ma_mac_dinh FROM bang_gia WHERE id = ?", (bang_gia.id,)
+        ).fetchone()
+        if cu is None:
+            raise ValueError("Không tìm thấy bảng giá cần sửa.")
+        # Quy tắc: bảng mặc định có tên cố định
+        if cu["ma_mac_dinh"] is not None:
+            raise ValueError(f'"{cu["ten_bang_gia"]}" là bảng giá mặc định nên không đổi tên được.')
+
+        kiem_tra_ten_khong_trung(ket_noi, bang_gia.ten_bang_gia, bo_qua_id=bang_gia.id)
+        ket_noi.execute(
+            "UPDATE bang_gia SET ten_bang_gia = ? WHERE id = ?", (bang_gia.ten_bang_gia, bang_gia.id)
+        )
+        ket_noi.commit()
+    except Exception:
+        # Có lỗi thì hủy hết, bảng giá giữ nguyên như cũ
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
+def xoa_bang_gia(bang_gia_id):
+    """Xóa một bảng giá tự tạo cùng các giá bên trong nó (không hoàn tác được).
+    Hai bảng mặc định không xóa được."""
+    ket_noi = mo_ket_noi()
+    try:
+        cu = ket_noi.execute(
+            "SELECT ten_bang_gia, ma_mac_dinh FROM bang_gia WHERE id = ?", (bang_gia_id,)
+        ).fetchone()
+        if cu is None:
+            raise ValueError("Không tìm thấy bảng giá cần xóa.")
+        # Quy tắc: bảng mặc định không xóa được
+        if cu["ma_mac_dinh"] is not None:
+            raise ValueError(f'"{cu["ten_bang_gia"]}" là bảng giá mặc định nên không xóa được.')
+
+        # Xóa các dòng giá của bảng trước, rồi mới xóa bảng
+        ket_noi.execute("DELETE FROM bang_gia_dong WHERE bang_gia_id = ?", (bang_gia_id,))
+        ket_noi.execute("DELETE FROM bang_gia WHERE id = ?", (bang_gia_id,))
+        ket_noi.commit()
+    except Exception:
+        # Có lỗi thì hủy hết, bảng giá giữ nguyên như cũ
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
+@contextmanager
+def phien_lam_viec():
+    """Mở kết nối cơ sở dữ liệu cho một việc. Dùng với lệnh with: làm xong thì tự lưu,
+    có lỗi giữa chừng thì hủy hết, và dù thế nào cũng tự đóng kết nối."""
+    ket_noi = mo_ket_noi()
+    try:
+        yield ket_noi
+        ket_noi.commit()
+    except Exception:
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
+def doc_gia(gia):
+    """Để trống (None hoặc chuỗi rỗng) nghĩa là chưa có giá; còn lại phải là số không âm."""
+    if gia is None or (isinstance(gia, str) and gia.strip() == ""):
+        return None
+    try:
+        so = float(gia)
+    except (TypeError, ValueError):
+        raise ValueError("Giá phải là số.")
+    if not math.isfinite(so):
+        raise ValueError("Giá phải là số.")
+    if so < 0:
+        raise ValueError("Giá không được âm.")
+    return so
+
+
+def doc_bang_gia_va_san_pham(ket_noi, bang_gia_id, san_pham_id):
+    """Đọc dòng của bảng giá và của sản phẩm; không tìm thấy thì báo lỗi."""
+    bang_gia = ket_noi.execute("SELECT * FROM bang_gia WHERE id = ?", (bang_gia_id,)).fetchone()
+    if bang_gia is None:
+        raise ValueError("Không tìm thấy bảng giá.")
+    san_pham = ket_noi.execute(
+        "SELECT id, ten_san_pham FROM san_pham WHERE id = ?", (san_pham_id,)
+    ).fetchone()
+    if san_pham is None:
+        raise ValueError("Không tìm thấy sản phẩm.")
+    return bang_gia, san_pham
+
+
+def san_pham_co_trong_bang(ket_noi, bang_gia, san_pham_id):
+    """Bảng mặc định chứa mọi sản phẩm. Bảng tự tạo chỉ chứa sản phẩm đã thêm vào
+    (tức là có dòng đơn vị chính)."""
+    if bang_gia["ma_mac_dinh"] is not None:
+        return True
+    dong = ket_noi.execute(
+        "SELECT 1 FROM bang_gia_dong WHERE bang_gia_id = ? AND san_pham_id = ? AND ten_don_vi = ''",
+        (bang_gia["id"], san_pham_id),
+    ).fetchone()
+    return dong is not None
+
+
+def dat_gia_don_vi(bang_gia_id, san_pham_id, ten_don_vi="", gia=None, khong_ban=False):
+    """Đặt giá của một sản phẩm ở một đơn vị trong một bảng giá.
+    ten_don_vi để trống là đơn vị chính, còn lại là tên đơn vị quy đổi (thùng, lốc...).
+    Ba trạng thái: có giá (gia là số), chưa nhập giá (gia để trống), không bán (khong_ban=True,
+    chỉ dành cho đơn vị quy đổi và không có giá)."""
+    gia = doc_gia(gia)
+    khong_ban = bool(khong_ban)
+    ten_don_vi = (ten_don_vi or "").strip()
+    # Quy tắc: đơn vị không bán thì không có giá
+    if khong_ban and gia is not None:
+        raise ValueError("Đơn vị tính không bán thì không có giá.")
+    # Quy tắc: ô không bán chỉ dành cho đơn vị quy đổi
+    if khong_ban and ten_don_vi == "":
+        raise ValueError(
+            "Đơn vị chính không có ô không bán. Muốn bỏ sản phẩm khỏi bảng giá tự tạo thì bớt sản phẩm khỏi bảng."
+        )
+
+    with phien_lam_viec() as ket_noi:
+        bang_gia, san_pham = doc_bang_gia_va_san_pham(ket_noi, bang_gia_id, san_pham_id)
+        if not san_pham_co_trong_bang(ket_noi, bang_gia, san_pham_id):
+            raise ValueError(
+                f'Sản phẩm "{san_pham["ten_san_pham"]}" chưa có trong bảng giá này. Hãy thêm sản phẩm vào bảng trước.'
+            )
+
+        # Đơn vị quy đổi phải thuộc sản phẩm; chuẩn hóa tên theo đúng chữ đã khai báo ở sản phẩm
+        if ten_don_vi != "":
+            cac_don_vi = ket_noi.execute(
+                "SELECT ten_don_vi FROM don_vi_chuyen_doi WHERE san_pham_id = ?", (san_pham_id,)
+            ).fetchall()
+            ten_dung = next(
+                (d["ten_don_vi"] for d in cac_don_vi if d["ten_don_vi"].lower() == ten_don_vi.lower()), None
+            )
+            if ten_dung is None:
+                raise ValueError(f'Sản phẩm "{san_pham["ten_san_pham"]}" không có đơn vị "{ten_don_vi}".')
+            ten_don_vi = ten_dung
+
+        # Chỉ cần lưu dòng khi có giá, hoặc đã tick không bán. Riêng đơn vị chính của bảng tự tạo luôn
+        # giữ dòng, vì dòng đó cho biết sản phẩm đang có trong bảng.
+        can_giu_dong = gia is not None or khong_ban or (ten_don_vi == "" and bang_gia["ma_mac_dinh"] is None)
+        if can_giu_dong:
+            # Chưa có dòng thì thêm, có rồi thì cập nhật
+            ket_noi.execute(
+                """INSERT INTO bang_gia_dong (bang_gia_id, san_pham_id, ten_don_vi, gia, khong_ban)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT (bang_gia_id, san_pham_id, ten_don_vi)
+                   DO UPDATE SET gia = excluded.gia, khong_ban = excluded.khong_ban""",
+                (bang_gia_id, san_pham_id, ten_don_vi, gia, int(khong_ban)),
+            )
+        else:
+            ket_noi.execute(
+                "DELETE FROM bang_gia_dong WHERE bang_gia_id = ? AND san_pham_id = ? AND ten_don_vi = ?",
+                (bang_gia_id, san_pham_id, ten_don_vi),
+            )
+
+
+def them_san_pham_vao_bang_gia(bang_gia_id, san_pham_id):
+    """Thêm một sản phẩm vào bảng giá tự tạo (giá chưa nhập). Thêm lần nữa thì không bị lặp.
+    Bảng mặc định đã chứa mọi sản phẩm nên không cần thêm."""
+    with phien_lam_viec() as ket_noi:
+        bang_gia, _ = doc_bang_gia_va_san_pham(ket_noi, bang_gia_id, san_pham_id)
+        if bang_gia["ma_mac_dinh"] is not None:
+            raise ValueError(f'"{bang_gia["ten_bang_gia"]}" là bảng giá mặc định, đã chứa mọi sản phẩm.')
+        ket_noi.execute(
+            """INSERT OR IGNORE INTO bang_gia_dong (bang_gia_id, san_pham_id, ten_don_vi, gia, khong_ban)
+               VALUES (?, ?, '', NULL, 0)""",
+            (bang_gia_id, san_pham_id),
+        )
+
+
+def bot_san_pham_khoi_bang_gia(bang_gia_id, san_pham_id):
+    """Bớt một sản phẩm khỏi bảng giá tự tạo, xóa luôn mọi giá của sản phẩm đó trong bảng này.
+    Bảng mặc định chứa mọi sản phẩm nên không bớt được."""
+    with phien_lam_viec() as ket_noi:
+        bang_gia, _ = doc_bang_gia_va_san_pham(ket_noi, bang_gia_id, san_pham_id)
+        if bang_gia["ma_mac_dinh"] is not None:
+            raise ValueError(f'"{bang_gia["ten_bang_gia"]}" là bảng giá mặc định nên không bớt sản phẩm được.')
+        ket_noi.execute(
+            "DELETE FROM bang_gia_dong WHERE bang_gia_id = ? AND san_pham_id = ?",
+            (bang_gia_id, san_pham_id),
+        )
+
+
+def la_gia_thap_hon_gia_von(gia, gia_von):
+    """Giá bán thấp hơn giá vốn. Chưa có giá hoặc chưa có giá vốn thì không so sánh.
+    Giá vốn làm tròn 2 số lẻ để bỏ sai số rất nhỏ của số thập phân; giá bằng giá vốn thì không báo lỗ."""
+    if gia is None or gia_von is None:
+        return False
+    return gia < round(gia_von, 2)
+
+
+def doc_noi_dung_bang_gia(ket_noi, bang_gia_id):
+    """Lấy toàn bộ dữ liệu để dựng một bảng giá: các sản phẩm kèm giá vốn, giá, đơn vị quy đổi,
+    gợi ý nhập gần nhất và các cờ báo giá thấp hơn giá vốn. Giá vốn và gợi ý được tính lại mỗi lần
+    từ các phiếu nhập hoàn thành (không lưu)."""
+    bang_gia = doc_bang_gia(ket_noi, bang_gia_id)
+    if bang_gia is None:
+        raise ValueError("Không tìm thấy bảng giá.")
+
+    # Giá vốn bình quân và gợi ý nhập gần nhất của mọi sản phẩm
+    gia_von_cac_sp = tinh_gia_von(ket_noi)
+    goi_y_cac_sp = goi_y_nhap_gan_nhat(ket_noi)
+
+    # Các dòng giá đã lưu trong bảng này, tra theo (id sản phẩm, tên đơn vị): (giá, không bán)
+    cac_dong_gia = {}
+    for dong in ket_noi.execute(
+        "SELECT san_pham_id, ten_don_vi, gia, khong_ban FROM bang_gia_dong WHERE bang_gia_id = ?",
+        (bang_gia_id,),
+    ):
+        cac_dong_gia[(dong["san_pham_id"], dong["ten_don_vi"])] = (dong["gia"], bool(dong["khong_ban"]))
+
+    # Mã (barcode) và đơn vị quy đổi của từng sản phẩm, giữ đúng thứ tự đã lưu
+    cac_ma = {}
+    for dong in ket_noi.execute("SELECT san_pham_id, ma FROM ma_san_pham ORDER BY rowid"):
+        cac_ma.setdefault(dong["san_pham_id"], []).append(dong["ma"])
+    cac_don_vi = {}
+    for dong in ket_noi.execute(
+        "SELECT san_pham_id, ten_don_vi, he_so_quy_doi FROM don_vi_chuyen_doi ORDER BY rowid"
+    ):
+        cac_don_vi.setdefault(dong["san_pham_id"], []).append(dong)
+
+    cac_san_pham = []
+    so_dong_lo = 0
+    for sp in ket_noi.execute("SELECT id, ten_san_pham, don_vi_tinh_chinh, dang_ban FROM san_pham"):
+        san_pham_id = sp["id"]
+        # Bảng tự tạo chỉ hiện sản phẩm đã thêm vào (có dòng đơn vị chính); bảng mặc định hiện tất cả
+        if not bang_gia.la_mac_dinh and (san_pham_id, "") not in cac_dong_gia:
+            continue
+
+        gia_von = gia_von_cac_sp.get(san_pham_id)
+        gia_chinh = cac_dong_gia.get((san_pham_id, ""), (None, False))[0]
+        lo_chinh = la_gia_thap_hon_gia_von(gia_chinh, gia_von)
+
+        # Bảng con: tất cả đơn vị quy đổi đã khai báo ở sản phẩm
+        cac_dong_quy_doi = []
+        so_don_vi_lo = 0
+        for dv in cac_don_vi.get(san_pham_id, []):
+            gia_dv, khong_ban = cac_dong_gia.get((san_pham_id, dv["ten_don_vi"]), (None, False))
+            # Giá vốn của đơn vị quy đổi = giá vốn đơn vị chính x hệ số quy đổi
+            gia_von_dv = gia_von * dv["he_so_quy_doi"] if gia_von is not None else None
+            lo_dv = la_gia_thap_hon_gia_von(gia_dv, gia_von_dv)
+            so_don_vi_lo += int(lo_dv)
+            if khong_ban:
+                trang_thai = "khong_ban"
+            elif gia_dv is not None:
+                trang_thai = "co_gia"
+            else:
+                trang_thai = "chua_nhap_gia"
+            cac_dong_quy_doi.append({
+                "ten_don_vi": dv["ten_don_vi"],
+                "he_so_quy_doi": dv["he_so_quy_doi"],
+                "gia_von": gia_von_dv,
+                "gia": gia_dv,
+                "khong_ban": khong_ban,
+                "trang_thai": trang_thai,
+                "thap_hon_gia_von": lo_dv,
+            })
+
+        so_dong_lo += int(lo_chinh) + so_don_vi_lo
+        cac_san_pham.append({
+            "san_pham_id": san_pham_id,
+            "ten_san_pham": sp["ten_san_pham"],
+            "ma_san_pham": cac_ma.get(san_pham_id, []),
+            "don_vi_chinh": sp["don_vi_tinh_chinh"],
+            "dang_ban": bool(sp["dang_ban"]),
+            "gia_von": gia_von,
+            "goi_y": goi_y_cac_sp.get(san_pham_id),
+            "gia": gia_chinh,
+            "trang_thai": "co_gia" if gia_chinh is not None else "chua_nhap_gia",
+            "thap_hon_gia_von": lo_chinh,
+            "co_don_vi_lo": so_don_vi_lo > 0,
+            "co_dong_lo": lo_chinh or so_don_vi_lo > 0,
+            "don_vi_quy_doi": cac_dong_quy_doi,
+        })
+
+    # Xếp theo tên sản phẩm (không phân biệt hoa thường)
+    cac_san_pham.sort(key=lambda s: s["ten_san_pham"].lower())
+    return {
+        "bang_gia": {
+            "id": bang_gia.id,
+            "ten_bang_gia": bang_gia.ten_bang_gia,
+            "ma_mac_dinh": bang_gia.ma_mac_dinh,
+            "la_mac_dinh": bang_gia.la_mac_dinh,
+        },
+        "so_dong_lo": so_dong_lo,
+        "san_pham": cac_san_pham,
+    }

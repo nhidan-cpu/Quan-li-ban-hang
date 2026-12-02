@@ -1,0 +1,8 @@
+# Môi trường Python (mỗi máy tự tạo lại bằng pip install -r requirements.txt)
+.venv/
+
+# File Python tự sinh ra khi chạy
+__pycache__/
+
+# File dữ liệu thật của cửa hàng (không đưa lên Git; muốn sao lưu thì copy riêng)
+du_lieu/*.db

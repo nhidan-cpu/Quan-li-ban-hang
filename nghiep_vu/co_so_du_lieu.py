@@ -1,0 +1,160 @@
+# sqlite3: thư viện có sẵn của Python để làm việc với cơ sở dữ liệu SQLite
+import sqlite3
+
+# Path: ghép đường dẫn file, chạy đúng trên cả Windows và Mac
+from pathlib import Path
+
+# Vị trí file dữ liệu: du_lieu/ban_hang.db
+# (từ file này đi ngược lên 2 cấp là thư mục dự án)
+DUONG_DAN_CSDL = Path(__file__).parent.parent / "du_lieu" / "ban_hang.db"
+
+
+def mo_ket_noi():
+    """Mở kết nối đến file dữ liệu. Nơi nào cần đọc/ghi dữ liệu thì gọi hàm này."""
+    # Mở file dữ liệu (chưa có thì tự tạo)
+    ket_noi = sqlite3.connect(DUONG_DAN_CSDL)
+    # Cho phép đọc dữ liệu theo tên cột, ví dụ dong['gia_tri']
+    ket_noi.row_factory = sqlite3.Row
+    # Bật kiểm tra liên kết giữa các bảng (SQLite mặc định tắt tính năng này)
+    ket_noi.execute("PRAGMA foreign_keys = ON")
+    return ket_noi
+
+
+def tao_bang():
+    """Tạo các bảng nếu chưa có. Chạy nhiều lần cũng không sao."""
+    ket_noi = mo_ket_noi()
+    ket_noi.executescript("""
+        -- Bảng chính: thông tin của mỗi sản phẩm (mỗi sản phẩm có 1 id nội bộ)
+        CREATE TABLE IF NOT EXISTS san_pham (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ten_san_pham TEXT NOT NULL,
+            don_vi_tinh_chinh TEXT NOT NULL,
+            dang_ban INTEGER NOT NULL DEFAULT 1,
+            nhan_hang TEXT NOT NULL DEFAULT '',
+            phan_loai TEXT NOT NULL DEFAULT '',
+            dinh_muc_ton REAL NOT NULL DEFAULT 0,
+            thue_suat TEXT NOT NULL DEFAULT ''
+        );
+
+        -- Danh sách barcode của đơn vị chính. PRIMARY KEY ở cột "ma" để không mã nào bị trùng
+        CREATE TABLE IF NOT EXISTS ma_san_pham (
+            ma TEXT PRIMARY KEY,
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id)
+        );
+
+        -- Đơn vị chuyển đổi (thùng, lốc...): mỗi đơn vị có đúng 1 mã, không được trùng
+        CREATE TABLE IF NOT EXISTS don_vi_chuyen_doi (
+            ma_don_vi TEXT PRIMARY KEY,
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            ten_don_vi TEXT NOT NULL,
+            he_so_quy_doi REAL NOT NULL CHECK (he_so_quy_doi > 0)
+        );
+
+        -- Bộ đếm để tạo mã tự động (SPxxxx, NCCxxxx, KHxxxx, mã phiếu theo ngày...).
+        -- Số chỉ tăng, không lùi, nên không cấp lại số cũ
+        CREATE TABLE IF NOT EXISTS bo_dem (
+            ten TEXT PRIMARY KEY,
+            gia_tri INTEGER NOT NULL
+        );
+
+        -- Đối tác: MỘT hồ sơ chung cho nhà cung cấp, khách hàng và đối tượng nội bộ.
+        -- Mỗi đối tác chỉ có MỘT hồ sơ và MỘT mã, dù thuộc một hay nhiều loại.
+        -- Mã bắt đầu bằng NCC nếu hồ sơ được thêm ở tab nhà cung cấp, bằng KH nếu thêm ở tab khách hàng
+        -- (hoặc là mã riêng do người dùng đặt); mã không được trùng.
+        -- Mã số thuế để trống thì lưu NULL: SQLite cho phép nhiều dòng NULL
+        -- nhưng không cho 2 mã số thuế có thật mà giống nhau.
+        CREATE TABLE IF NOT EXISTS doi_tac (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_doi_tac TEXT NOT NULL UNIQUE,
+            ten_doi_tac TEXT NOT NULL,
+            ma_so_thue TEXT UNIQUE,
+            dia_chi TEXT NOT NULL DEFAULT '',
+            so_dien_thoai TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            ghi_chu TEXT NOT NULL DEFAULT '',
+            dang_giao_dich INTEGER NOT NULL DEFAULT 1,
+            la_khach_hang INTEGER NOT NULL DEFAULT 0,
+            la_nha_cung_cap INTEGER NOT NULL DEFAULT 0,
+            la_noi_bo INTEGER NOT NULL DEFAULT 0,
+            -- Phải thuộc ít nhất một loại (cơ sở dữ liệu cũng chặn, ngoài việc kiểm tra bằng code)
+            CHECK (la_khach_hang = 1 OR la_nha_cung_cap = 1 OR la_noi_bo = 1)
+        );
+
+        -- Phiếu nhập hàng (phần đầu phiếu). Các số tiền tổng (cộng tiền hàng, chiết khấu,
+        -- thành tiền) không lưu mà tính từ các dòng hàng, để không bao giờ bị lệch.
+        -- Phiếu nối với đối tác (đóng vai nhà cung cấp) bằng id nội bộ, nên đổi mã đối tác phiếu vẫn đúng.
+        CREATE TABLE IF NOT EXISTS phieu_nhap (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_phieu TEXT NOT NULL UNIQUE,
+            ngay_gio TEXT NOT NULL,
+            trang_thai TEXT NOT NULL DEFAULT 'dat_hang'
+                CHECK (trang_thai IN ('dat_hang', 'hoan_thanh', 'da_huy')),
+            nha_cung_cap_id INTEGER NOT NULL REFERENCES doi_tac(id),
+            loai_chiet_khau TEXT NOT NULL DEFAULT 'phan_tram'
+                CHECK (loai_chiet_khau IN ('phan_tram', 'so_tien')),
+            gia_tri_chiet_khau REAL NOT NULL DEFAULT 0 CHECK (gia_tri_chiet_khau >= 0),
+            -- Ngày giờ phiếu được hoàn thành (trống khi chưa hoàn thành hoặc đã mở lại)
+            ngay_gio_hoan_thanh TEXT
+        );
+
+        -- Bảng giá. Hai bảng mặc định (niêm yết và bán lẻ, có ma_mac_dinh) không xóa được.
+        -- Bảng mặc định tự chứa mọi sản phẩm; bảng tự tạo chỉ chứa các sản phẩm đã thêm vào.
+        CREATE TABLE IF NOT EXISTS bang_gia (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ten_bang_gia TEXT NOT NULL UNIQUE,
+            ma_mac_dinh TEXT UNIQUE CHECK (ma_mac_dinh IN ('niem_yet', 'ban_le'))
+        );
+
+        -- Giá của từng sản phẩm theo từng đơn vị trong một bảng giá.
+        -- ten_don_vi để trống nghĩa là đơn vị chính; đơn vị quy đổi thì ghi tên đơn vị (thùng, lốc...).
+        -- gia để trống nghĩa là chưa nhập giá; khong_ban = 1 nghĩa là cố ý không bán đơn vị này.
+        CREATE TABLE IF NOT EXISTS bang_gia_dong (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            bang_gia_id INTEGER NOT NULL REFERENCES bang_gia(id),
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            ten_don_vi TEXT NOT NULL DEFAULT '',
+            gia REAL CHECK (gia IS NULL OR gia >= 0),
+            khong_ban INTEGER NOT NULL DEFAULT 0 CHECK (khong_ban IN (0, 1)),
+            UNIQUE (bang_gia_id, san_pham_id, ten_don_vi)
+        );
+
+        -- Tạo sẵn hai bảng giá mặc định (đã có rồi thì bỏ qua)
+            INSERT INTO bang_gia (ten_bang_gia, ma_mac_dinh)
+                SELECT 'Bảng giá niêm yết', 'niem_yet'
+                WHERE NOT EXISTS (SELECT 1 FROM bang_gia WHERE ma_mac_dinh = 'niem_yet');
+            INSERT INTO bang_gia (ten_bang_gia, ma_mac_dinh)
+                SELECT 'Bảng giá bán lẻ', 'ban_le'
+                WHERE NOT EXISTS (SELECT 1 FROM bang_gia WHERE ma_mac_dinh = 'ban_le');
+
+        -- Các dòng hàng của phiếu nhập. Dòng lưu tên đơn vị và hệ số quy đổi tại lúc nhập,
+        -- nên sau này đổi hệ số của sản phẩm thì phiếu cũ vẫn đúng.
+        CREATE TABLE IF NOT EXISTS chi_tiet_phieu_nhap (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            phieu_nhap_id INTEGER NOT NULL REFERENCES phieu_nhap(id),
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            so_luong REAL NOT NULL CHECK (so_luong > 0),
+            ten_don_vi TEXT NOT NULL,
+            he_so_quy_doi REAL NOT NULL CHECK (he_so_quy_doi > 0),
+            don_gia REAL NOT NULL DEFAULT 0 CHECK (don_gia >= 0),
+            chiet_khau_phan_tram REAL NOT NULL DEFAULT 0
+                CHECK (chiet_khau_phan_tram >= 0 AND chiet_khau_phan_tram <= 100)
+        );
+
+        -- Tạo sẵn 3 bộ đếm mã (sản phẩm, nhà cung cấp, khách hàng) bắt đầu từ 0, đã có rồi thì bỏ qua
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kh', 0);
+    """)
+
+    # Bảng phiếu nhập tạo từ trước chưa có cột ngày giờ hoàn thành thì thêm vào (dữ liệu cũ giữ nguyên).
+    # Phiếu đã hoàn thành từ trước thì tạm lấy ngày giờ lập phiếu làm ngày giờ hoàn thành.
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_nhap)")]
+    if "ngay_gio_hoan_thanh" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_nhap ADD COLUMN ngay_gio_hoan_thanh TEXT")
+        ket_noi.execute(
+            "UPDATE phieu_nhap SET ngay_gio_hoan_thanh = ngay_gio WHERE trang_thai = 'hoan_thanh'"
+        )
+
+    # Lưu thay đổi vào file rồi đóng kết nối
+    ket_noi.commit()
+    ket_noi.close()
