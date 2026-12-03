@@ -34,6 +34,12 @@ def trang_chu():
     return FileResponse(THU_MUC_GIAO_DIEN / "hang_hoa.html")
 
 
+# Trang bảng giá ("/trang/bang-gia"): các bảng giá và giá bán của từng sản phẩm
+@app.get("/trang/bang-gia")
+def trang_bang_gia():
+    return FileResponse(THU_MUC_GIAO_DIEN / "bang_gia.html")
+
+
 # Trang đối tác ("/trang/doi-tac"): danh sách đối tác có hai tab Nhà cung cấp và Khách hàng.
 # Mở bằng /trang/doi-tac?tab=nha-cung-cap hoặc ?tab=khach-hang để chọn sẵn tab
 @app.get("/trang/doi-tac")

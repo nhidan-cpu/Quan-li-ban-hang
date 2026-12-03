@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Bảng giá</title>
+  <style>
+    /* Chữ và màu nền cơ bản của cả trang */
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
+    .trang { max-width: 1280px; margin: 0 auto; padding: 20px 16px; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    h2 { font-size: 18px; margin: 0 0 12px; }
+
+    /* Thanh chuyển giữa các trang ở đầu trang */
+    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
+    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
+    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
+
+    /* Mục Đối tác xổ xuống hai mục con: Khách hàng và Nhà cung cấp */
+    .menu-con { position: relative; }
+    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
+    .menu-con summary::-webkit-details-marker { display: none; }
+    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
+      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
+    .menu-xo a { display: block; padding: 8px 14px; }
+    .menu-xo a:hover { background: #f0f5f2; }
+
+    /* Ô nhập chữ và nút bấm dùng chung kiểu */
+    input[type=text], input[type=search] {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
+      border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
+    }
+    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    button.nguy { color: #b23a2b; border-color: #e3c2bd; }
+    button.nho { padding: 4px 12px; font-size: 13px; }
+
+    /* Bố cục hai cột: danh sách bảng giá bên trái, bảng sản phẩm bên phải (màn hình hẹp thì xếp dọc) */
+    .bo-cuc { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 800px) { .bo-cuc { grid-template-columns: 1fr; } }
+
+    /* Khung danh sách các bảng giá */
+    .the { background: #fff; border: 1px solid #d6dad3; border-radius: 8px; padding: 12px; }
+    .dau-the { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .ds-bang { list-style: none; margin: 0; padding: 0; }
+    .muc-bang { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left;
+      border: 0; border-radius: 6px; background: none; padding: 8px 10px; margin-bottom: 2px; }
+    .muc-bang:hover { background: #f0f5f2; }
+    .muc-bang[aria-current="true"] { background: #e4efe9; font-weight: 650; }
+    .nhan-mac-dinh { font-size: 11px; color: #5d6a64; border: 1px solid #d6dad3; border-radius: 999px; padding: 1px 8px; }
+    .hanh-dong-bang { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #d6dad3; }
+    .ghi-chu { font-size: 13px; color: #5d6a64; margin: 10px 0 0; }
+
+    /* Thanh thông báo màu đỏ khi có giá bán thấp hơn giá vốn */
+    .thanh-canh-bao { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: #fbeceb; border: 1px solid #e3b5b0; color: #8f2c20; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
+
+    /* Thanh tìm kiếm phía trên bảng */
+    .thanh-tim { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .thanh-tim input[type=search] { flex: 1 1 260px; width: auto; }
+
+    /* Bảng sản phẩm; nếu màn hình hẹp thì bảng tự có thanh cuộn ngang */
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
+    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    .so { text-align: right; font-variant-numeric: tabular-nums; }
+    .trong { text-align: center; color: #5d6a64; padding: 24px; }
+    .mo { color: #5d6a64; }
+    .ngung-ban { color: #5d6a64; }
+    .lo { color: #b23a2b; font-weight: 650; }
+
+    /* Hộp thoại nhập tên bảng giá */
+    dialog { width: min(420px, 94vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; }
+    dialog::backdrop { background: rgba(20, 30, 26, .45); }
+    .dau-hop { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; }
+    .than-hop { padding: 16px 20px; }
+    .chan-hop { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
+    .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+  
+  
+    /* Ô nhập giá trên dòng sản phẩm; chuyển đỏ khi thấp hơn giá vốn */
+    input.o-gia { width: 140px; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d6dad3; border-radius: 6px;
+      font: inherit; text-align: right; background: #fff; color: #1d2723; }
+    input.o-gia.lo { border-color: #b23a2b; color: #b23a2b; font-weight: 650; }
+    .phu { font-size: 12px; min-height: 16px; margin-top: 2px; text-align: right; color: #5d6a64; }
+    .phu.lo { color: #b23a2b; }
+  </style>
+</head>
+<body>
+  <div class="trang">
+    <!-- Thanh chuyển giữa các trang -->
+    <nav class="menu">
+      <a href="/">Hàng hóa</a>
+      <a href="/trang/bang-gia" class="hien-tai">Bảng giá</a>
+      <details class="menu-con">
+        <summary>Đối tác ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
+          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+        </div>
+      </details>
+      <a href="/trang/phieu-nhap">Nhập hàng</a>
+    </nav>
+
+    <h1>Bảng giá</h1>
+
+    <div class="bo-cuc">
+      <!-- Bên trái: danh sách các bảng giá -->
+      <aside class="the" aria-label="Danh sách bảng giá">
+        <div class="dau-the">
+          <strong>Các bảng giá</strong>
+          <button type="button" class="chinh nho" id="nut-them-bang">Thêm</button>
+        </div>
+        <ul class="ds-bang" id="ds-bang"></ul>
+        <!-- Đổi tên và xóa: chỉ hiện khi đang chọn một bảng tự tạo -->
+        <div class="hanh-dong-bang" id="hanh-dong-bang" hidden>
+          <button type="button" class="nho" id="nut-doi-ten">Đổi tên</button>
+          <button type="button" class="nho nguy" id="nut-xoa-bang">Xóa</button>
+        </div>
+        <p class="ghi-chu" id="ghi-chu-mac-dinh" hidden>Bảng giá mặc định không đổi tên và không xóa được.</p>
+      </aside>
+
+      <!-- Bên phải: bảng sản phẩm của bảng giá đang chọn -->
+      <section>
+        <h2 id="tieu-de-bang"></h2>
+
+        <!-- Thanh thông báo khi có giá bán thấp hơn giá vốn -->
+        <div class="thanh-canh-bao" id="thanh-canh-bao" role="alert" hidden>
+          <span id="chu-canh-bao"></span>
+          <button type="button" class="nho" id="nut-loc-lo"></button>
+        </div>
+
+        <div class="thanh-tim">
+          <input type="search" id="o-tim" placeholder="Tìm theo tên hoặc mã sản phẩm">
+        </div>
+
+        <div class="bang-boc">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã</th><th>Tên sản phẩm</th><th>Đơn vị chính</th>
+                <th class="so">Giá vốn</th><th class="so">Giá</th><th>Cảnh báo</th>
+              </tr>
+            </thead>
+            <tbody id="than-bang"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Hộp thoại nhập tên bảng giá (dùng chung cho thêm mới và đổi tên) -->
+  <dialog id="hop-ten">
+    <div class="dau-hop" id="tieu-de-hop-ten">Thêm bảng giá</div>
+    <div class="than-hop">
+      <label for="f-ten-bang">Tên bảng giá</label>
+      <input type="text" id="f-ten-bang">
+    </div>
+    <div class="chan-hop">
+      <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
+      <button type="button" id="nut-huy-ten">Hủy</button>
+      <button type="button" class="chinh" id="nut-luu-ten">Lưu</button>
+    </div>
+  </dialog>
+
+  <script>
+    // Viết tắt cho document.getElementById
+    const $ = (id) => document.getElementById(id);
+
+    // Các phần tử trên trang
+    const oTim = $("o-tim");
+    const thanBang = $("than-bang");
+    const hopTen = $("hop-ten");
+    const thongBaoLoi = $("thong-bao-loi");
+
+    // Trạng thái của trang
+    let cacBangGia = [];        // danh sách các bảng giá (từ máy chủ)
+    let bangDangChon = null;    // id của bảng giá đang xem
+    let noiDung = null;         // nội dung của bảng giá đang xem (sản phẩm, giá vốn, giá, cờ báo lỗ)
+    let chiXemLo = false;       // đang chỉ xem các dòng có giá thấp hơn giá vốn
+    let cheDoHopTen = "them";   // hộp thoại tên đang dùng để "them" hay "doi_ten"
+
+    // Định dạng số kiểu Việt Nam (dấu chấm ngăn cách hàng nghìn), tối đa 2 số thập phân
+    function dinhDangSo(so) {
+      return Number(so).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+    }
+
+    // ---------------------------------------------------------------- Danh sách các bảng giá
+
+    // Tải danh sách các bảng giá từ máy chủ. idCanChon: bảng muốn chọn sau khi tải (không có thì giữ bảng đang chọn)
+    async function taiCacBangGia(idCanChon) {
+      const phanHoi = await fetch("/bang-gia");
+      cacBangGia = await phanHoi.json();
+      const muonChon = idCanChon ?? bangDangChon;
+      // Bảng muốn chọn không còn (ví dụ vừa bị xóa) thì chọn bảng đầu tiên
+      const coBang = cacBangGia.some((b) => b.id === muonChon);
+      await chonBang(coBang ? muonChon : cacBangGia[0].id);
+    }
+
+    // Vẽ danh sách bảng giá bên trái
+    function veDanhSachBang() {
+      const ds = $("ds-bang");
+      ds.innerHTML = "";
+      for (const bg of cacBangGia) {
+        const li = document.createElement("li");
+        const nut = document.createElement("button");
+        nut.type = "button";
+        nut.className = "muc-bang";
+        nut.setAttribute("aria-current", bg.id === bangDangChon ? "true" : "false");
+        const ten = document.createElement("span");
+        ten.textContent = bg.ten_bang_gia;
+        nut.appendChild(ten);
+        if (bg.la_mac_dinh) {
+          const nhan = document.createElement("span");
+          nhan.className = "nhan-mac-dinh";
+          nhan.textContent = "mặc định";
+          nut.appendChild(nhan);
+        }
+        nut.addEventListener("click", () => chonBang(bg.id));
+        li.appendChild(nut);
+        ds.appendChild(li);
+      }
+      // Đổi tên và xóa chỉ dành cho bảng tự tạo
+      const bangHienTai = cacBangGia.find((b) => b.id === bangDangChon);
+      const laMacDinh = bangHienTai ? bangHienTai.la_mac_dinh : true;
+      $("hanh-dong-bang").hidden = laMacDinh;
+      $("ghi-chu-mac-dinh").hidden = !laMacDinh;
+    }
+
+    // Chọn một bảng giá rồi tải nội dung của nó
+    async function chonBang(id) {
+      bangDangChon = id;
+      chiXemLo = false;
+      oTim.value = "";
+      veDanhSachBang();
+      await taiNoiDung();
+    }
+
+    // ---------------------------------------------------------------- Nội dung bảng giá
+
+    // Tải nội dung của bảng giá đang chọn rồi vẽ lại bảng
+    async function taiNoiDung() {
+      const phanHoi = await fetch("/bang-gia/" + bangDangChon);
+      noiDung = await phanHoi.json();
+      veBang();
+    }
+
+    // Vẽ thanh thông báo màu đỏ (hiện khi có dòng giá thấp hơn giá vốn)
+    function veThanhCanhBao() {
+      const soDongLo = noiDung.so_dong_lo;
+      $("thanh-canh-bao").hidden = soDongLo === 0;
+      $("chu-canh-bao").textContent = `Có ${soDongLo} dòng giá bán thấp hơn giá vốn.`;
+      $("nut-loc-lo").textContent = chiXemLo ? "Xem tất cả" : "Chỉ xem các dòng này";
+    }
+
+    // Tạo một ô của bảng chứa chữ thuần (textContent nên chữ lạ không làm hỏng trang)
+    function taoO(noiDungO, lop) {
+      const o = document.createElement("td");
+      o.textContent = noiDungO;
+      if (lop) o.className = lop;
+      return o;
+    }
+
+        // Câu cảnh báo cho cột Cảnh báo của một sản phẩm (dòng chính lỗ, hoặc có đơn vị quy đổi bán dưới giá vốn)
+    function chuoiCanhBao(sp) {
+      if (sp.thap_hon_gia_von) return "Giá thấp hơn giá vốn";
+      if (sp.co_don_vi_lo) return "Có đơn vị quy đổi bán dưới giá vốn";
+      return "";
+    }
+
+    // Hiện cảnh báo ngay dưới ô giá. Thấp hơn giá vốn thì chữ đỏ; việc này kiểm tra ngay lúc gõ, chưa cần lưu.
+    function hienCanhBaoGia(dong) {
+      const giaDangGo = dong.oGia.value === "" ? null : Number(dong.oGia.value);
+      const giaVon = dong.sp.gia_von;
+      // So sánh giống máy chủ: giá vốn làm tròn 2 số lẻ; giá bằng giá vốn thì không báo lỗ
+      const lo = giaDangGo !== null && giaVon !== null && giaDangGo < Math.round(giaVon * 100) / 100;
+      dong.oGia.classList.toggle("lo", lo);
+      dong.oThongBaoGia.className = "phu lo";
+      dong.oThongBaoGia.textContent = lo ? `Thấp hơn giá vốn (${dinhDangSo(giaVon)})` : "";
+    }
+
+    // Sau khi lưu thành công: cập nhật dữ liệu của dòng, cột Cảnh báo và thanh đỏ trên đầu
+    function capNhatDongSauKhiLuu(dong, spMoi, soDongLo) {
+      dong.sp = spMoi;
+      const viTri = noiDung.san_pham.findIndex((s) => s.san_pham_id === spMoi.san_pham_id);
+      if (viTri >= 0) noiDung.san_pham[viTri] = spMoi;
+      noiDung.so_dong_lo = soDongLo;
+      dong.oCanhBao.textContent = chuoiCanhBao(spMoi);
+      hienCanhBaoGia(dong);
+      veThanhCanhBao();
+    }
+
+    // Lưu giá của một dòng lên máy chủ (gọi khi rời khỏi ô giá hoặc nhấn Enter)
+    async function luuGia(dong) {
+      const giaMoi = dong.oGia.value === "" ? null : Number(dong.oGia.value);
+      // Không đổi so với giá đã lưu thì khỏi gửi
+      if (giaMoi === dong.sp.gia) return;
+
+      const bangLucGui = bangDangChon;
+      const phanHoi = await fetch("/bang-gia/" + bangLucGui + "/gia", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ san_pham_id: dong.sp.san_pham_id, ten_don_vi: "", gia: giaMoi, khong_ban: false }),
+      });
+      const ketQua = await phanHoi.json();
+      // Người dùng đã chuyển sang bảng giá khác trong lúc chờ thì bỏ qua kết quả này
+      if (bangLucGui !== bangDangChon) return;
+
+      if (!phanHoi.ok) {
+        dong.oThongBaoGia.className = "phu lo";
+        dong.oThongBaoGia.textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Không lưu được giá.";
+        return;
+      }
+      capNhatDongSauKhiLuu(dong, ketQua.san_pham, ketQua.so_dong_lo);
+
+      // Báo "Đã lưu" trong 1,5 giây (nếu đang có cảnh báo đỏ thì giữ cảnh báo)
+      if (!dong.oGia.classList.contains("lo")) {
+        dong.oThongBaoGia.className = "phu";
+        dong.oThongBaoGia.textContent = "Đã lưu";
+        setTimeout(() => {
+          if (dong.oThongBaoGia.textContent === "Đã lưu") dong.oThongBaoGia.textContent = "";
+        }, 1500);
+      }
+    }
+
+    // Tạo một ô của bảng chứa chữ thuần
+    function taoO(noiDungO, lop) {
+      const o = document.createElement("td");
+      o.textContent = noiDungO;
+      if (lop) o.className = lop;
+      return o;
+    }
+
+    // Tạo một dòng của bảng cho một sản phẩm. Gom các phần tử của dòng vào một object để dùng lại khi lưu.
+    function taoDong(sp) {
+      const tr = document.createElement("tr");
+      const dong = { sp, oGia: null, oThongBaoGia: null, oCanhBao: null };
+      if (!sp.dang_ban) tr.classList.add("ngung-ban");
+
+      tr.appendChild(taoO(sp.ma_san_pham[0] || ""));
+      tr.appendChild(taoO(sp.ten_san_pham));
+      tr.appendChild(taoO(sp.don_vi_chinh));
+      // Giá vốn: chưa nhập hàng thì chưa có giá vốn
+      tr.appendChild(sp.gia_von === null ? taoO("chưa có", "so mo") : taoO(dinhDangSo(sp.gia_von), "so"));
+
+      // Ô giá: nhập số; để trống nghĩa là chưa nhập giá
+      const oGiaCell = document.createElement("td");
+      oGiaCell.className = "so";
+      dong.oGia = document.createElement("input");
+      dong.oGia.type = "number";
+      dong.oGia.min = "0";
+      dong.oGia.step = "any";
+      dong.oGia.className = "o-gia";
+      dong.oGia.placeholder = "Chưa nhập giá";
+      dong.oGia.value = sp.gia === null ? "" : sp.gia;
+      dong.oGia.setAttribute("aria-label", "Giá của " + sp.ten_san_pham);
+      dong.oThongBaoGia = document.createElement("div");
+      dong.oThongBaoGia.className = "phu";
+      oGiaCell.append(dong.oGia, dong.oThongBaoGia);
+      tr.appendChild(oGiaCell);
+
+      // Cột cảnh báo
+      dong.oCanhBao = taoO(chuoiCanhBao(sp), "lo");
+      tr.appendChild(dong.oCanhBao);
+
+      // Gõ giá thì kiểm tra ngay; rời ô hoặc nhấn Enter thì lưu
+      dong.oGia.addEventListener("input", () => hienCanhBaoGia(dong));
+      dong.oGia.addEventListener("change", () => luuGia(dong));
+      dong.oGia.addEventListener("keydown", (suKien) => {
+        if (suKien.key === "Enter") { suKien.preventDefault(); dong.oGia.blur(); }
+      });
+      hienCanhBaoGia(dong);
+      return tr;
+    }
+
+    // Vẽ lại bảng sản phẩm theo ô tìm kiếm và lựa chọn "chỉ xem dòng lỗ"
+    function veBang() {
+      $("tieu-de-bang").textContent = noiDung.bang_gia.ten_bang_gia;
+      veThanhCanhBao();
+
+      // Lọc theo từ khóa (tên hoặc mã, không phân biệt hoa thường) và theo "chỉ xem dòng lỗ"
+      const tuKhoa = oTim.value.trim().toLowerCase();
+      const danhSach = noiDung.san_pham.filter((sp) => {
+        if (chiXemLo && !sp.co_dong_lo) return false;
+        const vanBan = (sp.ten_san_pham + " " + sp.ma_san_pham.join(" ")).toLowerCase();
+        return vanBan.includes(tuKhoa);
+      });
+
+      thanBang.innerHTML = "";
+      if (danhSach.length === 0) {
+        const thongBao = noiDung.san_pham.length === 0 && !noiDung.bang_gia.la_mac_dinh
+          ? "Bảng giá này chưa có sản phẩm nào." : "Không có sản phẩm nào.";
+        thanBang.innerHTML = '<tr><td colspan="6" class="trong"></td></tr>';
+        thanBang.querySelector("td").textContent = thongBao;
+        return;
+      }
+      for (const sp of danhSach) thanBang.appendChild(taoDong(sp));
+    }
+    oTim.addEventListener("input", () => { if (noiDung) veBang(); });
+    $("nut-loc-lo").addEventListener("click", () => { chiXemLo = !chiXemLo; veBang(); });
+
+    // ---------------------------------------------------------------- Thêm, đổi tên, xóa bảng giá
+
+    // Mở hộp thoại nhập tên: che do "them" hoặc "doi_ten"
+    function moHopTen(cheDo) {
+      cheDoHopTen = cheDo;
+      const bangHienTai = cacBangGia.find((b) => b.id === bangDangChon);
+      $("tieu-de-hop-ten").textContent = cheDo === "them" ? "Thêm bảng giá" : "Đổi tên bảng giá";
+      $("f-ten-bang").value = cheDo === "them" ? "" : bangHienTai.ten_bang_gia;
+      thongBaoLoi.textContent = "";
+      hopTen.showModal();
+      $("f-ten-bang").focus();
+    }
+
+    // Gửi tên lên máy chủ. Mọi kiểm tra (thiếu tên, trùng tên) do máy chủ làm.
+    async function luuTenBang() {
+      const duLieu = { ten_bang_gia: $("f-ten-bang").value };
+      const dangThem = cheDoHopTen === "them";
+      const phanHoi = await fetch(dangThem ? "/bang-gia" : "/bang-gia/" + bangDangChon, {
+        method: dangThem ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(duLieu),
+      });
+      const ketQua = await phanHoi.json();
+      // Lỗi thì hiện câu giải thích ngay trong hộp thoại, không đóng
+      if (!phanHoi.ok) {
+        thongBaoLoi.textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Dữ liệu chưa đúng, bạn kiểm tra lại.";
+        return;
+      }
+      hopTen.close();
+      // Thêm mới thì chuyển sang bảng vừa tạo; đổi tên thì giữ nguyên bảng đang chọn
+      await taiCacBangGia(ketQua.id);
+    }
+
+    // Xóa bảng giá tự tạo (hỏi lại cho chắc, vì không hoàn tác được)
+    async function xoaBang() {
+      const bangHienTai = cacBangGia.find((b) => b.id === bangDangChon);
+      if (!confirm(`Xóa bảng giá "${bangHienTai.ten_bang_gia}" cùng toàn bộ giá bên trong? Không thể hoàn tác.`)) return;
+      const phanHoi = await fetch("/bang-gia/" + bangDangChon, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        const loi = await phanHoi.json();
+        alert(typeof loi.detail === "string" ? loi.detail : "Không xóa được bảng giá.");
+        return;
+      }
+      // Bảng vừa xóa không còn nên sẽ chọn bảng đầu tiên
+      await taiCacBangGia();
+    }
+
+    $("nut-them-bang").addEventListener("click", () => moHopTen("them"));
+    $("nut-doi-ten").addEventListener("click", () => moHopTen("doi_ten"));
+    $("nut-xoa-bang").addEventListener("click", xoaBang);
+    $("nut-huy-ten").addEventListener("click", () => hopTen.close());
+    $("nut-luu-ten").addEventListener("click", luuTenBang);
+    // Nhấn Enter trong ô tên thì lưu luôn
+    $("f-ten-bang").addEventListener("keydown", (suKien) => {
+      if (suKien.key === "Enter") { suKien.preventDefault(); luuTenBang(); }
+    });
+
+    // Mở trang là tải danh sách bảng giá ngay
+    taiCacBangGia();
+  </script>
+</body>
+</html>
