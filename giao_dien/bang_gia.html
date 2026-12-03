@@ -87,6 +87,17 @@
     input.o-gia.lo { border-color: #b23a2b; color: #b23a2b; font-weight: 650; }
     .phu { font-size: 12px; min-height: 16px; margin-top: 2px; text-align: right; color: #5d6a64; }
     .phu.lo { color: #b23a2b; }
+
+    
+    /* Mũi tên xem thêm đơn vị quy đổi và bảng con */
+    .nut-mo { border: 0; background: none; padding: 2px 6px; font-size: 14px; cursor: pointer; color: #0e6655; }
+    .dong-con > td { background: #f7faf8; padding: 8px 12px 12px 44px; }
+    .bang-con-boc { overflow-x: auto; }
+    .bang-con { width: auto; min-width: 0; border: 1px solid #d6dad3; background: #fff; }
+    .bang-con th, .bang-con td { padding: 6px 10px; }
+    .bang-con tr:last-child td { border-bottom: 0; }
+    .nhac { color: #8a6100; }
+    label.tick-nho { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1d2723; margin: 0; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -141,7 +152,7 @@
           <table>
             <thead>
               <tr>
-                <th>Mã</th><th>Tên sản phẩm</th><th>Đơn vị chính</th>
+                <th></th><th>Mã</th><th>Tên sản phẩm</th><th>Đơn vị chính</th>
                 <th class="so">Giá vốn</th><th class="so">Giá</th><th>Cảnh báo</th>
               </tr>
             </thead>
@@ -181,6 +192,7 @@
     let bangDangChon = null;    // id của bảng giá đang xem
     let noiDung = null;         // nội dung của bảng giá đang xem (sản phẩm, giá vốn, giá, cờ báo lỗ)
     let chiXemLo = false;       // đang chỉ xem các dòng có giá thấp hơn giá vốn
+    let cacSpDangMo = new Set();   // các sản phẩm đang mở bảng con (để vẽ lại bảng vẫn giữ trạng thái mở)
     let cheDoHopTen = "them";   // hộp thoại tên đang dùng để "them" hay "doi_ten"
 
     // Định dạng số kiểu Việt Nam (dấu chấm ngăn cách hàng nghìn), tối đa 2 số thập phân
@@ -234,6 +246,7 @@
     async function chonBang(id) {
       bangDangChon = id;
       chiXemLo = false;
+      cacSpDangMo = new Set();
       oTim.value = "";
       veDanhSachBang();
       await taiNoiDung();
@@ -326,19 +339,177 @@
       }
     }
 
-    // Tạo một ô của bảng chứa chữ thuần
-    function taoO(noiDungO, lop) {
-      const o = document.createElement("td");
-      o.textContent = noiDungO;
-      if (lop) o.className = lop;
-      return o;
+    // Mở hoặc đóng bảng con của một dòng. Nhớ các sản phẩm đang mở để khi vẽ lại bảng (tìm kiếm, lọc) vẫn giữ trạng thái.
+    function datMoDongCon(dong, mo) {
+      dong.trCon.hidden = !mo;
+      dong.oNutMo.textContent = mo ? "▾" : "▸";
+      dong.oNutMo.setAttribute("aria-expanded", mo ? "true" : "false");
+      if (mo) cacSpDangMo.add(dong.sp.san_pham_id);
+      else cacSpDangMo.delete(dong.sp.san_pham_id);
     }
 
-    // Tạo một dòng của bảng cho một sản phẩm. Gom các phần tử của dòng vào một object để dùng lại khi lưu.
+    // Hiện trạng thái của một đơn vị quy đổi theo những gì đang có trên ô: khóa hoặc mở ô giá,
+    // chữ nhắc "chưa có giá", hoặc cảnh báo đỏ nếu giá thấp hơn giá vốn của đơn vị này.
+    function hienTrangThaiDonVi(dd) {
+      const khongBan = dd.oTick.checked;
+      dd.oGia.disabled = khongBan;
+      // Đơn vị không bán thì không có giá
+      if (khongBan) dd.oGia.value = "";
+      const gia = dd.oGia.value === "" ? null : Number(dd.oGia.value);
+      const giaVon = dd.dv.gia_von;
+      // So sánh giống máy chủ: giá vốn làm tròn 2 số lẻ; giá bằng giá vốn thì không báo lỗ
+      const lo = gia !== null && giaVon !== null && gia < Math.round(giaVon * 100) / 100;
+      dd.oGia.classList.toggle("lo", lo);
+      if (khongBan) {
+        dd.oGhiChu.className = "mo";
+        dd.oGhiChu.textContent = "Không bán đơn vị tính này";
+      } else if (gia === null) {
+        dd.oGhiChu.className = "nhac";
+        dd.oGhiChu.textContent = "Chưa có giá: không được bán đơn vị tính này khi không có giá";
+      } else if (lo) {
+        dd.oGhiChu.className = "lo";
+        dd.oGhiChu.textContent = `Thấp hơn giá vốn (${dinhDangSo(giaVon)})`;
+      } else {
+        dd.oGhiChu.className = "";
+        dd.oGhiChu.textContent = "";
+      }
+    }
+
+    // Trả ô giá và ô tick của đơn vị về đúng dữ liệu đã lưu (dùng khi lưu bị lỗi)
+    function khoiPhucDonVi(dd) {
+      dd.oTick.checked = dd.dv.khong_ban;
+      dd.oGia.value = dd.dv.gia === null ? "" : dd.dv.gia;
+      hienTrangThaiDonVi(dd);
+    }
+
+    // Gửi giá (hoặc tick không bán) của một đơn vị quy đổi lên máy chủ rồi cập nhật dòng
+    async function guiGiaDonVi(dong, dd, gia, khongBan) {
+      const bangLucGui = bangDangChon;
+      const phanHoi = await fetch("/bang-gia/" + bangLucGui + "/gia", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          san_pham_id: dong.sp.san_pham_id, ten_don_vi: dd.dv.ten_don_vi, gia: gia, khong_ban: khongBan,
+        }),
+      });
+      const ketQua = await phanHoi.json();
+      // Người dùng đã chuyển sang bảng giá khác trong lúc chờ thì bỏ qua kết quả này
+      if (bangLucGui !== bangDangChon) return;
+
+      if (!phanHoi.ok) {
+        khoiPhucDonVi(dd);
+        dd.oGhiChu.className = "lo";
+        dd.oGhiChu.textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Không lưu được giá.";
+        return;
+      }
+      // Lấy lại dữ liệu của đơn vị này từ kết quả máy chủ, rồi cập nhật dòng chính và thanh đỏ trên đầu
+      const dvMoi = ketQua.san_pham.don_vi_quy_doi.find((x) => x.ten_don_vi === dd.dv.ten_don_vi);
+      if (dvMoi) dd.dv = dvMoi;
+      hienTrangThaiDonVi(dd);
+      capNhatDongSauKhiLuu(dong, ketQua.san_pham, ketQua.so_dong_lo);
+    }
+
+    // Rời khỏi ô giá của đơn vị quy đổi (hoặc nhấn Enter): lưu nếu giá có đổi
+    async function luuGiaDonVi(dong, dd) {
+      const giaMoi = dd.oGia.value === "" ? null : Number(dd.oGia.value);
+      if (giaMoi === dd.dv.gia && !dd.dv.khong_ban) return;
+      await guiGiaDonVi(dong, dd, giaMoi, false);
+    }
+
+    // Tick hoặc bỏ tick "Không bán đơn vị tính này": khóa hoặc mở ô giá ngay rồi lưu
+    async function luuKhongBan(dong, dd) {
+      hienTrangThaiDonVi(dd);
+      await guiGiaDonVi(dong, dd, null, dd.oTick.checked);
+    }
+
+    // Tạo một dòng của bảng con cho một đơn vị quy đổi
+    function taoDongDonVi(dong, dv) {
+      const tr = document.createElement("tr");
+      const dd = { dv, oGia: null, oTick: null, oGhiChu: null };
+
+      tr.appendChild(taoO(dv.ten_don_vi));
+      tr.appendChild(taoO(dinhDangSo(dv.he_so_quy_doi), "so"));
+      // Giá vốn của đơn vị quy đổi = giá vốn đơn vị chính x hệ số (máy chủ đã tính sẵn)
+      tr.appendChild(dv.gia_von === null ? taoO("chưa có", "so mo") : taoO(dinhDangSo(dv.gia_von), "so"));
+
+      // Ô giá
+      const oGiaCell = document.createElement("td");
+      oGiaCell.className = "so";
+      dd.oGia = document.createElement("input");
+      dd.oGia.type = "number";
+      dd.oGia.min = "0";
+      dd.oGia.step = "any";
+      dd.oGia.className = "o-gia";
+      dd.oGia.value = dv.gia === null ? "" : dv.gia;
+      dd.oGia.setAttribute("aria-label", `Giá của ${dong.sp.ten_san_pham} theo ${dv.ten_don_vi}`);
+      oGiaCell.appendChild(dd.oGia);
+      tr.appendChild(oGiaCell);
+
+      // Ô tick "Không bán đơn vị tính này"
+      const oTickCell = document.createElement("td");
+      const nhan = document.createElement("label");
+      nhan.className = "tick-nho";
+      dd.oTick = document.createElement("input");
+      dd.oTick.type = "checkbox";
+      dd.oTick.checked = dv.khong_ban;
+      nhan.append(dd.oTick, document.createTextNode("Không bán đơn vị tính này"));
+      oTickCell.appendChild(nhan);
+      tr.appendChild(oTickCell);
+
+      // Ô ghi chú: chữ nhắc hoặc cảnh báo
+      dd.oGhiChu = document.createElement("td");
+      tr.appendChild(dd.oGhiChu);
+
+      // Gõ giá thì kiểm tra ngay; rời ô hoặc nhấn Enter thì lưu
+      dd.oGia.addEventListener("input", () => hienTrangThaiDonVi(dd));
+      dd.oGia.addEventListener("change", () => luuGiaDonVi(dong, dd));
+      dd.oGia.addEventListener("keydown", (suKien) => {
+        if (suKien.key === "Enter") { suKien.preventDefault(); dd.oGia.blur(); }
+      });
+      dd.oTick.addEventListener("change", () => luuKhongBan(dong, dd));
+      hienTrangThaiDonVi(dd);
+      return tr;
+    }
+
+    // Tạo dòng con (bảng con) chứa tất cả đơn vị quy đổi của sản phẩm; ban đầu ẩn
+    function taoDongCon(dong) {
+      const tr = document.createElement("tr");
+      tr.className = "dong-con";
+      tr.hidden = true;
+      const o = document.createElement("td");
+      o.colSpan = 7;
+      const bang = document.createElement("table");
+      bang.className = "bang-con";
+      bang.innerHTML = '<thead><tr><th>Đơn vị quy đổi</th><th class="so">Hệ số</th><th class="so">Giá vốn</th>'
+        + '<th class="so">Giá</th><th>Không bán</th><th>Ghi chú</th></tr></thead>';
+      const than = document.createElement("tbody");
+      for (const dv of dong.sp.don_vi_quy_doi) than.appendChild(taoDongDonVi(dong, dv));
+      bang.appendChild(than);
+      const boc = document.createElement("div");
+      boc.className = "bang-con-boc";
+      boc.appendChild(bang);
+      o.appendChild(boc);
+      tr.appendChild(o);
+      return tr;
+    }
+
+    // Tạo các dòng của bảng cho một sản phẩm: dòng chính và (nếu có đơn vị quy đổi) dòng con.
+    // Gom các phần tử của dòng vào một object để dùng lại khi lưu.
     function taoDong(sp) {
       const tr = document.createElement("tr");
-      const dong = { sp, oGia: null, oThongBaoGia: null, oCanhBao: null };
+      const dong = { sp, oGia: null, oThongBaoGia: null, oCanhBao: null, oNutMo: null, trCon: null };
       if (!sp.dang_ban) tr.classList.add("ngung-ban");
+
+      // Ô đầu: mũi tên xem thêm giá các đơn vị quy đổi (chỉ có khi sản phẩm có đơn vị quy đổi)
+      const oMo = document.createElement("td");
+      if (sp.don_vi_quy_doi.length > 0) {
+        dong.oNutMo = document.createElement("button");
+        dong.oNutMo.type = "button";
+        dong.oNutMo.className = "nut-mo";
+        dong.oNutMo.title = "Xem giá các đơn vị quy đổi";
+        oMo.appendChild(dong.oNutMo);
+      }
+      tr.appendChild(oMo);
 
       tr.appendChild(taoO(sp.ma_san_pham[0] || ""));
       tr.appendChild(taoO(sp.ten_san_pham));
@@ -373,7 +544,14 @@
         if (suKien.key === "Enter") { suKien.preventDefault(); dong.oGia.blur(); }
       });
       hienCanhBaoGia(dong);
-      return tr;
+
+      // Dòng con: bấm mũi tên để mở hoặc đóng; sản phẩm đang mở từ trước thì mở sẵn
+      if (sp.don_vi_quy_doi.length > 0) {
+        dong.trCon = taoDongCon(dong);
+        dong.oNutMo.addEventListener("click", () => datMoDongCon(dong, dong.trCon.hidden));
+        datMoDongCon(dong, cacSpDangMo.has(sp.san_pham_id));
+      }
+      return { tr, trCon: dong.trCon };
     }
 
     // Vẽ lại bảng sản phẩm theo ô tìm kiếm và lựa chọn "chỉ xem dòng lỗ"
@@ -393,11 +571,15 @@
       if (danhSach.length === 0) {
         const thongBao = noiDung.san_pham.length === 0 && !noiDung.bang_gia.la_mac_dinh
           ? "Bảng giá này chưa có sản phẩm nào." : "Không có sản phẩm nào.";
-        thanBang.innerHTML = '<tr><td colspan="6" class="trong"></td></tr>';
+        thanBang.innerHTML = '<tr><td colspan="7" class="trong"></td></tr>';
         thanBang.querySelector("td").textContent = thongBao;
         return;
       }
-      for (const sp of danhSach) thanBang.appendChild(taoDong(sp));
+      for (const sp of danhSach) {
+        const { tr, trCon } = taoDong(sp);
+        thanBang.appendChild(tr);
+        if (trCon) thanBang.appendChild(trCon);
+      }
     }
     oTim.addEventListener("input", () => { if (noiDung) veBang(); });
     $("nut-loc-lo").addEventListener("click", () => { chiXemLo = !chiXemLo; veBang(); });
