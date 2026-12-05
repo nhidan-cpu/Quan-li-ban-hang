@@ -520,3 +520,47 @@ def bot_san_pham_khoi_bang(bang_gia_id: int, san_pham_id: int):
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     return doc_dong_san_pham_trong_bang(bang_gia_id, san_pham_id)
+
+
+    # Hình dạng các lựa chọn của form Tính giá (dùng cho cả xem trước và áp dụng):
+#   co_so: "gia_von" hoặc "niem_yet"; phep_tinh: "cong", "tru" hoặc "nhan";
+#   kieu_so: "phan_tram" hoặc "gia_tri" (phép nhân thì "he_so"); gia_tri: con số nhập vào;
+#   san_pham_ids: chỉ tính cho các sản phẩm này (để trống là mọi sản phẩm trong bảng);
+#   ca_don_vi_quy_doi: tính cả đơn vị quy đổi; lam_tron: 1, 100 hoặc 1000 đồng
+class TinhGiaNhap(BaseModel):
+    co_so: str = "gia_von"
+    phep_tinh: str = "cong"
+    kieu_so: str = "phan_tram"
+    gia_tri: float | None = None
+    san_pham_ids: list[int] | None = None
+    ca_don_vi_quy_doi: bool = False
+    lam_tron: int = 1
+
+
+# Xem trước form Tính giá: tính giá mới cho các dòng của bảng giá, KHÔNG ghi gì vào cơ sở dữ liệu.
+# Trả về từng dòng (giá cũ, giá mới, lý do bỏ qua nếu có) và bảng tổng kết.
+@app.post("/bang-gia/{bang_gia_id}/tinh-gia/xem-truoc")
+def api_xem_truoc_tinh_gia(bang_gia_id: int, du_lieu: TinhGiaNhap):
+    ket_noi = mo_ket_noi()
+    try:
+        return bang_gia.tinh_gia_hang_loat(
+            ket_noi, bang_gia_id, du_lieu.co_so, du_lieu.phep_tinh, du_lieu.kieu_so, du_lieu.gia_tri,
+            du_lieu.san_pham_ids, du_lieu.ca_don_vi_quy_doi, du_lieu.lam_tron,
+        )
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    finally:
+        ket_noi.close()
+
+
+# Áp dụng form Tính giá: tính như xem trước rồi ghi giá mới vào bảng giá, tất cả trong một lần
+# (có lỗi thì không ghi gì cả). Trả về kết quả tính, giống xem trước.
+@app.post("/bang-gia/{bang_gia_id}/tinh-gia/ap-dung")
+def api_ap_dung_tinh_gia(bang_gia_id: int, du_lieu: TinhGiaNhap):
+    try:
+        return bang_gia.ap_dung_tinh_gia(
+            bang_gia_id, du_lieu.co_so, du_lieu.phep_tinh, du_lieu.kieu_so, du_lieu.gia_tri,
+            du_lieu.san_pham_ids, du_lieu.ca_don_vi_quy_doi, du_lieu.lam_tron,
+        )
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
