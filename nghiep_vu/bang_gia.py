@@ -395,3 +395,158 @@ def doc_noi_dung_bang_gia(ket_noi, bang_gia_id):
         "so_dong_lo": so_dong_lo,
         "san_pham": cac_san_pham,
     }
+
+
+# Các lựa chọn hợp lệ của form Tính giá
+CO_SO_HOP_LE = ("gia_von", "niem_yet")
+PHEP_TINH_HOP_LE = ("cong", "tru", "nhan")
+LAM_TRON_HOP_LE = (1, 100, 1000)
+
+
+def doc_so_khong_am(gia_tri):
+    """Số nhập vào form Tính giá: phải là số, không âm."""
+    try:
+        so = float(gia_tri)
+    except (TypeError, ValueError):
+        raise ValueError("Số nhập vào phải là số.")
+    if not math.isfinite(so):
+        raise ValueError("Số nhập vào phải là số.")
+    if so < 0:
+        raise ValueError("Số nhập vào không được âm.")
+    return so
+
+
+def kiem_tra_tham_so_tinh_gia(co_so, phep_tinh, kieu_so, gia_tri, lam_tron):
+    """Kiểm tra các lựa chọn của form Tính giá. Đúng thì trả về số đã đổi sang số thực, sai thì báo lỗi."""
+    if co_so not in CO_SO_HOP_LE:
+        raise ValueError("Cơ sở tính giá phải là giá vốn hoặc giá niêm yết.")
+    if phep_tinh not in PHEP_TINH_HOP_LE:
+        raise ValueError("Phép tính phải là cộng, trừ hoặc nhân.")
+    # Phép nhân chỉ nhập hệ số; phép cộng và trừ nhập theo % hoặc giá trị
+    if phep_tinh == "nhan":
+        if kieu_so != "he_so":
+            raise ValueError("Phép nhân chỉ nhập hệ số (ví dụ 1,2).")
+    elif kieu_so not in ("phan_tram", "gia_tri"):
+        raise ValueError("Phép cộng và trừ tính theo % hoặc giá trị.")
+    so = doc_so_khong_am(gia_tri)
+    if phep_tinh == "tru" and kieu_so == "phan_tram" and so > 100:
+        raise ValueError("Giảm theo % tối đa là 100%.")
+    if lam_tron not in LAM_TRON_HOP_LE:
+        raise ValueError("Làm tròn phải là 1, 100 hoặc 1000 đồng.")
+    return so
+
+
+def tinh_mot_gia(gia_co_so, phep_tinh, kieu_so, so):
+    """Áp công thức lên giá cơ sở: giá cơ sở (+, -, x) số, theo % hoặc giá trị."""
+    if phep_tinh == "nhan":
+        return gia_co_so * so
+    if kieu_so == "phan_tram":
+        he_so = 1 + so / 100 if phep_tinh == "cong" else 1 - so / 100
+        return gia_co_so * he_so
+    return gia_co_so + so if phep_tinh == "cong" else gia_co_so - so
+
+
+def lam_tron_den(gia, buoc):
+    """Làm tròn đến bội số của buoc đồng (1, 100 hoặc 1000); từ một nửa trở lên thì làm tròn lên.
+    round(..., 6) bỏ sai số rất nhỏ của số thập phân trước khi làm tròn."""
+    return float(math.floor(round(gia / buoc, 6) + 0.5) * buoc)
+
+
+def tinh_gia_hang_loat(ket_noi, bang_gia_id, co_so, phep_tinh, kieu_so, gia_tri,
+                       san_pham_ids=None, ca_don_vi_quy_doi=False, lam_tron=1):
+    """XEM TRƯỚC form Tính giá: tính giá mới cho các dòng của một bảng giá, KHÔNG ghi gì vào cơ sở dữ liệu.
+    san_pham_ids: chỉ tính cho các sản phẩm này (để trống là mọi sản phẩm trong bảng).
+    ca_don_vi_quy_doi: tính cả đơn vị quy đổi (đơn vị đã tick không bán thì bỏ qua).
+    Trả về {"cac_dong": [...], "tong": {...}}; mỗi dòng có giá cũ, giá mới và lý do bỏ qua (nếu không tính được)."""
+    so = kiem_tra_tham_so_tinh_gia(co_so, phep_tinh, kieu_so, gia_tri, lam_tron)
+    # Nội dung bảng giá (giá vốn, giá hiện tại, đơn vị quy đổi); báo lỗi nếu không có bảng giá này
+    noi_dung = doc_noi_dung_bang_gia(ket_noi, bang_gia_id)
+    if co_so == "niem_yet" and noi_dung["bang_gia"]["ma_mac_dinh"] == "niem_yet":
+        raise ValueError("Không thể lấy giá niêm yết làm cơ sở cho chính Bảng giá niêm yết.")
+
+    # Giá niêm yết của từng (sản phẩm, đơn vị), lấy từ Bảng giá niêm yết
+    gia_niem_yet = {}
+    if co_so == "niem_yet":
+        cac_dong_niem_yet = ket_noi.execute(
+            """SELECT bang_gia_dong.san_pham_id, bang_gia_dong.ten_don_vi, bang_gia_dong.gia
+               FROM bang_gia_dong JOIN bang_gia ON bang_gia.id = bang_gia_dong.bang_gia_id
+               WHERE bang_gia.ma_mac_dinh = 'niem_yet' AND bang_gia_dong.gia IS NOT NULL"""
+        ).fetchall()
+        for dong in cac_dong_niem_yet:
+            gia_niem_yet[(dong["san_pham_id"], dong["ten_don_vi"])] = dong["gia"]
+
+    duoc_chon = None if san_pham_ids is None else set(san_pham_ids)
+    cac_dong = []
+    for sp in noi_dung["san_pham"]:
+        if duoc_chon is not None and sp["san_pham_id"] not in duoc_chon:
+            continue
+
+        # Các đơn vị cần tính: đơn vị chính (ten_don_vi để trống) và, nếu được chọn, các đơn vị quy đổi
+        cac_don_vi = [{
+            "ten_don_vi": "", "ten_hien_thi": sp["don_vi_chinh"],
+            "gia_von": sp["gia_von"], "gia_cu": sp["gia"], "khong_ban": False,
+        }]
+        if ca_don_vi_quy_doi:
+            for dv in sp["don_vi_quy_doi"]:
+                cac_don_vi.append({
+                    "ten_don_vi": dv["ten_don_vi"], "ten_hien_thi": dv["ten_don_vi"],
+                    "gia_von": dv["gia_von"], "gia_cu": dv["gia"], "khong_ban": dv["khong_ban"],
+                })
+
+        for dv in cac_don_vi:
+            dong = {
+                "san_pham_id": sp["san_pham_id"], "ten_san_pham": sp["ten_san_pham"],
+                "ten_don_vi": dv["ten_don_vi"], "ten_hien_thi_don_vi": dv["ten_hien_thi"],
+                "gia_von": dv["gia_von"], "gia_cu": dv["gia_cu"],
+                "gia_moi": None, "thap_hon_gia_von": False, "bo_qua": None,
+            }
+            if dv["khong_ban"]:
+                dong["bo_qua"] = "Đơn vị không bán"
+            else:
+                if co_so == "gia_von":
+                    gia_co_so = dv["gia_von"]
+                else:
+                    gia_co_so = gia_niem_yet.get((sp["san_pham_id"], dv["ten_don_vi"]))
+                if gia_co_so is None:
+                    dong["bo_qua"] = "Chưa có giá vốn" if co_so == "gia_von" else "Chưa có giá niêm yết"
+                else:
+                    gia_tho = tinh_mot_gia(gia_co_so, phep_tinh, kieu_so, so)
+                    if gia_tho < 0:
+                        dong["bo_qua"] = "Kết quả âm"
+                    else:
+                        dong["gia_moi"] = lam_tron_den(gia_tho, lam_tron)
+                        dong["thap_hon_gia_von"] = la_gia_thap_hon_gia_von(dong["gia_moi"], dv["gia_von"])
+            cac_dong.append(dong)
+
+    # Tổng kết để hiện trong màn hình xem trước
+    tinh_duoc = [d for d in cac_dong if d["bo_qua"] is None]
+    tong = {
+        "so_dong": len(cac_dong),
+        "so_dong_doi": sum(1 for d in tinh_duoc if d["gia_moi"] != d["gia_cu"]),
+        "so_dong_giu_nguyen": sum(1 for d in tinh_duoc if d["gia_moi"] == d["gia_cu"]),
+        "so_dong_bo_qua": len(cac_dong) - len(tinh_duoc),
+        "so_dong_thap_hon_gia_von": sum(1 for d in tinh_duoc if d["thap_hon_gia_von"]),
+    }
+    return {"cac_dong": cac_dong, "tong": tong}
+
+
+def ap_dung_tinh_gia(bang_gia_id, co_so, phep_tinh, kieu_so, gia_tri,
+                     san_pham_ids=None, ca_don_vi_quy_doi=False, lam_tron=1):
+    """ÁP DỤNG form Tính giá: tính như xem trước rồi ghi giá mới vào bảng giá, tất cả trong một lần
+    (có lỗi thì không ghi gì cả). Chỉ ghi các dòng có giá đổi; dòng bị bỏ qua giữ nguyên.
+    Trả về kết quả tính (giống xem trước)."""
+    with phien_lam_viec() as ket_noi:
+        ket_qua = tinh_gia_hang_loat(
+            ket_noi, bang_gia_id, co_so, phep_tinh, kieu_so, gia_tri, san_pham_ids, ca_don_vi_quy_doi, lam_tron
+        )
+        for dong in ket_qua["cac_dong"]:
+            if dong["bo_qua"] is None and dong["gia_moi"] != dong["gia_cu"]:
+                # Chưa có dòng thì thêm, có rồi thì cập nhật giá (đơn vị không bán đã bị bỏ qua từ trước)
+                ket_noi.execute(
+                    """INSERT INTO bang_gia_dong (bang_gia_id, san_pham_id, ten_don_vi, gia, khong_ban)
+                       VALUES (?, ?, ?, ?, 0)
+                       ON CONFLICT (bang_gia_id, san_pham_id, ten_don_vi)
+                       DO UPDATE SET gia = excluded.gia, khong_ban = 0""",
+                    (bang_gia_id, dong["san_pham_id"], dong["ten_don_vi"], dong["gia_moi"]),
+                )
+    return ket_qua

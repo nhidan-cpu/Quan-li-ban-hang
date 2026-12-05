@@ -15,6 +15,7 @@ from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_tr
 from nghiep_vu.bang_gia import (
     BangGia, doc_cac_bang_gia, doc_bang_gia, luu_bang_gia_moi, luu_sua_bang_gia, xoa_bang_gia,
     dat_gia_don_vi, them_san_pham_vao_bang_gia, bot_san_pham_khoi_bang_gia, doc_noi_dung_bang_gia,
+    tinh_gia_hang_loat, ap_dung_tinh_gia,
 )
 
 def kiem_tra(mo_ta, dieu_kien):
@@ -292,5 +293,144 @@ kiem_tra("thêm sản phẩm vào bảng tự tạo thì chỉ hiện sản ph�
          [x["san_pham_id"] for x in nd_moi["san_pham"]] == [sp.id]
          and nd_moi["san_pham"][0]["gia"] is None and nd_moi["san_pham"][0]["trang_thai"] == "chua_nhap_gia")
 phai_bao_loi("bảng giá không tồn tại thì báo lỗi", lambda: noi_dung(999), "Không tìm thấy bảng giá")
+
+# ---------------------------------------------------------------- Tính giá hàng loạt
+NIEM_YET = 1
+# Sản phẩm mới: giá vốn 10.000/chai (nhập 10 chai x 10.000), thùng 6 chai nên giá vốn thùng 60.000
+spt = SanPham("Sản phẩm tính giá", "chai", ["777001"], [DonViChuyenDoi("777099", "thùng", 6)])
+luu_san_pham_moi(spt)
+phieu_tg = PhieuNhap(ncc.id, [DongPhieuNhap(spt.id, 10, "chai", 1, 10000)])
+luu_phieu_moi(phieu_tg, datetime(2026, 12, 2, 8, 0))
+doi_trang_thai_phieu(phieu_tg.id, "hoan_thanh", datetime(2026, 12, 2, 9, 0))
+
+
+def xem_truoc(bang_id, **tham_so):
+    """Tính trước giá mới (không ghi gì vào cơ sở dữ liệu)."""
+    ket_noi = mo_ket_noi()
+    try:
+        return tinh_gia_hang_loat(ket_noi, bang_id, **tham_so)
+    finally:
+        ket_noi.close()
+
+
+def dong_tinh(ket_qua, san_pham_id, don_vi=""):
+    """Lấy dòng kết quả của một sản phẩm và một đơn vị."""
+    return next(
+        d for d in ket_qua["cac_dong"] if d["san_pham_id"] == san_pham_id and d["ten_don_vi"] == don_vi
+    )
+
+
+def tham_so_goc(**thay_doi):
+    """Bộ lựa chọn mặc định (giá vốn + 10%) để mỗi kiểm thử chỉ đổi phần cần thử."""
+    tham_so = dict(co_so="gia_von", phep_tinh="cong", kieu_so="phan_tram", gia_tri=10)
+    tham_so.update(thay_doi)
+    return tham_so
+
+
+def tinh_gia_moi(**thay_doi):
+    """Giá mới của đơn vị chính của sản phẩm tính giá theo lựa chọn đã cho."""
+    ket_qua = xem_truoc(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(**thay_doi))
+    return dong_tinh(ket_qua, spt.id)["gia_moi"]
+
+
+kq = xem_truoc(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(gia_tri=20))
+d = dong_tinh(kq, spt.id)
+kiem_tra("giá vốn + 20%: 10.000 thành 12.000, chưa có giá cũ",
+         gan_bang(d["gia_moi"], 12000) and d["gia_cu"] is None and d["bo_qua"] is None)
+kiem_tra("tổng kết: 1 dòng sẽ đổi, không bỏ qua dòng nào",
+         kq["tong"]["so_dong_doi"] == 1 and kq["tong"]["so_dong_bo_qua"] == 0)
+kiem_tra("xem trước không ghi gì vào bảng giá", dong_gia(BAN_LE, spt.id, "") is None)
+
+kiem_tra("giá vốn + 5.000 = 15.000",
+         gan_bang(tinh_gia_moi(phep_tinh="cong", kieu_so="gia_tri", gia_tri=5000), 15000))
+kiem_tra("giá vốn − 10% = 9.000",
+         gan_bang(tinh_gia_moi(phep_tinh="tru", kieu_so="phan_tram", gia_tri=10), 9000))
+kiem_tra("giá vốn − 2.000 = 8.000",
+         gan_bang(tinh_gia_moi(phep_tinh="tru", kieu_so="gia_tri", gia_tri=2000), 8000))
+kiem_tra("giá vốn × 1,5 = 15.000",
+         gan_bang(tinh_gia_moi(phep_tinh="nhan", kieu_so="he_so", gia_tri=1.5), 15000))
+kiem_tra("làm tròn đến 1.000: 11.500 lên 12.000 (từ một nửa trở lên thì làm tròn lên)",
+         gan_bang(tinh_gia_moi(gia_tri=15, lam_tron=1000), 12000))
+kiem_tra("làm tròn đến 100: 11.500 giữ nguyên",
+         gan_bang(tinh_gia_moi(gia_tri=15, lam_tron=100), 11500))
+
+d = dong_tinh(xem_truoc(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(gia_tri=10, phep_tinh="tru")), spt.id)
+kiem_tra("giá mới 9.000 thấp hơn giá vốn 10.000: có cờ thấp hơn giá vốn", d["thap_hon_gia_von"] is True)
+kq = xem_truoc(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(gia_tri=10, phep_tinh="tru"))
+kiem_tra("tổng kết đếm 1 dòng thấp hơn giá vốn", kq["tong"]["so_dong_thap_hon_gia_von"] == 1)
+
+# Cơ sở là giá niêm yết
+dat_gia_don_vi(NIEM_YET, spt.id, "", 38242)
+dat_gia_don_vi(NIEM_YET, spt.id, "thùng", 100000)
+kq = xem_truoc(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(co_so="niem_yet", phep_tinh="tru", gia_tri=18))
+kiem_tra("giá niêm yết 38.242 − 18% = 31.358 (làm tròn đến đồng)",
+         gan_bang(dong_tinh(kq, spt.id)["gia_moi"], 31358))
+
+# Đơn vị quy đổi
+kq = xem_truoc(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(gia_tri=20))
+kiem_tra("mặc định chỉ tính đơn vị chính (1 dòng)", len(kq["cac_dong"]) == 1)
+kq = xem_truoc(BAN_LE, san_pham_ids=[spt.id], ca_don_vi_quy_doi=True, **tham_so_goc(gia_tri=20))
+kiem_tra("tick cả đơn vị quy đổi: 2 dòng, thùng = giá vốn thùng 60.000 + 20% = 72.000",
+         len(kq["cac_dong"]) == 2 and gan_bang(dong_tinh(kq, spt.id, "thùng")["gia_moi"], 72000))
+kq = xem_truoc(BAN_LE, san_pham_ids=[spt.id], ca_don_vi_quy_doi=True,
+               **tham_so_goc(co_so="niem_yet", phep_tinh="tru", gia_tri=18))
+kiem_tra("cơ sở niêm yết của thùng: 100.000 − 18% = 82.000",
+         gan_bang(dong_tinh(kq, spt.id, "thùng")["gia_moi"], 82000))
+
+# Các dòng bị bỏ qua
+kq = xem_truoc(BAN_LE, san_pham_ids=[san_pham.id], **tham_so_goc())
+d = dong_tinh(kq, san_pham.id)
+kiem_tra("sản phẩm chưa có giá vốn thì bỏ qua và ghi lý do",
+         d["gia_moi"] is None and "giá vốn" in d["bo_qua"] and kq["tong"]["so_dong_bo_qua"] == 1)
+kq = xem_truoc(BAN_LE, san_pham_ids=[sp.id], ca_don_vi_quy_doi=True, **tham_so_goc(co_so="niem_yet"))
+d = dong_tinh(kq, sp.id)
+kiem_tra("chưa có giá niêm yết thì bỏ qua và ghi lý do", d["gia_moi"] is None and "niêm yết" in d["bo_qua"])
+kq = xem_truoc(BAN_LE, san_pham_ids=[sp.id], ca_don_vi_quy_doi=True, **tham_so_goc())
+dong_loc = dong_tinh(kq, sp.id, "lốc")
+kiem_tra("đơn vị đã tick không bán thì bỏ qua", dong_loc["gia_moi"] is None and "không bán" in dong_loc["bo_qua"])
+d = dong_tinh(xem_truoc(BAN_LE, san_pham_ids=[spt.id],
+                        **tham_so_goc(phep_tinh="tru", kieu_so="gia_tri", gia_tri=20000)), spt.id)
+kiem_tra("kết quả âm thì bỏ qua và ghi lý do", d["gia_moi"] is None and "âm" in d["bo_qua"])
+
+# Các lựa chọn không hợp lệ
+phai_bao_loi("cơ sở không hợp lệ", lambda: xem_truoc(BAN_LE, **tham_so_goc(co_so="abc")), "Cơ sở")
+phai_bao_loi("phép tính không hợp lệ", lambda: xem_truoc(BAN_LE, **tham_so_goc(phep_tinh="abc")), "Phép tính")
+phai_bao_loi("phép nhân phải nhập hệ số",
+             lambda: xem_truoc(BAN_LE, **tham_so_goc(phep_tinh="nhan")), "hệ số")
+phai_bao_loi("phép cộng không dùng hệ số",
+             lambda: xem_truoc(BAN_LE, **tham_so_goc(kieu_so="he_so")), "hoặc giá trị")
+phai_bao_loi("số âm", lambda: xem_truoc(BAN_LE, **tham_so_goc(gia_tri=-5)), "không được âm")
+phai_bao_loi("không phải số", lambda: xem_truoc(BAN_LE, **tham_so_goc(gia_tri="abc")), "phải là số")
+phai_bao_loi("giảm quá 100%",
+             lambda: xem_truoc(BAN_LE, **tham_so_goc(phep_tinh="tru", gia_tri=150)), "100%")
+phai_bao_loi("làm tròn không hợp lệ", lambda: xem_truoc(BAN_LE, **tham_so_goc(lam_tron=50)), "Làm tròn")
+phai_bao_loi("giá niêm yết làm cơ sở cho chính Bảng giá niêm yết",
+             lambda: xem_truoc(NIEM_YET, **tham_so_goc(co_so="niem_yet")), "Bảng giá niêm yết")
+phai_bao_loi("bảng giá không tồn tại", lambda: xem_truoc(999, **tham_so_goc()), "Không tìm thấy bảng giá")
+
+# Áp dụng thật
+kq = ap_dung_tinh_gia(BAN_LE, san_pham_ids=[spt.id], **tham_so_goc(gia_tri=20))
+kiem_tra("áp dụng: ghi giá 12.000 cho đơn vị chính", dong_gia(BAN_LE, spt.id, "") == (12000.0, 0)
+         and kq["tong"]["so_dong_doi"] == 1)
+kiem_tra("không tick đơn vị quy đổi thì thùng không bị ghi", dong_gia(BAN_LE, spt.id, "thùng") is None)
+kq = ap_dung_tinh_gia(BAN_LE, san_pham_ids=[spt.id], ca_don_vi_quy_doi=True, **tham_so_goc(gia_tri=20))
+kiem_tra("tick đơn vị quy đổi: thùng được ghi 72.000, đơn vị chính vẫn 12.000",
+         dong_gia(BAN_LE, spt.id, "thùng") == (72000.0, 0) and dong_gia(BAN_LE, spt.id, "") == (12000.0, 0))
+kiem_tra("áp dụng lần hai: đơn vị chính giữ nguyên, chỉ thùng là mới",
+         kq["tong"]["so_dong_doi"] == 1 and kq["tong"]["so_dong_giu_nguyen"] == 1)
+
+ap_dung_tinh_gia(BAN_LE, san_pham_ids=[sp.id], ca_don_vi_quy_doi=True, **tham_so_goc())
+kiem_tra("đơn vị không bán không bị ghi giá", dong_gia(BAN_LE, sp.id, "lốc") == (None, 1))
+kiem_tra("giá vốn 22.917 + 10% = 25.209 cho đơn vị chính", dong_gia(BAN_LE, sp.id, "") == (25209.0, 0))
+kiem_tra("giá thùng cũ 600.000 được ghi đè bằng 275.004 + 10% = 302.504",
+         dong_gia(BAN_LE, sp.id, "thùng") == (302504.0, 0))
+
+# Bảng giá tự tạo: chỉ tính cho sản phẩm đã thêm vào bảng
+ap_dung_tinh_gia(moi.id, **tham_so_goc())
+kiem_tra("bảng tự tạo: ghi cho sản phẩm đã thêm vào, không động đến sản phẩm chưa thêm",
+         dong_gia(moi.id, sp.id, "") == (25209.0, 0) and dem_dong(moi.id, spt.id) == 0)
+kq = ap_dung_tinh_gia(moi.id, san_pham_ids=[spt.id], **tham_so_goc())
+kiem_tra("chọn sản phẩm không có trong bảng tự tạo thì không có dòng nào", kq["cac_dong"] == []
+         and dem_dong(moi.id, spt.id) == 0)
 
 print("\nTất cả kiểm thử đều đạt.")
