@@ -122,6 +122,21 @@
     .muc-sp { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid #eef0ec; }
     .phu-sp { font-size: 12px; color: #5d6a64; }
     button.bot { border-color: #e3c2bd; color: #b23a2b; }
+
+    
+    /* Hộp thoại Tính giá */
+    #hop-tinh-gia { width: min(860px, 96vw); }
+    .cong-thuc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .the-gia-ban { background: #0e6655; color: #fff; font-weight: 650; padding: 8px 12px; border-radius: 6px; }
+    .cong-thuc select, .cong-thuc input, .tuy-chon-tg select { padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px;
+      font: inherit; background: #fff; color: #1d2723; box-sizing: border-box; }
+    .cong-thuc input { width: 130px; text-align: right; }
+    .tuy-chon-tg { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 14px; }
+    .tuy-chon-tg label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: #1d2723; }
+    #khung-xem-truoc.cu { opacity: .45; }
+    .bang-boc-nho { max-height: 40vh; overflow: auto; border: 1px solid #d6dad3; border-radius: 8px; }
+    .bang-xem-truoc { min-width: 640px; }
+    .bang-xem-truoc th { position: sticky; top: 0; }
   </style>
 </head>
 <body>
@@ -172,6 +187,8 @@
           <input type="search" id="o-tim" placeholder="Tìm theo tên hoặc mã sản phẩm">
           <button type="button" class="chinh" id="nut-them-sp" hidden>Thêm sản phẩm</button>
           <span class="mo" id="chu-mac-dinh-sp" hidden>Bảng mặc định chứa mọi sản phẩm.</span>
+          <button type="button" id="nut-tinh-gia">Tính giá</button>
+          <span class="mo" id="ket-qua-tinh-gia"></span>
         </div>
 
         <div class="bang-boc">
@@ -200,6 +217,72 @@
       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
       <button type="button" id="nut-huy-ten">Hủy</button>
       <button type="button" class="chinh" id="nut-luu-ten">Lưu</button>
+    </div>
+  </dialog>
+
+    <!-- Hộp thoại Tính giá: xem trước rồi mới áp dụng -->
+  <dialog id="hop-tinh-gia">
+    <div class="dau-hop" id="tieu-de-tg">Tính giá</div>
+    <div class="than-hop">
+      <!-- Dòng công thức: Giá bán = cơ sở, phép tính, số, và tính theo % hoặc giá trị (phép nhân thì là hệ số) -->
+      <div class="cong-thuc">
+        <span class="the-gia-ban">Giá bán =</span>
+        <select id="tg-co-so" aria-label="Cơ sở tính giá">
+          <option value="niem_yet">Giá niêm yết</option>
+          <option value="gia_von">Giá vốn</option>
+        </select>
+        <select id="tg-phep-tinh" aria-label="Phép tính">
+          <option value="cong">+</option>
+          <option value="tru">−</option>
+          <option value="nhan">×</option>
+        </select>
+        <input type="number" id="tg-so" min="0" step="any" placeholder="0" aria-label="Số">
+        <select id="tg-kieu-so" aria-label="Tính theo">
+          <option value="phan_tram">%</option>
+          <option value="gia_tri">Giá trị</option>
+        </select>
+        <span class="mo" id="tg-he-so" hidden>hệ số</span>
+      </div>
+
+      <div class="tuy-chon-tg">
+        <label>Áp dụng cho
+          <select id="tg-pham-vi">
+            <option value="tat_ca">Tất cả sản phẩm trong bảng giá</option>
+            <option value="dang_hien">Chỉ các sản phẩm đang hiện trên màn hình</option>
+          </select>
+        </label>
+        <label>Làm tròn đến
+          <select id="tg-lam-tron">
+            <option value="1">1 đồng</option>
+            <option value="100">100 đồng</option>
+            <option value="1000">1.000 đồng</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="tg-ca-don-vi"> Áp dụng cả đơn vị quy đổi (bỏ qua đơn vị không bán)</label>
+      </div>
+
+      <!-- Kết quả xem trước -->
+      <div id="khung-xem-truoc">
+        <p class="mo" id="tom-tat-tg" style="margin: 0 0 6px"></p>
+        <p class="lo" id="canh-bao-tg" style="margin: 0 0 6px" hidden></p>
+        <div class="bang-boc-nho">
+          <table class="bang-xem-truoc">
+            <thead>
+              <tr>
+                <th>Sản phẩm</th><th>Đơn vị</th><th class="so">Giá vốn</th>
+                <th class="so">Giá cũ</th><th class="so">Giá mới</th><th>Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody id="than-xem-truoc"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="chan-hop">
+      <span class="thong-bao-loi" id="loi-tg" role="alert"></span>
+      <button type="button" id="nut-thoat-tg">Thoát</button>
+      <button type="button" id="nut-xem-truoc-tg">Xem trước</button>
+      <button type="button" class="chinh" id="nut-ap-dung-tg" disabled>Áp dụng</button>
     </div>
   </dialog>
 
@@ -913,6 +996,176 @@
     });
     $("nut-them-sp").addEventListener("click", moHopThemSp);
     $("nut-dong-them-sp").addEventListener("click", () => hopThemSp.close());
+
+        // ---------------------------------------------------------------- Hộp thoại Tính giá
+
+    const hopTinhGia = $("hop-tinh-gia");
+    let thamSoDaXem = null;   // bộ lựa chọn của lần xem trước gần nhất (null nếu chưa xem, hoặc đã đổi lựa chọn)
+
+    // Các sản phẩm đang hiện trên màn hình (theo ô tìm kiếm và "chỉ xem dòng lỗ"), lọc giống hàm veBang
+    function sanPhamDangHien() {
+      const tuKhoa = oTim.value.trim().toLowerCase();
+      return noiDung.san_pham.filter((sp) => {
+        if (chiXemLo && !sp.co_dong_lo) return false;
+        return (sp.ten_san_pham + " " + sp.ma_san_pham.join(" ")).toLowerCase().includes(tuKhoa);
+      });
+    }
+
+    // Đọc các lựa chọn trên form thành bộ tham số gửi cho máy chủ. Mọi kiểm tra (số trống, giảm quá 100%...)
+    // do máy chủ làm và báo lại bằng câu tiếng Việt.
+    function docLuaChonTinhGia() {
+      const phepTinh = $("tg-phep-tinh").value;
+      const oSo = $("tg-so").value;
+      return {
+        co_so: $("tg-co-so").value,
+        phep_tinh: phepTinh,
+        // Phép nhân thì nhập hệ số; cộng và trừ thì theo % hoặc giá trị
+        kieu_so: phepTinh === "nhan" ? "he_so" : $("tg-kieu-so").value,
+        gia_tri: oSo === "" ? null : Number(oSo),
+        san_pham_ids: $("tg-pham-vi").value === "dang_hien" ? sanPhamDangHien().map((sp) => sp.san_pham_id) : null,
+        ca_don_vi_quy_doi: $("tg-ca-don-vi").checked,
+        lam_tron: Number($("tg-lam-tron").value),
+      };
+    }
+
+    // Phép nhân thì ẩn ô chọn % hoặc giá trị và hiện chữ "hệ số"
+    function capNhatKieuSo() {
+      const nhan = $("tg-phep-tinh").value === "nhan";
+      $("tg-kieu-so").hidden = nhan;
+      $("tg-he-so").hidden = !nhan;
+    }
+
+    // Đổi lựa chọn sau khi đã xem trước: làm mờ bảng xem trước và khóa nút Áp dụng, buộc xem trước lại
+    function lamMoXemTruoc() {
+      thamSoDaXem = null;
+      $("nut-ap-dung-tg").disabled = true;
+      $("khung-xem-truoc").classList.add("cu");
+    }
+
+    // Vẽ kết quả xem trước: tóm tắt, dòng cảnh báo đỏ, và bảng từng dòng
+    function veXemTruoc(ketQua) {
+      const tong = ketQua.tong;
+      $("tom-tat-tg").textContent =
+        `Sẽ đổi ${tong.so_dong_doi} giá · giữ nguyên ${tong.so_dong_giu_nguyen} · bỏ qua ${tong.so_dong_bo_qua}`;
+      const canhBao = $("canh-bao-tg");
+      canhBao.hidden = tong.so_dong_thap_hon_gia_von === 0;
+      canhBao.textContent = `Có ${tong.so_dong_thap_hon_gia_von} giá mới thấp hơn giá vốn.`;
+
+      const than = $("than-xem-truoc");
+      than.innerHTML = "";
+      if (ketQua.cac_dong.length === 0) {
+        than.innerHTML = '<tr><td colspan="6" class="trong"></td></tr>';
+        than.querySelector("td").textContent = "Không có sản phẩm nào để tính giá.";
+        return;
+      }
+      for (const d of ketQua.cac_dong) {
+        const tr = document.createElement("tr");
+        tr.appendChild(taoO(d.ten_san_pham));
+        tr.appendChild(taoO(d.ten_hien_thi_don_vi));
+        tr.appendChild(taoO(d.gia_von === null ? "—" : dinhDangSo(d.gia_von), "so"));
+        tr.appendChild(taoO(d.gia_cu === null ? "—" : dinhDangSo(d.gia_cu), "so"));
+        tr.appendChild(taoO(d.gia_moi === null ? "—" : dinhDangSo(d.gia_moi), d.thap_hon_gia_von ? "so lo" : "so"));
+        // Ghi chú: lý do bỏ qua, hoặc giữ nguyên, hoặc cảnh báo thấp hơn giá vốn
+        let ghiChu = "";
+        let lop = "";
+        if (d.bo_qua !== null) { ghiChu = "Bỏ qua: " + d.bo_qua; lop = "mo"; }
+        else if (d.gia_moi === d.gia_cu) { ghiChu = "Giữ nguyên"; lop = "mo"; }
+        else if (d.thap_hon_gia_von) { ghiChu = "Thấp hơn giá vốn"; lop = "lo"; }
+        tr.appendChild(taoO(ghiChu, lop));
+        if (d.bo_qua !== null) tr.classList.add("ngung-ban");
+        than.appendChild(tr);
+      }
+    }
+
+    // Gửi bộ lựa chọn lên máy chủ (xem trước hoặc áp dụng). Lỗi thì trả về { ok: false } sau khi hiện câu lỗi.
+    async function guiTinhGia(duoiDuongDan, thamSo) {
+      const bangLucGui = bangDangChon;
+      const phanHoi = await fetch(`/bang-gia/${bangLucGui}/tinh-gia/${duoiDuongDan}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(thamSo),
+      });
+      const ketQua = await phanHoi.json();
+      // Người dùng đã chuyển sang bảng giá khác trong lúc chờ thì bỏ qua kết quả này
+      if (bangLucGui !== bangDangChon) return { ok: false, boQua: true };
+      if (!phanHoi.ok) {
+        $("loi-tg").textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Dữ liệu chưa đúng, bạn kiểm tra lại.";
+        return { ok: false };
+      }
+      return { ok: true, ketQua };
+    }
+
+    // Nút Xem trước
+    async function xemTruocTinhGia() {
+      $("loi-tg").textContent = "";
+      const thamSo = docLuaChonTinhGia();
+      const ketQua = await guiTinhGia("xem-truoc", thamSo);
+      if (!ketQua.ok) { if (!ketQua.boQua) lamMoXemTruoc(); return; }
+      veXemTruoc(ketQua.ketQua);
+      // Nhớ đúng bộ lựa chọn đã xem; Áp dụng sẽ gửi lại đúng bộ này. Không có gì đổi thì khỏi cần áp dụng.
+      thamSoDaXem = thamSo;
+      $("khung-xem-truoc").classList.remove("cu");
+      $("nut-ap-dung-tg").disabled = ketQua.ketQua.tong.so_dong_doi === 0;
+    }
+
+    // Nút Áp dụng: ghi giá mới vào bảng giá, đúng như bảng đã xem trước
+    async function apDungTinhGia() {
+      if (thamSoDaXem === null) return;
+      $("loi-tg").textContent = "";
+      $("nut-ap-dung-tg").disabled = true;
+      const ketQua = await guiTinhGia("ap-dung", thamSoDaXem);
+      if (!ketQua.ok) {
+        if (!ketQua.boQua) $("nut-ap-dung-tg").disabled = false;
+        return;
+      }
+      hopTinhGia.close();
+      // Tải lại bảng giá từ máy chủ để thấy giá mới, thanh đỏ và các cảnh báo cập nhật
+      await taiNoiDung();
+      $("ket-qua-tinh-gia").textContent = `Đã cập nhật ${ketQua.ketQua.tong.so_dong_doi} giá.`;
+      setTimeout(() => { $("ket-qua-tinh-gia").textContent = ""; }, 4000);
+    }
+
+    // Mở hộp thoại Tính giá với các lựa chọn mặc định (giá vốn, cộng, theo %)
+    function moHopTinhGia() {
+      if (!noiDung) return;
+      $("tieu-de-tg").textContent = `Tính giá cho "${noiDung.bang_gia.ten_bang_gia}"`;
+      // Ở chính Bảng giá niêm yết thì không chọn được cơ sở "Giá niêm yết" (tự tham chiếu chính nó)
+      $("tg-co-so").querySelector('option[value="niem_yet"]').disabled = noiDung.bang_gia.ma_mac_dinh === "niem_yet";
+      $("tg-co-so").value = "gia_von";
+      $("tg-phep-tinh").value = "cong";
+      $("tg-so").value = "";
+      $("tg-kieu-so").value = "phan_tram";
+      $("tg-pham-vi").value = "tat_ca";
+      $("tg-lam-tron").value = "1";
+      $("tg-ca-don-vi").checked = false;
+      capNhatKieuSo();
+
+      // Xóa kết quả xem trước cũ
+      $("loi-tg").textContent = "";
+      $("tom-tat-tg").textContent = 'Bấm "Xem trước" để xem giá mới trước khi áp dụng.';
+      $("canh-bao-tg").hidden = true;
+      $("than-xem-truoc").innerHTML = "";
+      lamMoXemTruoc();
+      $("khung-xem-truoc").classList.remove("cu");
+
+      hopTinhGia.showModal();
+      $("tg-so").focus();
+    }
+
+    $("nut-tinh-gia").addEventListener("click", moHopTinhGia);
+    $("nut-thoat-tg").addEventListener("click", () => hopTinhGia.close());
+    $("nut-xem-truoc-tg").addEventListener("click", xemTruocTinhGia);
+    $("nut-ap-dung-tg").addEventListener("click", apDungTinhGia);
+    $("tg-phep-tinh").addEventListener("change", capNhatKieuSo);
+    // Đổi bất kỳ lựa chọn nào thì bảng xem trước cũ không còn đúng nữa
+    for (const id of ["tg-co-so", "tg-phep-tinh", "tg-so", "tg-kieu-so", "tg-pham-vi", "tg-lam-tron", "tg-ca-don-vi"]) {
+      $(id).addEventListener("input", lamMoXemTruoc);
+      $(id).addEventListener("change", lamMoXemTruoc);
+    }
+    // Nhấn Enter trong ô số thì xem trước luôn
+    $("tg-so").addEventListener("keydown", (suKien) => {
+      if (suKien.key === "Enter") { suKien.preventDefault(); xemTruocTinhGia(); }
+    });
 
     // Mở trang là tải danh sách bảng giá ngay
     taiCacBangGia();
