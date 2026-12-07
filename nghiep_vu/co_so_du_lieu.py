@@ -140,6 +140,26 @@ def tao_bang():
                 CHECK (chiet_khau_phan_tram >= 0 AND chiet_khau_phan_tram <= 100)
         );
 
+        -- Bảng định mức giá: mỗi bảng dành riêng cho MỘT phân loại trong MỘT nhãn hàng.
+        -- Khi mua từ so_luong (tính theo đơn vị chính) trở lên thì giá tính theo công thức
+        -- (phep_tinh, kieu_so, gia_tri) trên giá của bảng giá đang áp dụng, ví dụ: trừ 500 (giá trị).
+        CREATE TABLE IF NOT EXISTS bang_dinh_muc (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nhan_hang TEXT NOT NULL,
+            phan_loai TEXT NOT NULL,
+            so_luong REAL NOT NULL CHECK (so_luong > 0),
+            phep_tinh TEXT NOT NULL CHECK (phep_tinh IN ('cong', 'tru', 'nhan')),
+            kieu_so TEXT NOT NULL CHECK (kieu_so IN ('phan_tram', 'gia_tri', 'he_so')),
+            gia_tri REAL NOT NULL CHECK (gia_tri >= 0)
+        );
+
+        -- Sản phẩm thuộc từng bảng định mức. san_pham_id là khóa chính nên mỗi sản phẩm
+        -- chỉ nằm trong một bảng định mức (SQLite tự chặn nhập trùng).
+        CREATE TABLE IF NOT EXISTS bang_dinh_muc_san_pham (
+            san_pham_id INTEGER PRIMARY KEY REFERENCES san_pham(id),
+            bang_dinh_muc_id INTEGER NOT NULL REFERENCES bang_dinh_muc(id)
+        );
+
         -- Tạo sẵn 3 bộ đếm mã (sản phẩm, nhà cung cấp, khách hàng) bắt đầu từ 0, đã có rồi thì bỏ qua
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
