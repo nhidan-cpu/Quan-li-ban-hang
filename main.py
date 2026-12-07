@@ -40,6 +40,12 @@ def trang_bang_gia():
     return FileResponse(THU_MUC_GIAO_DIEN / "bang_gia.html")
 
 
+# Trang bảng định mức giá ("/trang/dinh-muc-gia"): cùng nhóm "Thiết lập giá" với trang bảng giá
+@app.get("/trang/dinh-muc-gia")
+def trang_dinh_muc_gia():
+    return FileResponse(THU_MUC_GIAO_DIEN / "dinh_muc_gia.html")
+
+
 # Trang đối tác ("/trang/doi-tac"): danh sách đối tác có hai tab Nhà cung cấp và Khách hàng.
 # Mở bằng /trang/doi-tac?tab=nha-cung-cap hoặc ?tab=khach-hang để chọn sẵn tab
 @app.get("/trang/doi-tac")
