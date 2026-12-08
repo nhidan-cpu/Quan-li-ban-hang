@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -570,3 +570,111 @@ def api_ap_dung_tinh_gia(bang_gia_id: int, du_lieu: TinhGiaNhap):
         )
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
+
+
+    # ---------------------------------------------------------------------------
+# Bảng định mức giá
+# ---------------------------------------------------------------------------
+
+# Hình dạng khi thêm hoặc sửa một bảng định mức giá.
+#   so_luong: từ số lượng này (đơn vị chính) trở lên thì áp dụng công thức;
+#   phep_tinh: "cong", "tru" hoặc "nhan"; kieu_so: "phan_tram" hoặc "gia_tri" (phép nhân thì "he_so");
+#   san_pham_ids: các sản phẩm được áp dụng (phải thuộc đúng nhãn hàng và phân loại đã chọn).
+# Các trường thiếu thì để mặc định, để phần nghiệp vụ báo lỗi bằng câu tiếng Việt.
+class DinhMucNhap(BaseModel):
+    nhan_hang: str = ""
+    phan_loai: str = ""
+    so_luong: float | None = None
+    phep_tinh: str = "tru"
+    kieu_so: str = "gia_tri"
+    gia_tri: float | None = None
+    san_pham_ids: list[int] = []
+
+
+# Đổi dữ liệu gửi lên thành object DinhMucGia của phần nghiệp vụ.
+# dinh_muc_id có giá trị khi sửa, là None khi thêm mới.
+def tao_dinh_muc_tu_du_lieu(du_lieu, dinh_muc_id=None):
+    return dinh_muc_gia.DinhMucGia(
+        nhan_hang=du_lieu.nhan_hang,
+        phan_loai=du_lieu.phan_loai,
+        so_luong=du_lieu.so_luong,
+        phep_tinh=du_lieu.phep_tinh,
+        kieu_so=du_lieu.kieu_so,
+        gia_tri=du_lieu.gia_tri,
+        san_pham_ids=list(du_lieu.san_pham_ids),
+        id=dinh_muc_id,
+    )
+
+
+# Đọc lại một bảng định mức (kèm sản phẩm) để trả về sau khi thêm hoặc sửa
+def doc_dinh_muc_de_tra_ve(dinh_muc_id):
+    ket_noi = mo_ket_noi()
+    try:
+        return dinh_muc_gia.doc_mot_dinh_muc(ket_noi, dinh_muc_id)
+    finally:
+        ket_noi.close()
+
+
+# Danh sách các bảng định mức, mỗi bảng kèm sản phẩm của nó
+@app.get("/dinh-muc-gia")
+def tim_cac_dinh_muc():
+    ket_noi = mo_ket_noi()
+    try:
+        return dinh_muc_gia.doc_cac_dinh_muc(ket_noi)
+    finally:
+        ket_noi.close()
+
+
+# Các cặp (nhãn hàng, phân loại) đang có ở sản phẩm, dùng cho hai ô chọn của form thêm định mức.
+# (Hai đường dẫn tĩnh này đặt trước các đường dẫn có {dinh_muc_id}.)
+@app.get("/dinh-muc-gia/nhan-hang")
+def tim_nhan_hang_phan_loai():
+    ket_noi = mo_ket_noi()
+    try:
+        return dinh_muc_gia.doc_cac_nhan_hang_phan_loai(ket_noi)
+    finally:
+        ket_noi.close()
+
+
+# Sản phẩm của một phân loại trong một nhãn hàng, kèm bảng định mức đang chứa nó (nếu có):
+# /dinh-muc-gia/san-pham?nhan_hang=Nước xả COMFORT&phan_loai=Nước xả COMFORT DÂY
+@app.get("/dinh-muc-gia/san-pham")
+def tim_san_pham_cua_phan_loai(nhan_hang: str = "", phan_loai: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return dinh_muc_gia.doc_san_pham_cua_phan_loai(ket_noi, nhan_hang, phan_loai)
+    finally:
+        ket_noi.close()
+
+
+# Thêm bảng định mức. Vi phạm quy tắc (thiếu sản phẩm, sản phẩm đã có ở bảng khác...) thì trả lỗi 400
+# kèm câu giải thích và không ghi gì.
+@app.post("/dinh-muc-gia", status_code=201)
+def them_dinh_muc(du_lieu: DinhMucNhap):
+    dm = tao_dinh_muc_tu_du_lieu(du_lieu)
+    try:
+        dinh_muc_gia.luu_dinh_muc_moi(dm)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_dinh_muc_de_tra_ve(dm.id)
+
+
+# Sửa bảng định mức (nhãn hàng và phân loại bị khóa; sửa được số lượng, công thức, sản phẩm)
+@app.put("/dinh-muc-gia/{dinh_muc_id}")
+def sua_dinh_muc(dinh_muc_id: int, du_lieu: DinhMucNhap):
+    dm = tao_dinh_muc_tu_du_lieu(du_lieu, dinh_muc_id)
+    try:
+        dinh_muc_gia.luu_sua_dinh_muc(dm)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_dinh_muc_de_tra_ve(dinh_muc_id)
+
+
+# Xóa bảng định mức; các sản phẩm của nó được tự do để vào bảng khác
+@app.delete("/dinh-muc-gia/{dinh_muc_id}")
+def xoa_dinh_muc(dinh_muc_id: int):
+    try:
+        dinh_muc_gia.xoa_dinh_muc(dinh_muc_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"da_xoa": dinh_muc_id}
