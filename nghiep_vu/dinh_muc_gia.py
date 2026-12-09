@@ -1,4 +1,5 @@
 """Bảng định mức giá: mỗi bảng dành riêng cho MỘT phân loại trong MỘT nhãn hàng.
+Mỗi bảng có một danh sách công thức (các mức số lượng) và một danh sách sản phẩm.
 Mỗi sản phẩm chỉ nằm trong một bảng định mức (khóa theo sản phẩm, cơ sở dữ liệu cũng tự chặn).
 Bảng chỉ lưu công thức; giá cuối cùng sẽ được tính lúc bán, từ giá của bảng giá đang áp dụng."""
 import math
@@ -14,15 +15,45 @@ def chuan_hoa(chuoi):
 
 
 @dataclass
-class DinhMucGia:
-    """Một bảng định mức giá. Khi mua từ so_luong (đơn vị chính) trở lên thì giá tính theo công thức
-    (phep_tinh, kieu_so, gia_tri), ví dụ 6 dây: trừ 500 (giá trị)."""
-    nhan_hang: str
-    phan_loai: str
+class CongThucDinhMuc:
+    """Một mức của bảng định mức: khi mua từ so_luong (đơn vị chính) trở lên thì giá tính theo công thức
+    (phep_tinh, kieu_so, gia_tri) trên giá hiện tại, ví dụ từ 6: trừ 500 (giá trị)."""
     so_luong: float
     phep_tinh: str      # 'cong', 'tru' hoặc 'nhan'
     kieu_so: str        # 'phan_tram' hoặc 'gia_tri' (phép nhân thì 'he_so')
     gia_tri: float
+
+    def kiem_tra(self):
+        """Làm sạch và kiểm tra một công thức. Sai thì báo lỗi."""
+        # Quy tắc: số lượng áp dụng phải là số lớn hơn 0
+        try:
+            self.so_luong = float(self.so_luong)
+        except (TypeError, ValueError):
+            raise ValueError("Số lượng áp dụng phải là số.")
+        if not math.isfinite(self.so_luong) or self.so_luong <= 0:
+            raise ValueError("Số lượng áp dụng phải lớn hơn 0.")
+
+        # Quy tắc về phép tính: giống form Tính giá của bảng giá
+        if self.phep_tinh not in PHEP_TINH_HOP_LE:
+            raise ValueError("Phép tính phải là cộng, trừ hoặc nhân.")
+        if self.phep_tinh == "nhan":
+            if self.kieu_so != "he_so":
+                raise ValueError("Phép nhân chỉ nhập hệ số (ví dụ 0,95).")
+        elif self.kieu_so not in ("phan_tram", "gia_tri"):
+            raise ValueError("Phép cộng và trừ tính theo % hoặc giá trị.")
+        self.gia_tri = doc_so_khong_am(self.gia_tri)
+        if self.phep_tinh == "tru" and self.kieu_so == "phan_tram" and self.gia_tri > 100:
+            raise ValueError("Giảm theo % tối đa là 100%.")
+
+
+@dataclass
+class DinhMucGia:
+    """Một bảng định mức giá: dành riêng cho một phân loại trong một nhãn hàng, có nhiều công thức
+    (nhiều mức số lượng) áp dụng cho các sản phẩm của bảng."""
+    nhan_hang: str
+    phan_loai: str
+    # Danh sách các object CongThucDinhMuc
+    cac_cong_thuc: list = field(default_factory=list)
     # id nội bộ của các sản phẩm được áp dụng định mức này
     san_pham_ids: list = field(default_factory=list)
     # id nội bộ trong cơ sở dữ liệu; là None khi chưa được lưu
@@ -38,25 +69,24 @@ class DinhMucGia:
         if not self.phan_loai:
             raise ValueError("Chưa chọn phân loại trong nhãn hàng.")
 
-        # Quy tắc: số lượng áp dụng phải là số lớn hơn 0
-        try:
-            self.so_luong = float(self.so_luong)
-        except (TypeError, ValueError):
-            raise ValueError("Số lượng áp dụng phải là số.")
-        if not math.isfinite(self.so_luong) or self.so_luong <= 0:
-            raise ValueError("Số lượng áp dụng phải lớn hơn 0.")
-
-        # Quy tắc về công thức: giống form Tính giá của bảng giá
-        if self.phep_tinh not in PHEP_TINH_HOP_LE:
-            raise ValueError("Phép tính phải là cộng, trừ hoặc nhân.")
-        if self.phep_tinh == "nhan":
-            if self.kieu_so != "he_so":
-                raise ValueError("Phép nhân chỉ nhập hệ số (ví dụ 0,95).")
-        elif self.kieu_so not in ("phan_tram", "gia_tri"):
-            raise ValueError("Phép cộng và trừ tính theo % hoặc giá trị.")
-        self.gia_tri = doc_so_khong_am(self.gia_tri)
-        if self.phep_tinh == "tru" and self.kieu_so == "phan_tram" and self.gia_tri > 100:
-            raise ValueError("Giảm theo % tối đa là 100%.")
+        # Quy tắc: có ít nhất một công thức; mỗi công thức hợp lệ; mỗi mức số lượng chỉ có một công thức
+        if not self.cac_cong_thuc:
+            raise ValueError("Chưa có công thức định mức nào.")
+        cac_so_luong = []
+        for vi_tri, ct in enumerate(self.cac_cong_thuc, start=1):
+            # Nhận cả dict (từ giao diện) lẫn object
+            if not isinstance(ct, CongThucDinhMuc):
+                ct = CongThucDinhMuc(**ct)
+                self.cac_cong_thuc[vi_tri - 1] = ct
+            try:
+                ct.kiem_tra()
+            except ValueError as loi:
+                raise ValueError(f"Công thức {vi_tri}: {loi}")
+            if ct.so_luong in cac_so_luong:
+                raise ValueError(
+                    f"Hai công thức cùng số lượng {ct.so_luong:g}: mỗi mức số lượng chỉ có một công thức."
+                )
+            cac_so_luong.append(ct.so_luong)
 
         # Quy tắc: phải chọn ít nhất một sản phẩm (bỏ id lặp)
         ids = []
@@ -66,6 +96,14 @@ class DinhMucGia:
         if not ids:
             raise ValueError("Chưa chọn sản phẩm nào.")
         self.san_pham_ids = ids
+
+
+def chon_cong_thuc(cac_cong_thuc, so_luong):
+    """Chọn công thức áp dụng khi mua so_luong (đơn vị chính): mức có số lượng lớn nhất mà không vượt quá
+    số lượng mua (không cộng dồn các mức). Chưa đạt mức nào thì trả về None.
+    cac_cong_thuc: danh sách dict giống doc_cac_dinh_muc trả về."""
+    phu_hop = [ct for ct in cac_cong_thuc if ct["so_luong"] <= so_luong]
+    return max(phu_hop, key=lambda ct: ct["so_luong"]) if phu_hop else None
 
 
 def doc_ma_dau_tien(ket_noi):
@@ -124,12 +162,26 @@ def doc_san_pham_cua_phan_loai(ket_noi, nhan_hang, phan_loai):
 
 
 def doc_cac_dinh_muc(ket_noi):
-    """Tất cả các bảng định mức (theo thứ tự tạo), mỗi bảng kèm danh sách sản phẩm của nó."""
+    """Tất cả các bảng định mức (theo thứ tự tạo), mỗi bảng kèm danh sách công thức (xếp theo số lượng
+    tăng dần) và danh sách sản phẩm của nó."""
     cac_ma = doc_ma_dau_tien(ket_noi)
     cac_ten = {dong["id"]: dong["ten_san_pham"] for dong in ket_noi.execute("SELECT id, ten_san_pham FROM san_pham")}
+
     thanh_vien = {}
     for dong in ket_noi.execute("SELECT bang_dinh_muc_id, san_pham_id FROM bang_dinh_muc_san_pham ORDER BY rowid"):
         thanh_vien.setdefault(dong["bang_dinh_muc_id"], []).append(dong["san_pham_id"])
+
+    cac_cong_thuc = {}
+    for dong in ket_noi.execute(
+        """SELECT bang_dinh_muc_id, so_luong, phep_tinh, kieu_so, gia_tri
+           FROM bang_dinh_muc_cong_thuc ORDER BY so_luong"""
+    ):
+        cac_cong_thuc.setdefault(dong["bang_dinh_muc_id"], []).append({
+            "so_luong": dong["so_luong"],
+            "phep_tinh": dong["phep_tinh"],
+            "kieu_so": dong["kieu_so"],
+            "gia_tri": dong["gia_tri"],
+        })
 
     ket_qua = []
     for dong in ket_noi.execute("SELECT * FROM bang_dinh_muc ORDER BY id"):
@@ -141,10 +193,7 @@ def doc_cac_dinh_muc(ket_noi):
             "id": dong["id"],
             "nhan_hang": dong["nhan_hang"],
             "phan_loai": dong["phan_loai"],
-            "so_luong": dong["so_luong"],
-            "phep_tinh": dong["phep_tinh"],
-            "kieu_so": dong["kieu_so"],
-            "gia_tri": dong["gia_tri"],
+            "cong_thuc": cac_cong_thuc.get(dong["id"], []),
             "san_pham": san_pham,
             "so_san_pham": len(san_pham),
         })
@@ -157,7 +206,7 @@ def doc_mot_dinh_muc(ket_noi, dinh_muc_id):
 
 
 def ghi_dinh_muc(ket_noi, dm, dang_sua):
-    """Kiểm tra sản phẩm rồi ghi bảng định mức và các sản phẩm của nó (dùng chung cho thêm mới và sửa).
+    """Kiểm tra sản phẩm rồi ghi bảng định mức, các công thức và các sản phẩm của nó (dùng chung cho thêm mới và sửa).
     Mọi kiểm tra làm trước khi ghi, nên báo lỗi thì chưa ghi gì."""
     # Sản phẩm phải tồn tại và thuộc đúng phân loại đã chọn
     khoa = (chuan_hoa(dm.nhan_hang), chuan_hoa(dm.phan_loai))
@@ -184,19 +233,20 @@ def ghi_dinh_muc(ket_noi, dm, dang_sua):
         raise ValueError(f"Mã sản phẩm {', '.join(cac_ma_trung)} đã tồn tại trong 1 bảng định mức khác.")
 
     if dang_sua:
-        ket_noi.execute(
-            "UPDATE bang_dinh_muc SET so_luong = ?, phep_tinh = ?, kieu_so = ?, gia_tri = ? WHERE id = ?",
-            (dm.so_luong, dm.phep_tinh, dm.kieu_so, dm.gia_tri, dm.id),
-        )
-        # Ghi lại danh sách sản phẩm theo đúng các sản phẩm đang được chọn
+        # Xóa công thức và sản phẩm cũ rồi ghi lại đúng theo danh sách đang chọn
+        ket_noi.execute("DELETE FROM bang_dinh_muc_cong_thuc WHERE bang_dinh_muc_id = ?", (dm.id,))
         ket_noi.execute("DELETE FROM bang_dinh_muc_san_pham WHERE bang_dinh_muc_id = ?", (dm.id,))
     else:
         con_tro = ket_noi.execute(
-            """INSERT INTO bang_dinh_muc (nhan_hang, phan_loai, so_luong, phep_tinh, kieu_so, gia_tri)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (dm.nhan_hang, dm.phan_loai, dm.so_luong, dm.phep_tinh, dm.kieu_so, dm.gia_tri),
+            "INSERT INTO bang_dinh_muc (nhan_hang, phan_loai) VALUES (?, ?)", (dm.nhan_hang, dm.phan_loai)
         )
         dm.id = con_tro.lastrowid
+    for ct in sorted(dm.cac_cong_thuc, key=lambda c: c.so_luong):
+        ket_noi.execute(
+            """INSERT INTO bang_dinh_muc_cong_thuc (bang_dinh_muc_id, so_luong, phep_tinh, kieu_so, gia_tri)
+               VALUES (?, ?, ?, ?, ?)""",
+            (dm.id, ct.so_luong, ct.phep_tinh, ct.kieu_so, ct.gia_tri),
+        )
     for san_pham_id in dm.san_pham_ids:
         ket_noi.execute(
             "INSERT INTO bang_dinh_muc_san_pham (san_pham_id, bang_dinh_muc_id) VALUES (?, ?)",
@@ -219,7 +269,7 @@ def luu_dinh_muc_moi(dm):
 
 def luu_sua_dinh_muc(dm):
     """Lưu thay đổi của một bảng định mức đã có (object phải có id).
-    Nhãn hàng và phân loại bị khóa; sửa được số lượng, công thức và danh sách sản phẩm."""
+    Nhãn hàng và phân loại bị khóa; sửa được các công thức và danh sách sản phẩm."""
     if dm.id is None:
         raise ValueError("Bảng định mức giá chưa được lưu nên không thể sửa.")
     dm.kiem_tra()
@@ -236,10 +286,11 @@ def luu_sua_dinh_muc(dm):
 
 
 def xoa_dinh_muc(dinh_muc_id):
-    """Xóa một bảng định mức; các sản phẩm của nó được tự do để vào bảng khác."""
+    """Xóa một bảng định mức cùng các công thức của nó; các sản phẩm của nó được tự do để vào bảng khác."""
     with phien_lam_viec() as ket_noi:
         co_bang = ket_noi.execute("SELECT 1 FROM bang_dinh_muc WHERE id = ?", (dinh_muc_id,)).fetchone()
         if co_bang is None:
             raise ValueError("Không tìm thấy bảng định mức giá.")
+        ket_noi.execute("DELETE FROM bang_dinh_muc_cong_thuc WHERE bang_dinh_muc_id = ?", (dinh_muc_id,))
         ket_noi.execute("DELETE FROM bang_dinh_muc_san_pham WHERE bang_dinh_muc_id = ?", (dinh_muc_id,))
         ket_noi.execute("DELETE FROM bang_dinh_muc WHERE id = ?", (dinh_muc_id,))

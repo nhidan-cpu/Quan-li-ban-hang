@@ -141,16 +141,24 @@ def tao_bang():
         );
 
         -- Bảng định mức giá: mỗi bảng dành riêng cho MỘT phân loại trong MỘT nhãn hàng.
-        -- Khi mua từ so_luong (tính theo đơn vị chính) trở lên thì giá tính theo công thức
-        -- (phep_tinh, kieu_so, gia_tri) trên giá của bảng giá đang áp dụng, ví dụ: trừ 500 (giá trị).
+        -- Mỗi bảng có một danh sách công thức (các mức số lượng) và một danh sách sản phẩm.
         CREATE TABLE IF NOT EXISTS bang_dinh_muc (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             nhan_hang TEXT NOT NULL,
-            phan_loai TEXT NOT NULL,
+            phan_loai TEXT NOT NULL
+        );
+
+        -- Các công thức của một bảng định mức, mỗi dòng là một mức: khi mua từ so_luong (tính theo
+        -- đơn vị chính) trở lên thì giá tính theo công thức (phep_tinh, kieu_so, gia_tri) trên giá của
+        -- bảng giá đang áp dụng, ví dụ: từ 6 trừ 500 (giá trị). Mỗi mức số lượng trong một bảng chỉ có một công thức.
+        CREATE TABLE IF NOT EXISTS bang_dinh_muc_cong_thuc (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            bang_dinh_muc_id INTEGER NOT NULL REFERENCES bang_dinh_muc(id),
             so_luong REAL NOT NULL CHECK (so_luong > 0),
             phep_tinh TEXT NOT NULL CHECK (phep_tinh IN ('cong', 'tru', 'nhan')),
             kieu_so TEXT NOT NULL CHECK (kieu_so IN ('phan_tram', 'gia_tri', 'he_so')),
-            gia_tri REAL NOT NULL CHECK (gia_tri >= 0)
+            gia_tri REAL NOT NULL CHECK (gia_tri >= 0),
+            UNIQUE (bang_dinh_muc_id, so_luong)
         );
 
         -- Sản phẩm thuộc từng bảng định mức. san_pham_id là khóa chính nên mỗi sản phẩm
