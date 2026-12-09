@@ -48,14 +48,25 @@
 
     /* Bảng danh sách; nếu màn hình hẹp thì bảng tự có thanh cuộn ngang */
     .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
-    table { width: 100%; border-collapse: collapse; min-width: 820px; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
     th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
     th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    .so { text-align: right; font-variant-numeric: tabular-nums; }
     .trong { text-align: center; color: #5d6a64; padding: 24px; }
     .mo { color: #5d6a64; }
-    .lo { color: #b23a2b; }
     .co-the-bam { cursor: pointer; }
     .co-the-bam:hover { background: #f0f5f2; }
+
+    /* Mũi tên xem công thức và sản phẩm đang áp dụng, và dòng con */
+    .nut-mo { border: 0; background: none; padding: 2px 6px; font-size: 14px; cursor: pointer; color: #0e6655; }
+    .dong-con > td { background: #f7faf8; padding: 4px 12px 10px 44px; }
+    .tieu-con { font-size: 13px; color: #5d6a64; font-weight: 650; margin: 8px 0 2px; }
+    .dong-ct { padding: 4px 0; }
+    .dong-sp-con { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0;
+      border-bottom: 1px solid #e4e8e2; }
+    .dong-sp-con:last-child { border-bottom: 0; }
+    .nut-thung { border: 0; background: none; padding: 4px 8px; font-size: 16px; cursor: pointer; }
+    .nut-thung:hover { background: #fbeceb; border-radius: 6px; }
 
     /* Hộp thoại thêm / sửa định mức giá */
     dialog { width: min(780px, 96vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; }
@@ -82,21 +93,11 @@
       font-size: 14px; color: #1d2723; margin: 0; }
     .trong-nho { padding: 16px; color: #5d6a64; font-size: 14px; }
 
-    /* Form công thức */
-    .cong-thuc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    /* Danh sách công thức trong form: mỗi dòng là một mức */
+    .cong-thuc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
     .the-gia { background: #0e6655; color: #fff; font-weight: 650; padding: 8px 12px; border-radius: 6px; }
-    .cong-thuc input { width: 120px; text-align: right; }
-
-    .so { text-align: right; font-variant-numeric: tabular-nums; }
-
-    /* Mũi tên xem sản phẩm đang áp dụng và dòng con */
-    .nut-mo { border: 0; background: none; padding: 2px 6px; font-size: 14px; cursor: pointer; color: #0e6655; }
-    .dong-con > td { background: #f7faf8; padding: 4px 12px 8px 44px; }
-    .dong-sp-con { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0;
-      border-bottom: 1px solid #e4e8e2; }
-    .dong-sp-con:last-child { border-bottom: 0; }
-    .nut-thung { border: 0; background: none; padding: 4px 8px; font-size: 16px; cursor: pointer; }
-    .nut-thung:hover { background: #fbeceb; border-radius: 6px; }
+    .cong-thuc input[type=number] { width: 120px; text-align: right; }
+    #vi-du { white-space: pre-line; }
   </style>
 </head>
 <body>
@@ -134,13 +135,13 @@
       <button type="button" class="chinh" id="nut-them">Thêm định mức giá</button>
     </div>
 
-    <!-- Mỗi bảng định mức giá là một dòng; bấm vào dòng để sửa -->
+    <!-- Mỗi bảng định mức giá là một dòng; bấm vào dòng để xem công thức và sản phẩm đang áp dụng -->
     <div class="bang-boc">
       <table>
         <thead>
           <tr>
-            <th></th><th>Nhãn hàng</th><th>Phân loại</th><th class="so">Số lượng</th><th class="so">Áp dụng giảm giá</th>
-            <th>Hình thức</th><th class="so">Số lượng sản phẩm đang áp dụng</th><th></th>
+            <th></th><th>Nhãn hàng</th><th>Phân loại</th><th class="so">Số lượng</th>
+            <th class="so">Số lượng sản phẩm đang áp dụng</th><th></th>
           </tr>
         </thead>
         <tbody id="than-bang"></tbody>
@@ -176,26 +177,15 @@
         </div>
       </div>
 
-      <!-- Bước 4: form công thức -->
+      <!-- Bước 4: danh sách công thức, mỗi dòng là một mức số lượng; thêm, sửa, xóa được -->
       <div class="nhom">
         <h3>Công thức định mức</h3>
-        <div class="cong-thuc">
-          <label for="f-so-luong" style="margin:0">Từ số lượng</label>
-          <input type="number" id="f-so-luong" min="0" step="any" placeholder="6" aria-label="Số lượng áp dụng">
-          <span class="the-gia">Giá =</span>
-          <span>giá hiện tại</span>
-          <select id="f-phep-tinh" aria-label="Phép tính">
-            <option value="tru">−</option>
-            <option value="cong">+</option>
-            <option value="nhan">×</option>
-          </select>
-          <input type="number" id="f-gia-tri" min="0" step="any" placeholder="500" aria-label="Giá trị">
-          <select id="f-kieu-so" aria-label="Tính theo">
-            <option value="gia_tri">Giá trị</option>
-            <option value="phan_tram">%</option>
-          </select>
-          <span class="mo" id="f-he-so" hidden>hệ số</span>
-        </div>
+        <p class="goi-y" style="margin: 0 0 8px">
+          Mỗi dòng là một mức: mua từ số lượng đó trở lên thì áp dụng công thức.
+          Khi mua, lấy mức cao nhất mà số lượng mua đạt được.
+        </p>
+        <div id="ds-cong-thuc"></div>
+        <button type="button" class="nho" id="nut-them-cong-thuc">+ Thêm công thức</button>
         <p class="goi-y" id="vi-du"></p>
       </div>
     </div>
@@ -217,15 +207,16 @@
     const thongBaoLoi = $("thong-bao-loi");
 
     // Trạng thái của trang
-    let cacDinhMuc = [];            // các bảng định mức (từ máy chủ)
-    let cacDinhMucDangMo = new Set();   // các bảng đang mở danh sách sản phẩm (để tải lại dữ liệu vẫn giữ trạng thái mở)
-    let cacCapNhanHang = [];        // các cặp (nhãn hàng, phân loại) đang có ở sản phẩm
-    let dinhMucDangSua = null;      // bảng đang sửa; null khi đang thêm mới
-    let cacSanPhamPhanLoai = [];    // sản phẩm của phân loại đang chọn
-    let cacIdDuocTick = new Set();  // id các sản phẩm đang được tick
-    let cacOTick = [];              // các ô tick đang vẽ: { id, o }
-    let nhanHangDaChon = "";        // nhãn hàng đã chọn đúng trong danh sách (cách viết chính thức)
-    let phanLoaiDaChon = "";        // phân loại đã chọn đúng trong danh sách
+    let cacDinhMuc = [];                // các bảng định mức (từ máy chủ)
+    let cacDinhMucDangMo = new Set();   // các bảng đang mở phần công thức và sản phẩm (để tải lại dữ liệu vẫn giữ trạng thái mở)
+    let cacCapNhanHang = [];            // các cặp (nhãn hàng, phân loại) đang có ở sản phẩm
+    let dinhMucDangSua = null;          // bảng đang sửa; null khi đang thêm mới
+    let cacSanPhamPhanLoai = [];        // sản phẩm của phân loại đang chọn
+    let cacIdDuocTick = new Set();      // id các sản phẩm đang được tick
+    let cacOTick = [];                  // các ô tick đang vẽ: { id, o }
+    let nhanHangDaChon = "";            // nhãn hàng đã chọn đúng trong danh sách (cách viết chính thức)
+    let phanLoaiDaChon = "";            // phân loại đã chọn đúng trong danh sách
+    let cacDongCT = [];                 // các dòng công thức đang có trong form: { phanTu, oSoLuong, oPhep, oGiaTri, oKieu, oHeSo }
 
     // ---------------------------------------------------------------- Hàm dùng chung
 
@@ -247,10 +238,10 @@
       return o;
     }
 
-    // Mô tả công thức của một bảng, ví dụ "Giá − 500", "Giá − 5%", "Giá × 0,95"
-    function moTaCongThuc(dm) {
-      const dau = { cong: "+", tru: "−", nhan: "×" }[dm.phep_tinh];
-      return `Giá ${dau} ${dinhDangSo(dm.gia_tri)}${dm.kieu_so === "phan_tram" ? "%" : ""}`;
+    // Mô tả một công thức, ví dụ "Giá − 500", "Giá − 5%", "Giá × 0,95"
+    function moTaCongThuc(ct) {
+      const dau = { cong: "+", tru: "−", nhan: "×" }[ct.phep_tinh];
+      return `Giá ${dau} ${dinhDangSo(ct.gia_tri)}${ct.kieu_so === "phan_tram" ? "%" : ""}`;
     }
 
     // ---------------------------------------------------------------- Danh sách các bảng định mức
@@ -261,22 +252,7 @@
       veDanhSach();
     }
 
-    // Giá trị hiện ở cột "Áp dụng giảm giá". Giảm (−) chỉ ghi số như mẫu; cộng và nhân có thêm dấu để không mất thông tin
-    function chuoiGiaTriGiam(dm) {
-      const so = dinhDangSo(dm.gia_tri);
-      if (dm.phep_tinh === "nhan") return "× " + so;
-      const dau = dm.phep_tinh === "cong" ? "+" : "";
-      return dau + so + (dm.kieu_so === "phan_tram" ? "%" : "");
-    }
-
-    // Chữ hiện ở cột "Hình thức"
-    function chuoiHinhThuc(dm) {
-      if (dm.kieu_so === "phan_tram") return "tỷ lệ (%)";
-      if (dm.kieu_so === "he_so") return "hệ số";
-      return "giá trị (vnd)";
-    }
-
-    // Mở hoặc đóng dòng con (danh sách sản phẩm đang áp dụng) của một bảng; nhớ bảng nào đang mở
+    // Mở hoặc đóng dòng con (công thức và sản phẩm đang áp dụng) của một bảng; nhớ bảng nào đang mở
     function datMoDongCon(dm, nutMo, trCon, mo) {
       trCon.hidden = !mo;
       nutMo.textContent = mo ? "▾" : "▸";
@@ -285,17 +261,34 @@
       else cacDinhMucDangMo.delete(dm.id);
     }
 
-    // Tạo dòng con chứa các sản phẩm đang áp dụng; mỗi sản phẩm có biểu tượng thùng rác để bỏ khỏi bảng
+    // Tạo dòng con: các công thức (xem) và các sản phẩm đang áp dụng (mỗi sản phẩm có thùng rác để bỏ khỏi bảng)
     function taoDongCon(dm) {
       const tr = document.createElement("tr");
       tr.className = "dong-con";
       tr.hidden = true;
       const o = document.createElement("td");
-      o.colSpan = 8;
+      o.colSpan = 6;
+
+      // Phần công thức, xếp theo số lượng tăng dần (máy chủ đã xếp sẵn)
+      const tieuDeCT = document.createElement("div");
+      tieuDeCT.className = "tieu-con";
+      tieuDeCT.textContent = "Công thức định mức";
+      o.appendChild(tieuDeCT);
+      for (const ct of dm.cong_thuc) {
+        const dong = document.createElement("div");
+        dong.className = "dong-ct";
+        dong.textContent = `Từ ${dinhDangSo(ct.so_luong)} trở lên: ${moTaCongThuc(ct)}`;
+        o.appendChild(dong);
+      }
+
+      // Phần sản phẩm đang áp dụng
+      const tieuDeSP = document.createElement("div");
+      tieuDeSP.className = "tieu-con";
+      tieuDeSP.textContent = "Sản phẩm đang áp dụng";
+      o.appendChild(tieuDeSP);
       for (const sp of dm.san_pham) {
         const dong = document.createElement("div");
         dong.className = "dong-sp-con";
-        // textContent nên chữ lạ do người dùng nhập không làm hỏng trang
         const ten = document.createElement("span");
         ten.textContent = sp.ten_san_pham;
         const ma = document.createElement("span");
@@ -316,7 +309,7 @@
       return tr;
     }
 
-    // Vẽ danh sách: mỗi bảng một dòng (kèm một dòng con ẩn chứa sản phẩm), lọc theo ô tìm kiếm
+    // Vẽ danh sách: mỗi bảng một dòng (kèm một dòng con ẩn), lọc theo ô tìm kiếm
     function veDanhSach() {
       const tuKhoa = chuanHoa(oTim.value);
       const danhSach = cacDinhMuc.filter((dm) => {
@@ -327,7 +320,7 @@
 
       thanBang.innerHTML = "";
       if (danhSach.length === 0) {
-        thanBang.innerHTML = '<tr><td colspan="8" class="trong"></td></tr>';
+        thanBang.innerHTML = '<tr><td colspan="6" class="trong"></td></tr>';
         thanBang.querySelector("td").textContent = cacDinhMuc.length === 0
           ? 'Chưa có bảng định mức giá nào. Bấm "Thêm định mức giá" để tạo.'
           : "Không có bảng định mức nào khớp.";
@@ -336,20 +329,19 @@
       for (const dm of danhSach) {
         const tr = document.createElement("tr");
 
-        // Ô đầu: mũi tên xem các sản phẩm đang áp dụng
+        // Ô đầu: mũi tên xem công thức và sản phẩm đang áp dụng
         const oMo = document.createElement("td");
         const nutMo = document.createElement("button");
         nutMo.type = "button";
         nutMo.className = "nut-mo";
-        nutMo.title = "Xem các sản phẩm đang áp dụng";
+        nutMo.title = "Xem công thức và sản phẩm đang áp dụng";
         oMo.appendChild(nutMo);
         tr.appendChild(oMo);
 
         tr.appendChild(taoO(dm.nhan_hang));
         tr.appendChild(taoO(dm.phan_loai));
-        tr.appendChild(taoO(dinhDangSo(dm.so_luong), "so"));
-        tr.appendChild(taoO(chuoiGiaTriGiam(dm), "so"));
-        tr.appendChild(taoO(chuoiHinhThuc(dm)));
+        // Cột Số lượng: các mức của bảng, ví dụ "6 · 12"
+        tr.appendChild(taoO(dm.cong_thuc.map((c) => dinhDangSo(c.so_luong)).join(" · "), "so"));
         tr.appendChild(taoO(dm.so_san_pham, "so"));
 
         // Ô cuối: Sửa và Xóa (bấm hai nút này không làm mở hoặc đóng dòng)
@@ -368,7 +360,7 @@
         oHanhDong.append(nutSua, " ", nutXoa);
         tr.appendChild(oHanhDong);
 
-        // Bấm vào dòng thì mở hoặc đóng danh sách sản phẩm; bảng đang mở từ trước thì mở sẵn
+        // Bấm vào dòng thì mở hoặc đóng dòng con; bảng đang mở từ trước thì mở sẵn
         const trCon = taoDongCon(dm);
         tr.classList.add("co-the-bam");
         tr.addEventListener("click", () => datMoDongCon(dm, nutMo, trCon, trCon.hidden));
@@ -379,7 +371,7 @@
 
     oTim.addEventListener("input", veDanhSach);
 
-        // Gửi lệnh xóa một bảng định mức (không hỏi lại); sản phẩm của nó được tự do để vào bảng khác
+    // Gửi lệnh xóa một bảng định mức (không hỏi lại); sản phẩm của nó được tự do để vào bảng khác
     async function guiXoaDinhMuc(dm) {
       const phanHoi = await fetch("/dinh-muc-gia/" + dm.id, { method: "DELETE" });
       if (!phanHoi.ok) {
@@ -409,10 +401,8 @@
       const duLieu = {
         nhan_hang: dm.nhan_hang,
         phan_loai: dm.phan_loai,
-        so_luong: dm.so_luong,
-        phep_tinh: dm.phep_tinh,
-        kieu_so: dm.kieu_so,
-        gia_tri: dm.gia_tri,
+        // Giữ nguyên các công thức (cùng tên trường với dữ liệu gửi lên)
+        cac_cong_thuc: dm.cong_thuc,
         san_pham_ids: dm.san_pham.filter((s) => s.san_pham_id !== sp.san_pham_id).map((s) => s.san_pham_id),
       };
       const phanHoi = await fetch("/dinh-muc-gia/" + dm.id, {
@@ -570,42 +560,131 @@
       capNhatChonTatCa();
     });
 
-    // ---------------------------------------------------------------- Công thức
+    // ---------------------------------------------------------------- Danh sách công thức trong form
+
+    // Tạo một ô chọn (select) với các lựa chọn cho trước: [[giá trị, chữ hiện], ...]
+    function taoOChon(cacLuaChon, nhanDoc) {
+      const o = document.createElement("select");
+      o.setAttribute("aria-label", nhanDoc);
+      for (const [giaTri, chu] of cacLuaChon) {
+        const lc = document.createElement("option");
+        lc.value = giaTri;
+        lc.textContent = chu;
+        o.appendChild(lc);
+      }
+      return o;
+    }
 
     // Phép nhân thì ẩn ô chọn giá trị hoặc % và hiện chữ "hệ số"
-    function capNhatKieuSo() {
-      const nhan = $("f-phep-tinh").value === "nhan";
-      $("f-kieu-so").hidden = nhan;
-      $("f-he-so").hidden = !nhan;
+    function capNhatKieuSoDong(dong) {
+      const nhan = dong.oPhep.value === "nhan";
+      dong.oKieu.hidden = nhan;
+      dong.oHeSo.hidden = !nhan;
     }
 
-    // Dòng ví dụ tự tính với giá mẫu 100.000, để kiểm tra công thức đúng ý
+    // Thêm một dòng công thức vào form (điền sẵn nếu có dữ liệu, không thì dòng trống)
+    function themDongCongThuc(duLieu) {
+      const d = duLieu || { so_luong: "", phep_tinh: "tru", kieu_so: "gia_tri", gia_tri: "" };
+      const phanTu = document.createElement("div");
+      phanTu.className = "cong-thuc";
+
+      const chuTu = document.createElement("span");
+      chuTu.textContent = "Từ số lượng";
+      const oSoLuong = document.createElement("input");
+      oSoLuong.type = "number";
+      oSoLuong.min = "0";
+      oSoLuong.step = "any";
+      oSoLuong.placeholder = "6";
+      oSoLuong.setAttribute("aria-label", "Số lượng áp dụng");
+      oSoLuong.value = d.so_luong;
+
+      const theGia = document.createElement("span");
+      theGia.className = "the-gia";
+      theGia.textContent = "Giá =";
+      const chuGia = document.createElement("span");
+      chuGia.textContent = "giá hiện tại";
+
+      const oPhep = taoOChon([["tru", "−"], ["cong", "+"], ["nhan", "×"]], "Phép tính");
+      oPhep.value = d.phep_tinh;
+      const oGiaTri = document.createElement("input");
+      oGiaTri.type = "number";
+      oGiaTri.min = "0";
+      oGiaTri.step = "any";
+      oGiaTri.placeholder = "500";
+      oGiaTri.setAttribute("aria-label", "Giá trị");
+      oGiaTri.value = d.gia_tri;
+      const oKieu = taoOChon([["gia_tri", "Giá trị"], ["phan_tram", "%"]], "Tính theo");
+      oKieu.value = d.kieu_so === "phan_tram" ? "phan_tram" : "gia_tri";
+      const oHeSo = document.createElement("span");
+      oHeSo.className = "mo";
+      oHeSo.textContent = "hệ số";
+      oHeSo.hidden = true;
+
+      const nutXoa = document.createElement("button");
+      nutXoa.type = "button";
+      nutXoa.className = "nut-thung";
+      nutXoa.textContent = "🗑";
+      nutXoa.title = "Xóa công thức này";
+      nutXoa.setAttribute("aria-label", "Xóa công thức này");
+
+      phanTu.append(chuTu, oSoLuong, theGia, chuGia, oPhep, oGiaTri, oKieu, oHeSo, nutXoa);
+      const dong = { phanTu, oSoLuong, oPhep, oGiaTri, oKieu, oHeSo };
+
+      oPhep.addEventListener("change", () => { capNhatKieuSoDong(dong); capNhatViDu(); });
+      for (const o of [oSoLuong, oGiaTri, oKieu]) {
+        o.addEventListener("input", capNhatViDu);
+        o.addEventListener("change", capNhatViDu);
+      }
+      nutXoa.addEventListener("click", () => {
+        cacDongCT = cacDongCT.filter((x) => x !== dong);
+        phanTu.remove();
+        capNhatViDu();
+      });
+
+      capNhatKieuSoDong(dong);
+      cacDongCT.push(dong);
+      $("ds-cong-thuc").appendChild(phanTu);
+      capNhatViDu();
+    }
+
+    // Đọc các dòng công thức trong form thành danh sách gửi cho máy chủ.
+    // Mọi kiểm tra (số trống, trùng số lượng...) do máy chủ làm và báo lại bằng câu tiếng Việt.
+    function docCongThucTuForm() {
+      return cacDongCT.map((d) => {
+        const phep = d.oPhep.value;
+        return {
+          so_luong: d.oSoLuong.value === "" ? null : Number(d.oSoLuong.value),
+          phep_tinh: phep,
+          // Phép nhân thì nhập hệ số; cộng và trừ theo giá trị hoặc %
+          kieu_so: phep === "nhan" ? "he_so" : d.oKieu.value,
+          gia_tri: d.oGiaTri.value === "" ? null : Number(d.oGiaTri.value),
+        };
+      });
+    }
+
+    // Dòng ví dụ tự tính cho từng mức với giá mẫu 100.000, để kiểm tra công thức đúng ý
     function capNhatViDu() {
       const vung = $("vi-du");
-      if ($("f-gia-tri").value === "") { vung.textContent = ""; return; }
-      const phep = $("f-phep-tinh").value;
-      const so = Number($("f-gia-tri").value);
       const giaMau = 100000;
-      let moi;
-      if (phep === "nhan") moi = giaMau * so;
-      else if ($("f-kieu-so").value === "phan_tram") moi = giaMau * (phep === "cong" ? 1 + so / 100 : 1 - so / 100);
-      else moi = phep === "cong" ? giaMau + so : giaMau - so;
-      const soLuong = $("f-so-luong").value;
-      const dieuKien = soLuong === "" ? "" : `, mua từ ${dinhDangSo(soLuong)} trở lên`;
-      vung.textContent = moi < 0
-        ? "Với công thức này giá bị âm, bạn kiểm tra lại."
-        : `Ví dụ: giá ${dinhDangSo(giaMau)}${dieuKien} thì giá mỗi đơn vị thành ${dinhDangSo(moi)}.`;
+      const cacDong = docCongThucTuForm()
+        .filter((c) => c.so_luong !== null && c.gia_tri !== null)
+        .sort((a, b) => a.so_luong - b.so_luong);
+      if (cacDong.length === 0) { vung.textContent = ""; return; }
+      const cacChu = cacDong.map((c) => {
+        let moi;
+        if (c.phep_tinh === "nhan") moi = giaMau * c.gia_tri;
+        else if (c.kieu_so === "phan_tram") moi = giaMau * (c.phep_tinh === "cong" ? 1 + c.gia_tri / 100 : 1 - c.gia_tri / 100);
+        else moi = c.phep_tinh === "cong" ? giaMau + c.gia_tri : giaMau - c.gia_tri;
+        return `Mua từ ${dinhDangSo(c.so_luong)} trở lên: ${moi < 0 ? "giá bị âm, bạn kiểm tra lại" : dinhDangSo(moi)}`;
+      });
+      vung.textContent = `Ví dụ với giá ${dinhDangSo(giaMau)} (mỗi đơn vị):\n` + cacChu.join("\n");
     }
 
-    $("f-phep-tinh").addEventListener("change", capNhatKieuSo);
-    for (const id of ["f-so-luong", "f-phep-tinh", "f-gia-tri", "f-kieu-so"]) {
-      $(id).addEventListener("input", capNhatViDu);
-      $(id).addEventListener("change", capNhatViDu);
-    }
+    $("nut-them-cong-thuc").addEventListener("click", () => themDongCongThuc());
 
     // ---------------------------------------------------------------- Mở form
 
-    // Đưa form về trạng thái trống
+    // Đưa form về trạng thái trống (chưa có dòng công thức nào; nơi gọi sẽ thêm dòng)
     function datLaiForm() {
       $("f-nhan-hang").value = "";
       $("f-nhan-hang").readOnly = false;
@@ -613,31 +692,29 @@
       $("f-phan-loai").readOnly = false;
       $("f-phan-loai").disabled = true;
       $("ds-phan-loai").innerHTML = "";
-      $("f-so-luong").value = "";
-      $("f-phep-tinh").value = "tru";
-      $("f-kieu-so").value = "gia_tri";
-      $("f-gia-tri").value = "";
       nhanHangDaChon = "";
       phanLoaiDaChon = "";
       cacSanPhamPhanLoai = [];
       cacIdDuocTick = new Set();
+      cacDongCT = [];
+      $("ds-cong-thuc").innerHTML = "";
       thongBaoLoi.textContent = "";
-      capNhatKieuSo();
       capNhatViDu();
       veDanhSachSanPham();
     }
 
-    // Mở form trống để thêm bảng định mức mới
+    // Mở form trống để thêm bảng định mức mới (có sẵn một dòng công thức trống)
     async function moFormThem() {
       dinhMucDangSua = null;
       $("tieu-de-form").textContent = "Thêm định mức giá";
       datLaiForm();
+      themDongCongThuc();
       await taiCacNhanHang();
       hopForm.showModal();
       $("f-nhan-hang").focus();
     }
 
-    // Mở form điền sẵn để sửa: nhãn hàng và phân loại bị khóa, các sản phẩm của bảng được tick sẵn
+    // Mở form điền sẵn để sửa: nhãn hàng và phân loại bị khóa, công thức và sản phẩm của bảng được điền sẵn
     async function moFormSua(dm) {
       dinhMucDangSua = dm;
       $("tieu-de-form").textContent = "Sửa định mức giá";
@@ -650,13 +727,8 @@
       $("f-phan-loai").value = dm.phan_loai;
       $("f-phan-loai").disabled = false;
       $("f-phan-loai").readOnly = true;
-      $("f-so-luong").value = dm.so_luong;
-      $("f-phep-tinh").value = dm.phep_tinh;
-      $("f-kieu-so").value = dm.kieu_so === "phan_tram" ? "phan_tram" : "gia_tri";
-      $("f-gia-tri").value = dm.gia_tri;
+      for (const ct of dm.cong_thuc) themDongCongThuc(ct);
       cacIdDuocTick = new Set(dm.san_pham.map((s) => s.san_pham_id));
-      capNhatKieuSo();
-      capNhatViDu();
       await taiSanPhamPhanLoai();
       hopForm.showModal();
     }
@@ -667,15 +739,10 @@
     // báo lỗi (ví dụ trùng mã sản phẩm) thì hiện câu giải thích và GIỮ NGUYÊN form để bỏ tick rồi áp dụng lại.
     async function apDung() {
       thongBaoLoi.textContent = "";
-      const phepTinh = $("f-phep-tinh").value;
       const duLieu = {
         nhan_hang: nhanHangDaChon || $("f-nhan-hang").value,
         phan_loai: phanLoaiDaChon || $("f-phan-loai").value,
-        so_luong: $("f-so-luong").value === "" ? null : Number($("f-so-luong").value),
-        phep_tinh: phepTinh,
-        // Phép nhân thì nhập hệ số; cộng và trừ theo giá trị hoặc %
-        kieu_so: phepTinh === "nhan" ? "he_so" : $("f-kieu-so").value,
-        gia_tri: $("f-gia-tri").value === "" ? null : Number($("f-gia-tri").value),
+        cac_cong_thuc: docCongThucTuForm(),
         san_pham_ids: [...cacIdDuocTick],
       };
 

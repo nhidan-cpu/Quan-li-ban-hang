@@ -576,31 +576,37 @@ def api_ap_dung_tinh_gia(bang_gia_id: int, du_lieu: TinhGiaNhap):
 # Bảng định mức giá
 # ---------------------------------------------------------------------------
 
-# Hình dạng khi thêm hoặc sửa một bảng định mức giá.
+# Hình dạng của một công thức (một mức) trong bảng định mức giá.
 #   so_luong: từ số lượng này (đơn vị chính) trở lên thì áp dụng công thức;
-#   phep_tinh: "cong", "tru" hoặc "nhan"; kieu_so: "phan_tram" hoặc "gia_tri" (phép nhân thì "he_so");
-#   san_pham_ids: các sản phẩm được áp dụng (phải thuộc đúng nhãn hàng và phân loại đã chọn).
+#   phep_tinh: "cong", "tru" hoặc "nhan"; kieu_so: "phan_tram" hoặc "gia_tri" (phép nhân thì "he_so").
 # Các trường thiếu thì để mặc định, để phần nghiệp vụ báo lỗi bằng câu tiếng Việt.
-class DinhMucNhap(BaseModel):
-    nhan_hang: str = ""
-    phan_loai: str = ""
+class CongThucNhap(BaseModel):
     so_luong: float | None = None
     phep_tinh: str = "tru"
     kieu_so: str = "gia_tri"
     gia_tri: float | None = None
+
+
+# Hình dạng khi thêm hoặc sửa một bảng định mức giá: nhãn hàng, phân loại,
+# danh sách công thức (nhiều mức) và danh sách sản phẩm được áp dụng
+# (các sản phẩm phải thuộc đúng nhãn hàng và phân loại đã chọn).
+class DinhMucNhap(BaseModel):
+    nhan_hang: str = ""
+    phan_loai: str = ""
+    cac_cong_thuc: list[CongThucNhap] = []
     san_pham_ids: list[int] = []
 
 
-# Đổi dữ liệu gửi lên thành object DinhMucGia của phần nghiệp vụ.
+# Đổi dữ liệu gửi lên thành object DinhMucGia (kèm các object CongThucDinhMuc) của phần nghiệp vụ.
 # dinh_muc_id có giá trị khi sửa, là None khi thêm mới.
 def tao_dinh_muc_tu_du_lieu(du_lieu, dinh_muc_id=None):
     return dinh_muc_gia.DinhMucGia(
         nhan_hang=du_lieu.nhan_hang,
         phan_loai=du_lieu.phan_loai,
-        so_luong=du_lieu.so_luong,
-        phep_tinh=du_lieu.phep_tinh,
-        kieu_so=du_lieu.kieu_so,
-        gia_tri=du_lieu.gia_tri,
+        cac_cong_thuc=[
+            dinh_muc_gia.CongThucDinhMuc(ct.so_luong, ct.phep_tinh, ct.kieu_so, ct.gia_tri)
+            for ct in du_lieu.cac_cong_thuc
+        ],
         san_pham_ids=list(du_lieu.san_pham_ids),
         id=dinh_muc_id,
     )
