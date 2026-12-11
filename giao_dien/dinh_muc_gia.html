@@ -140,7 +140,7 @@
       <table>
         <thead>
           <tr>
-            <th></th><th>Nhãn hàng</th><th>Phân loại</th><th class="so">Số lượng</th>
+            <th></th><th>Nhãn hàng</th><th>Phân loại</th>
             <th class="so">Số lượng sản phẩm đang áp dụng</th><th></th>
           </tr>
         </thead>
@@ -267,7 +267,7 @@
       tr.className = "dong-con";
       tr.hidden = true;
       const o = document.createElement("td");
-      o.colSpan = 6;
+      o.colSpan = 5;
 
       // Phần công thức, xếp theo số lượng tăng dần (máy chủ đã xếp sẵn)
       const tieuDeCT = document.createElement("div");
@@ -320,7 +320,7 @@
 
       thanBang.innerHTML = "";
       if (danhSach.length === 0) {
-        thanBang.innerHTML = '<tr><td colspan="6" class="trong"></td></tr>';
+        thanBang.innerHTML = '<tr><td colspan="5" class="trong"></td></tr>';
         thanBang.querySelector("td").textContent = cacDinhMuc.length === 0
           ? 'Chưa có bảng định mức giá nào. Bấm "Thêm định mức giá" để tạo.'
           : "Không có bảng định mức nào khớp.";
@@ -340,8 +340,6 @@
 
         tr.appendChild(taoO(dm.nhan_hang));
         tr.appendChild(taoO(dm.phan_loai));
-        // Cột Số lượng: các mức của bảng, ví dụ "6 · 12"
-        tr.appendChild(taoO(dm.cong_thuc.map((c) => dinhDangSo(c.so_luong)).join(" · "), "so"));
         tr.appendChild(taoO(dm.so_san_pham, "so"));
 
         // Ô cuối: Sửa và Xóa (bấm hai nút này không làm mở hoặc đóng dòng)
