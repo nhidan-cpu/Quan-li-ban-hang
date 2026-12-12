@@ -44,14 +44,14 @@
 
     /* Bảng danh sách; nếu màn hình hẹp thì bảng tự có thanh cuộn ngang */
     .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
-    table { width: 100%; border-collapse: collapse; min-width: 700px; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
     th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
     th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
     .trong { text-align: center; color: #5d6a64; padding: 24px; }
     .mo { color: #5d6a64; }
     .co-the-bam { cursor: pointer; }
     .co-the-bam:hover { background: #f0f5f2; }
-    .cat-bot { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cat-bot { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* Nhãn trạng thái: mỗi trạng thái một màu */
     .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -59,7 +59,7 @@
     .nhan.hoan-thanh { background: #e0f1e6; color: #1e7a3c; }
     .nhan.da-huy { background: #f6e0dc; color: #b23a2b; }
 
-    /* Hộp thoại phiếu bán */
+    /* Hộp thoại chung */
     dialog { width: min(600px, 96vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; }
     dialog::backdrop { background: rgba(20, 30, 26, .45); }
     .dau-hop { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px;
@@ -68,12 +68,17 @@
     .chan-hop { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
     label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
-    .luoi-hai { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .luoi-hai { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
     .luoi-hai input { width: 100%; }
     .nhom { margin-top: 16px; }
     .nhom h3 { font-size: 14px; margin: 0 0 6px; }
     .ghi-chu-nho { font-size: 13px; color: #5d6a64; margin: 8px 0 0; }
-    .mac-dinh { color: #5d6a64; font-style: italic; }
+
+    /* Hộp chọn loại hình khi thêm phiếu */
+    #hop-loai-hinh { width: min(420px, 96vw); }
+    .lua-chon { display: flex; flex-direction: column; gap: 10px; }
+    .nut-loai { text-align: left; padding: 14px 16px; font-weight: 650; }
+    .nut-loai small { display: block; font-weight: 400; font-size: 12px; margin-top: 2px; opacity: .85; }
 
     /* Ô tìm khách hàng và danh sách gợi ý (nằm ngay dưới ô tìm, đẩy nội dung xuống) */
     #o-tim-khach { width: 100%; }
@@ -111,9 +116,9 @@
 
     <h1>Bán hàng</h1>
 
-    <!-- Thanh tìm kiếm: gõ mã phiếu, khách hàng hoặc ghi chú; có thể lọc theo trạng thái -->
+    <!-- Thanh tìm kiếm: gõ mã phiếu, loại hình, khách hàng hoặc ghi chú; có thể lọc theo trạng thái -->
     <div class="thanh-tim">
-      <input type="search" id="o-tim" placeholder="Tìm theo mã phiếu, khách hàng hoặc ghi chú" autofocus>
+      <input type="search" id="o-tim" placeholder="Tìm theo mã phiếu, loại hình, khách hàng hoặc ghi chú" autofocus>
       <select id="o-trang-thai" aria-label="Lọc theo trạng thái">
         <option value="">Tất cả trạng thái</option>
         <option value="dat_hang">Đặt hàng</option>
@@ -128,12 +133,34 @@
     <div class="bang-boc">
       <table>
         <thead>
-          <tr><th>Mã phiếu</th><th>Ngày giờ</th><th>Khách hàng</th><th>Ghi chú</th><th>Trạng thái</th></tr>
+          <tr>
+            <th>Mã phiếu</th><th>Thời gian</th><th>Loại hình</th><th>Khách hàng</th><th>Ghi chú</th><th>Trạng thái</th>
+          </tr>
         </thead>
         <tbody id="than-bang"></tbody>
       </table>
     </div>
   </div>
+
+  <!-- Hộp chọn loại hình khi bấm Thêm phiếu bán -->
+  <dialog id="hop-loai-hinh">
+    <div class="dau-hop">Chọn loại hình bán hàng</div>
+    <div class="than-hop">
+      <div class="lua-chon">
+        <button type="button" class="nut-loai chinh" id="nut-loai-le">
+          Bán cho người tiêu dùng
+          <small>Bán lẻ theo bảng giá bán lẻ</small>
+        </button>
+        <button type="button" class="nut-loai" id="nut-loai-si" disabled>
+          Bán sỉ
+          <small>Chưa có, sẽ làm ở bước sau</small>
+        </button>
+      </div>
+    </div>
+    <div class="chan-hop">
+      <button type="button" id="nut-huy-loai">Hủy</button>
+    </div>
+  </dialog>
 
   <!-- Hộp thoại thêm, xem, sửa phiếu bán -->
   <dialog id="hop-phieu">
@@ -142,7 +169,7 @@
       <span id="nhan-trang-thai" class="nhan"></span>
     </div>
     <div class="than-hop">
-      <!-- Các trường tự sinh: chỉ để xem -->
+      <!-- Các trường tự sinh hoặc đã chọn từ trước: chỉ để xem -->
       <div class="luoi-hai">
         <div>
           <label for="f-ma-phieu">Mã phiếu</label>
@@ -152,9 +179,13 @@
           <label for="f-ngay-gio">Ngày giờ</label>
           <input type="text" id="f-ngay-gio" readonly placeholder="Tự ghi khi lưu">
         </div>
+        <div>
+          <label for="f-loai-hinh">Loại hình</label>
+          <input type="text" id="f-loai-hinh" readonly>
+        </div>
       </div>
 
-      <!-- Khách hàng: tìm và chọn; để trống thì bán cho người tiêu dùng -->
+      <!-- Khách hàng: tìm và chọn; để trống cũng được -->
       <div class="nhom">
         <h3>Khách hàng</h3>
         <div id="khung-khach">
@@ -169,7 +200,7 @@
           </div>
           <div>
             <label for="f-ten-khach">Tên khách hàng</label>
-            <input type="text" id="f-ten-khach" readonly>
+            <input type="text" id="f-ten-khach" readonly placeholder="Không chọn khách hàng">
           </div>
         </div>
         <button type="button" class="nho" id="nut-bo-khach" style="margin-top: 8px">Bỏ chọn khách hàng</button>
@@ -199,15 +230,17 @@
     const oTrangThai = $("o-trang-thai");
     const thanBang = $("than-bang");
     const hopPhieu = $("hop-phieu");
+    const hopLoaiHinh = $("hop-loai-hinh");
     const thongBaoLoi = $("thong-bao-loi");
 
     // Trạng thái của trang
     let phieuDangMo = null;      // phiếu đang xem hoặc sửa; null khi đang thêm mới
-    let khachDaChon = null;      // { id, ma, ten } của khách đã chọn; null là bán cho người tiêu dùng
+    let loaiHinhMoi = "nguoi_tieu_dung";   // loại hình của phiếu đang thêm mới (chọn ở hộp chọn loại hình)
+    let khachDaChon = null;      // { id, ma, ten } của khách đã chọn; null là không chọn khách
     let henGioTimKhach = null;   // hẹn giờ chờ người dùng gõ xong mới tìm khách
 
-    // Chữ hiện ra khi không chọn khách hàng (giống phần nghiệp vụ trên máy chủ)
-    const KHACH_MAC_DINH = "Bán cho người tiêu dùng";
+    // Tên hiển thị của từng loại hình (giống phần nghiệp vụ trên máy chủ)
+    const TEN_LOAI_HINH = { nguoi_tieu_dung: "Bán cho người tiêu dùng", ban_si: "Bán sỉ" };
 
     // Tên hiển thị và màu của từng trạng thái
     const TRANG_THAI = {
@@ -251,7 +284,7 @@
 
       thanBang.innerHTML = "";
       if (danhSach.length === 0) {
-        thanBang.innerHTML = '<tr><td colspan="5" class="trong">Không có phiếu bán nào.</td></tr>';
+        thanBang.innerHTML = '<tr><td colspan="6" class="trong">Không có phiếu bán nào.</td></tr>';
         return;
       }
 
@@ -261,8 +294,9 @@
         dong.className = "co-the-bam";
         dong.appendChild(taoO(phieu.ma_phieu));
         dong.appendChild(taoO(dinhDangNgayGio(phieu.ngay_gio)));
-        // Không chọn khách thì ghi chữ mờ "Bán cho người tiêu dùng"
-        dong.appendChild(taoO(phieu.ten_khach_hang, phieu.la_nguoi_tieu_dung ? "mo" : ""));
+        dong.appendChild(taoO(phieu.ten_loai_hinh));
+        // Không chọn khách thì ô khách hàng để trống
+        dong.appendChild(taoO(phieu.ten_khach_hang));
         dong.appendChild(taoO(phieu.ghi_chu, "cat-bot"));
         const oTrangThaiDong = document.createElement("td");
         oTrangThaiDong.appendChild(taoNhan(phieu.trang_thai));
@@ -278,11 +312,10 @@
 
     // ---------------------------------------------------------------- Khách hàng trong form
 
-    // Hiện khách đã chọn vào hai ô mã và tên; không chọn khách thì ghi mặc định "Bán cho người tiêu dùng"
+    // Hiện khách đã chọn vào hai ô mã và tên; không chọn khách thì hai ô để trống (ô tên hiện chữ mờ nhắc)
     function hienKhach() {
       $("f-ma-khach").value = khachDaChon ? khachDaChon.ma : "";
-      $("f-ten-khach").value = khachDaChon ? khachDaChon.ten : KHACH_MAC_DINH;
-      $("f-ten-khach").classList.toggle("mac-dinh", khachDaChon === null);
+      $("f-ten-khach").value = khachDaChon ? khachDaChon.ten : "";
       // Nút bỏ chọn chỉ hiện khi đang có khách và phiếu còn sửa được
       $("nut-bo-khach").hidden = khachDaChon === null || $("o-tim-khach").disabled;
     }
@@ -346,7 +379,7 @@
     });
     $("o-tim-khach").addEventListener("focus", timKhachHang);
 
-    // Bỏ chọn khách hàng: quay về "Bán cho người tiêu dùng"
+    // Bỏ chọn khách hàng
     $("nut-bo-khach").addEventListener("click", () => { khachDaChon = null; hienKhach(); });
 
     // Bấm ra ngoài ô tìm khách, hoặc nhấn Esc, thì đóng danh sách gợi ý
@@ -372,6 +405,8 @@
 
       $("f-ma-phieu").value = laMoi ? "" : phieu.ma_phieu;
       $("f-ngay-gio").value = laMoi ? "" : dinhDangNgayGio(phieu.ngay_gio);
+      // Loại hình: phiếu mới lấy loại hình vừa chọn, phiếu đã lưu lấy loại hình đã lưu (không đổi được)
+      $("f-loai-hinh").value = laMoi ? TEN_LOAI_HINH[loaiHinhMoi] : phieu.ten_loai_hinh;
       $("f-ghi-chu").value = laMoi ? "" : phieu.ghi_chu;
       khachDaChon = (laMoi || phieu.khach_hang_id === null)
         ? null : { id: phieu.khach_hang_id, ma: phieu.ma_khach_hang, ten: phieu.ten_khach_hang };
@@ -391,9 +426,10 @@
       thongBaoLoi.textContent = "";
     }
 
-    // Mở form: phieu là null thì thêm mới, có phiếu thì xem hoặc sửa
-    function moForm(phieu) {
+    // Mở form: phieu là null thì thêm mới (loaiHinh là loại hình đã chọn), có phiếu thì xem hoặc sửa
+    function moForm(phieu, loaiHinh) {
       phieuDangMo = phieu;
+      if (phieu === null) loaiHinhMoi = loaiHinh;
       dienForm(phieu);
       hopPhieu.showModal();
       if (phieu === null) $("o-tim-khach").focus();
@@ -404,8 +440,13 @@
     // Lưu phiếu (thêm mới hoặc sửa). Mọi kiểm tra do máy chủ làm; báo lỗi thì hiện câu giải thích và giữ nguyên form.
     async function luuPhieu() {
       thongBaoLoi.textContent = "";
-      const duLieu = { khach_hang_id: khachDaChon ? khachDaChon.id : null, ghi_chu: $("f-ghi-chu").value };
       const dangSua = phieuDangMo !== null;
+      const duLieu = {
+        khach_hang_id: khachDaChon ? khachDaChon.id : null,
+        ghi_chu: $("f-ghi-chu").value,
+        // Loại hình chỉ có ý nghĩa khi tạo phiếu; máy chủ bỏ qua khi sửa
+        loai_hinh: dangSua ? phieuDangMo.loai_hinh : loaiHinhMoi,
+      };
 
       $("nut-luu").disabled = true;
       try {
@@ -448,7 +489,15 @@
       setTimeout(() => { $("ket-qua").textContent = ""; }, 4000);
     }
 
-    $("nut-them").addEventListener("click", () => moForm(null));
+    // Bấm Thêm phiếu bán thì hỏi loại hình trước; chọn Bán cho người tiêu dùng thì mở form
+    // (Bán sỉ đang khóa vì form bán sỉ làm ở bước sau)
+    $("nut-them").addEventListener("click", () => hopLoaiHinh.showModal());
+    $("nut-loai-le").addEventListener("click", () => {
+      hopLoaiHinh.close();
+      moForm(null, "nguoi_tieu_dung");
+    });
+    $("nut-huy-loai").addEventListener("click", () => hopLoaiHinh.close());
+
     $("nut-luu").addEventListener("click", luuPhieu);
     $("nut-huy-phieu").addEventListener("click", huyPhieu);
     $("nut-dong").addEventListener("click", () => hopPhieu.close());

@@ -1,4 +1,4 @@
-"""Kiểm thử phiếu bán, phần 1: đầu phiếu. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
+"""Kiểm thử phiếu bán: đầu phiếu và loại hình. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
 Chạy:  python kiem_thu_phieu_ban.py"""
 import sqlite3
 import tempfile
@@ -12,7 +12,7 @@ co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
 from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
 from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
 from nghiep_vu.phieu_ban import (
-    PhieuBan, KHACH_MAC_DINH, luu_phieu_ban_moi, luu_sua_phieu_ban, doc_phieu_ban,
+    PhieuBan, luu_phieu_ban_moi, luu_sua_phieu_ban, doc_phieu_ban,
     tim_kiem_phieu_ban, doi_trang_thai_phieu_ban, huy_phieu_ban,
 )
 
@@ -77,9 +77,10 @@ kiem_tra("mã phiếu đầu tiên của ngày 24/11/2026 là BH241126-0001", p1
 d = doc(p1.id)
 kiem_tra("phiếu mới: ngày giờ lúc tạo, trạng thái Đặt hàng",
          d["ngay_gio"] == "2026-11-24 08:30:00" and d["trang_thai"] == "dat_hang" and d["ten_trang_thai"] == "Đặt hàng")
+kiem_tra("loại hình mặc định là Bán cho người tiêu dùng",
+         d["loai_hinh"] == "nguoi_tieu_dung" and d["ten_loai_hinh"] == "Bán cho người tiêu dùng")
 kiem_tra("khách hàng hiện mã và tên, ghi chú lưu đúng",
-         d["ma_khach_hang"] == "KHA01" and d["ten_khach_hang"] == "Khách A"
-         and d["ghi_chu"] == "giao buổi sáng" and d["la_nguoi_tieu_dung"] is False)
+         d["ma_khach_hang"] == "KHA01" and d["ten_khach_hang"] == "Khách A" and d["ghi_chu"] == "giao buổi sáng")
 
 p2 = PhieuBan(kh_a.id)
 luu_phieu_ban_moi(p2, datetime(2026, 11, 24, 9, 0))
@@ -89,13 +90,13 @@ p3 = PhieuBan(kh_a.id)
 luu_phieu_ban_moi(p3, datetime(2026, 11, 25, 7, 0))
 kiem_tra("sang ngày mới thì đếm lại từ 0001: BH251126-0001", p3.ma_phieu == "BH251126-0001")
 
-# Khách hàng để trống thì bán cho người tiêu dùng
+# Không chọn khách hàng: mã và tên khách để trống
 p4 = PhieuBan()
 luu_phieu_ban_moi(p4, datetime(2026, 11, 24, 10, 0))
 d = doc(p4.id)
-kiem_tra("không chọn khách hàng: ghi 'Bán cho người tiêu dùng', mã khách hàng để trống",
-         p4.ma_phieu == "BH241126-0003" and d["ten_khach_hang"] == KHACH_MAC_DINH == "Bán cho người tiêu dùng"
-         and d["ma_khach_hang"] == "" and d["khach_hang_id"] is None and d["la_nguoi_tieu_dung"] is True)
+kiem_tra("không chọn khách hàng: mã và tên khách hàng để trống",
+         p4.ma_phieu == "BH241126-0003" and d["ten_khach_hang"] == "" and d["ma_khach_hang"] == ""
+         and d["khach_hang_id"] is None)
 
 # Khách hàng không hợp lệ thì không lưu và không tốn mã phiếu
 phai_bao_loi("khách hàng không tồn tại",
@@ -110,6 +111,16 @@ luu_phieu_ban_moi(p5, datetime(2026, 11, 24, 11, 30))
 kiem_tra("các lần lỗi không làm tốn mã phiếu: phiếu kế tiếp là BH241126-0004", p5.ma_phieu == "BH241126-0004")
 kiem_tra("ghi chú được bỏ khoảng trắng thừa ở hai đầu", doc(p5.id)["ghi_chu"] == "giao sáng")
 kiem_tra("các lần lỗi không để lại phiếu nào: có đúng 5 phiếu", len(tim()) == 5)
+
+# ---------------------------------------------------------------- Loại hình
+p6 = PhieuBan(kh_b.id, "đơn sỉ", loai_hinh="ban_si")
+luu_phieu_ban_moi(p6, datetime(2026, 11, 26, 9, 0))
+d = doc(p6.id)
+kiem_tra("phiếu bán sỉ: ghi 'Bán sỉ', mã BH261126-0001",
+         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ")
+phai_bao_loi("loại hình không hợp lệ thì báo lỗi",
+             lambda: luu_phieu_ban_moi(PhieuBan(None, "", "abc"), datetime(2026, 11, 26, 10, 0)), "Loại hình")
+kiem_tra("lỗi loại hình không để lại phiếu nào: có đúng 6 phiếu", len(tim()) == 6)
 
 # ---------------------------------------------------------------- Sửa phiếu
 luu_sua_phieu_ban(PhieuBan(kh_b.id, "đổi ghi chú", id=p1.id))
@@ -126,8 +137,12 @@ phai_bao_loi("sửa sang khách đã ngừng giao dịch thì báo lỗi",
 kiem_tra("sửa bị lỗi thì phiếu giữ nguyên như cũ", doc(p5.id)["ma_khach_hang"] == "KHA01")
 luu_sua_phieu_ban(PhieuBan(None, "", id=p1.id))
 d = doc(p1.id)
-kiem_tra("sửa: bỏ trống khách hàng thì thành 'Bán cho người tiêu dùng'",
-         d["ten_khach_hang"] == KHACH_MAC_DINH and d["khach_hang_id"] is None)
+kiem_tra("sửa: bỏ trống khách hàng thì mã và tên khách để trống",
+         d["khach_hang_id"] is None and d["ten_khach_hang"] == "" and d["ma_khach_hang"] == "")
+luu_sua_phieu_ban(PhieuBan(kh_b.id, "sửa ghi chú sỉ", "nguoi_tieu_dung", id=p6.id))
+d = doc(p6.id)
+kiem_tra("loại hình không đổi được khi sửa: phiếu sỉ vẫn là Bán sỉ dù gửi loại hình khác",
+         d["loai_hinh"] == "ban_si" and d["ghi_chu"] == "sửa ghi chú sỉ")
 phai_bao_loi("sửa phiếu không tồn tại", lambda: luu_sua_phieu_ban(PhieuBan(None, id=999)), "Không tìm thấy phiếu bán")
 phai_bao_loi("sửa phiếu chưa lưu (chưa có id)", lambda: luu_sua_phieu_ban(PhieuBan(None)), "chưa được lưu")
 
@@ -145,7 +160,7 @@ kiem_tra("hủy không ảnh hưởng các phiếu khác", doc(p3.id)["trang_tha
 
 # ---------------------------------------------------------------- Tìm kiếm
 kiem_tra("danh sách xếp mới nhất lên trước",
-         tim() == ["BH251126-0001", "BH241126-0004", "BH241126-0003", "BH241126-0002", "BH241126-0001"])
+         tim() == ["BH261126-0001", "BH251126-0001", "BH241126-0004", "BH241126-0003", "BH241126-0002", "BH241126-0001"])
 kiem_tra("lọc theo trạng thái Đã hủy", tim(trang_thai="da_huy") == ["BH241126-0002"])
 kiem_tra("lọc theo trạng thái Đặt hàng: không có phiếu đã hủy", "BH241126-0002" not in tim(trang_thai="dat_hang"))
 kiem_tra("tìm theo một phần mã phiếu", tim("251126") == ["BH251126-0001"])
@@ -153,19 +168,58 @@ kiem_tra("tìm theo tên khách, không phân biệt hoa thường",
          tim("KHÁCH A") == ["BH251126-0001", "BH241126-0004", "BH241126-0002"])
 kiem_tra("tìm theo mã khách hàng", tim("kha01") == ["BH251126-0001", "BH241126-0004", "BH241126-0002"])
 kiem_tra("tìm theo ghi chú", tim("giao sáng") == ["BH241126-0004"])
-kiem_tra("tìm 'người tiêu dùng' ra các phiếu không chọn khách",
-         tim("NGƯỜI TIÊU DÙNG") == ["BH241126-0003", "BH241126-0001"])
+kiem_tra("tìm 'người tiêu dùng' ra các phiếu có loại hình bán cho người tiêu dùng",
+         tim("NGƯỜI TIÊU DÙNG") == ["BH251126-0001", "BH241126-0004", "BH241126-0003", "BH241126-0002", "BH241126-0001"])
+kiem_tra("tìm 'bán sỉ' ra phiếu bán sỉ", tim("bán sỉ") == ["BH261126-0001"])
+kiem_tra("tìm theo tên khách của phiếu sỉ", tim("khách b") == ["BH261126-0001"])
 kiem_tra("tìm không khớp thì ra danh sách rỗng", tim("không có gì") == [])
 
-# ---------------------------------------------------------------- Cơ sở dữ liệu cũng tự chặn trùng mã phiếu
+# ---------------------------------------------------------------- Cơ sở dữ liệu cũng tự chặn
 try:
     chay_sql(
         "INSERT INTO phieu_ban (ma_phieu, ngay_gio, trang_thai, khach_hang_id, ghi_chu) VALUES (?, ?, 'dat_hang', NULL, '')",
         ("BH241126-0001", "2026-11-24 12:00:00"),
     )
-    da_chan = False
+    da_chan_trung_ma = False
 except sqlite3.IntegrityError:
-    da_chan = True
-kiem_tra("cơ sở dữ liệu cũng tự chặn hai phiếu trùng mã phiếu", da_chan)
+    da_chan_trung_ma = True
+kiem_tra("cơ sở dữ liệu cũng tự chặn hai phiếu trùng mã phiếu", da_chan_trung_ma)
+try:
+    chay_sql(
+        "INSERT INTO phieu_ban (ma_phieu, ngay_gio, loai_hinh) VALUES (?, ?, ?)",
+        ("BH999999-0001", "2026-11-24 12:00:00", "abc"),
+    )
+    da_chan_loai_hinh = False
+except sqlite3.IntegrityError:
+    da_chan_loai_hinh = True
+kiem_tra("cơ sở dữ liệu cũng tự chặn loại hình sai", da_chan_loai_hinh)
+
+# ---------------------------------------------------------------- Cơ sở dữ liệu cũ (chưa có cột loại hình) được nâng cấp
+duong_dan_cu = co_so_du_lieu.DUONG_DAN_CSDL
+co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "cu.db"
+ket_noi = sqlite3.connect(co_so_du_lieu.DUONG_DAN_CSDL)
+ket_noi.execute(
+    """CREATE TABLE phieu_ban (
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           ma_phieu TEXT NOT NULL UNIQUE,
+           ngay_gio TEXT NOT NULL,
+           trang_thai TEXT NOT NULL DEFAULT 'dat_hang'
+               CHECK (trang_thai IN ('dat_hang', 'hoan_thanh', 'da_huy')),
+           khach_hang_id INTEGER,
+           ghi_chu TEXT NOT NULL DEFAULT '',
+           ngay_gio_hoan_thanh TEXT
+       )"""
+)
+ket_noi.execute("INSERT INTO phieu_ban (ma_phieu, ngay_gio) VALUES ('BH010126-0001', '2026-01-01 08:00:00')")
+ket_noi.commit()
+ket_noi.close()
+tao_bang()
+tao_bang()  # chạy lần hai không được báo lỗi
+ket_noi = mo_ket_noi()
+dong_cu = ket_noi.execute("SELECT loai_hinh FROM phieu_ban WHERE ma_phieu = 'BH010126-0001'").fetchone()
+ket_noi.close()
+co_so_du_lieu.DUONG_DAN_CSDL = duong_dan_cu
+kiem_tra("cơ sở dữ liệu cũ được thêm cột loại hình, phiếu cũ tự thành bán cho người tiêu dùng",
+         dong_cu["loai_hinh"] == "nguoi_tieu_dung")
 
 print("\nTất cả kiểm thử đều đạt.")

@@ -197,6 +197,16 @@ def tao_bang():
             "UPDATE phieu_nhap SET ngay_gio_hoan_thanh = ngay_gio WHERE trang_thai = 'hoan_thanh'"
         )
 
+
+    # Bảng phiếu bán tạo từ trước chưa có cột loại hình thì thêm vào (dữ liệu cũ giữ nguyên).
+    # Phiếu cũ tự thành "bán cho người tiêu dùng".
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "loai_hinh" not in cac_cot:
+        ket_noi.execute(
+            """ALTER TABLE phieu_ban ADD COLUMN loai_hinh TEXT NOT NULL DEFAULT 'nguoi_tieu_dung'
+               CHECK (loai_hinh IN ('nguoi_tieu_dung', 'ban_si'))"""
+        )
+
     # Lưu thay đổi vào file rồi đóng kết nối
     ket_noi.commit()
     ket_noi.close()

@@ -1,4 +1,4 @@
-"""Phiếu bán, phần 1: đầu phiếu (mã phiếu, ngày giờ, trạng thái, khách hàng, ghi chú).
+"""Phiếu bán: đầu phiếu (mã phiếu, ngày giờ, loại hình, trạng thái, khách hàng, ghi chú).
 Dòng hàng, giá, tồn kho, giá vốn và công nợ sẽ thêm ở các phần sau."""
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,7 +9,7 @@ from nghiep_vu.co_so_du_lieu import mo_ket_noi
 # Tên hiện ra của từng trạng thái
 TEN_TRANG_THAI_PHIEU = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
 
-# Các bước đổi trạng thái được phép. Phần này mới có "Hủy" (chỉ khi đang Đặt hàng; Đã hủy là trạng thái cuối).
+# Các bước đổi trạng thái được phép. Hiện mới có "Hủy" (chỉ khi đang Đặt hàng; Đã hủy là trạng thái cuối).
 # Hoàn thành và Mở lại sẽ thêm ở phần dòng hàng và tồn kho.
 CHUYEN_TRANG_THAI = {
     "dat_hang": ("da_huy",),
@@ -17,17 +17,19 @@ CHUYEN_TRANG_THAI = {
     "da_huy": (),
 }
 
-# Chữ hiện ra khi phiếu không chọn khách hàng (mã khách hàng để trống)
-KHACH_MAC_DINH = "Bán cho người tiêu dùng"
+# Loại hình phiếu bán: form bán lẻ ghi "Bán cho người tiêu dùng", form bán sỉ ghi "Bán sỉ"
+TEN_LOAI_HINH = {"nguoi_tieu_dung": "Bán cho người tiêu dùng", "ban_si": "Bán sỉ"}
 
 
 @dataclass
 class PhieuBan:
-    """Đầu phiếu bán. khach_hang_id để trống (None) nghĩa là bán cho người tiêu dùng."""
-    # id nội bộ của khách hàng (đối tác có tick khách hàng); None là bán cho người tiêu dùng
+    """Đầu phiếu bán. khach_hang_id để trống (None) nghĩa là không ghi khách hàng."""
+    # id nội bộ của khách hàng (đối tác có tick khách hàng); None là không chọn khách
     khach_hang_id: int = None
     # Ghi chú của cả phiếu, có thể để trống (ví dụ: giao buổi sáng)
     ghi_chu: str = ""
+    # Loại hình chọn lúc tạo phiếu ("nguoi_tieu_dung" hoặc "ban_si"), không đổi được sau đó
+    loai_hinh: str = "nguoi_tieu_dung"
     # Các trường dưới đây do chương trình tự điền khi lưu
     id: int = None
     ma_phieu: str = ""
@@ -36,7 +38,7 @@ class PhieuBan:
 
     def kiem_tra(self):
         """Làm sạch dữ liệu nhập. Sai thì báo lỗi."""
-        # Khách hàng để trống (None, rỗng hoặc 0) nghĩa là bán cho người tiêu dùng
+        # Khách hàng để trống (None, rỗng hoặc 0) nghĩa là không chọn khách
         if self.khach_hang_id in (None, "", 0):
             self.khach_hang_id = None
         else:
@@ -46,6 +48,9 @@ class PhieuBan:
                 raise ValueError("Khách hàng không hợp lệ.")
         # Ghi chú: bỏ khoảng trắng thừa ở hai đầu; để trống cũng được
         self.ghi_chu = (self.ghi_chu or "").strip()
+        # Quy tắc: loại hình phải là bán cho người tiêu dùng hoặc bán sỉ
+        if self.loai_hinh not in TEN_LOAI_HINH:
+            raise ValueError("Loại hình phải là bán cho người tiêu dùng hoặc bán sỉ.")
 
 
 def kiem_tra_khach_hang(ket_noi, khach_hang_id):
@@ -80,25 +85,26 @@ def tao_ma_phieu_ban(ket_noi, thoi_diem):
 
 # Câu lệnh đọc phiếu kèm mã và tên khách hàng (nối với bảng đối tác)
 CAU_LENH_DOC_PHIEU = """
-    SELECT p.id, p.ma_phieu, p.ngay_gio, p.trang_thai, p.khach_hang_id, p.ghi_chu,
+    SELECT p.id, p.ma_phieu, p.ngay_gio, p.trang_thai, p.loai_hinh, p.khach_hang_id, p.ghi_chu,
            d.ma_doi_tac, d.ten_doi_tac
     FROM phieu_ban p LEFT JOIN doi_tac d ON d.id = p.khach_hang_id
 """
 
 
 def dong_thanh_phieu(dong):
-    """Đổi một dòng đọc từ cơ sở dữ liệu thành dict của phiếu. Không có khách hàng thì ghi bán cho người tiêu dùng."""
-    khach_le = dong["khach_hang_id"] is None
+    """Đổi một dòng đọc từ cơ sở dữ liệu thành dict của phiếu. Không có khách hàng thì mã và tên khách để trống."""
+    co_khach = dong["khach_hang_id"] is not None
     return {
         "id": dong["id"],
         "ma_phieu": dong["ma_phieu"],
         "ngay_gio": dong["ngay_gio"],
         "trang_thai": dong["trang_thai"],
         "ten_trang_thai": TEN_TRANG_THAI_PHIEU[dong["trang_thai"]],
+        "loai_hinh": dong["loai_hinh"],
+        "ten_loai_hinh": TEN_LOAI_HINH[dong["loai_hinh"]],
         "khach_hang_id": dong["khach_hang_id"],
-        "ma_khach_hang": "" if khach_le else dong["ma_doi_tac"],
-        "ten_khach_hang": KHACH_MAC_DINH if khach_le else dong["ten_doi_tac"],
-        "la_nguoi_tieu_dung": khach_le,
+        "ma_khach_hang": dong["ma_doi_tac"] if co_khach else "",
+        "ten_khach_hang": dong["ten_doi_tac"] if co_khach else "",
         "ghi_chu": dong["ghi_chu"],
     }
 
@@ -110,8 +116,8 @@ def doc_phieu_ban(ket_noi, phieu_id):
 
 
 def tim_kiem_phieu_ban(ket_noi, tu_khoa="", trang_thai=""):
-    """Danh sách phiếu bán, mới nhất lên trước. tu_khoa tìm trong mã phiếu, mã và tên khách hàng, ghi chú
-    (không phân biệt hoa thường); trang_thai để trống là lấy mọi trạng thái."""
+    """Danh sách phiếu bán, mới nhất lên trước. tu_khoa tìm trong mã phiếu, loại hình, mã và tên khách hàng,
+    ghi chú (không phân biệt hoa thường); trang_thai để trống là lấy mọi trạng thái."""
     tu_khoa = " ".join((tu_khoa or "").split()).lower()
     cau_lenh = CAU_LENH_DOC_PHIEU
     tham_so = []
@@ -124,9 +130,9 @@ def tim_kiem_phieu_ban(ket_noi, tu_khoa="", trang_thai=""):
     # Lọc từ khóa bằng Python vì chữ hoa chữ thường tiếng Việt cần Python xử lý đúng
     for dong in ket_noi.execute(cau_lenh, tham_so):
         phieu = dong_thanh_phieu(dong)
-        van_ban = " ".join(
-            [phieu["ma_phieu"], phieu["ma_khach_hang"], phieu["ten_khach_hang"], phieu["ghi_chu"]]
-        ).lower()
+        van_ban = " ".join([
+            phieu["ma_phieu"], phieu["ten_loai_hinh"], phieu["ma_khach_hang"], phieu["ten_khach_hang"], phieu["ghi_chu"],
+        ]).lower()
         if tu_khoa in van_ban:
             ket_qua.append(phieu)
     return ket_qua
@@ -145,9 +151,9 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
         ma_phieu = tao_ma_phieu_ban(ket_noi, thoi_diem)
         ngay_gio = thoi_diem.strftime("%Y-%m-%d %H:%M:%S")
         con_tro = ket_noi.execute(
-            """INSERT INTO phieu_ban (ma_phieu, ngay_gio, trang_thai, khach_hang_id, ghi_chu)
-               VALUES (?, ?, 'dat_hang', ?, ?)""",
-            (ma_phieu, ngay_gio, phieu.khach_hang_id, phieu.ghi_chu),
+            """INSERT INTO phieu_ban (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu)
+               VALUES (?, ?, 'dat_hang', ?, ?, ?)""",
+            (ma_phieu, ngay_gio, phieu.loai_hinh, phieu.khach_hang_id, phieu.ghi_chu),
         )
         ket_noi.commit()
         phieu.id = con_tro.lastrowid
@@ -165,7 +171,7 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
 
 def luu_sua_phieu_ban(phieu):
     """Lưu thay đổi của một phiếu bán đã có (object phải có id). Chỉ sửa được phiếu đang Đặt hàng;
-    sửa được khách hàng và ghi chú, mã phiếu và ngày giờ giữ nguyên."""
+    sửa được khách hàng và ghi chú, mã phiếu, ngày giờ và loại hình giữ nguyên."""
     if phieu.id is None:
         raise ValueError("Phiếu bán chưa được lưu nên không thể sửa.")
     phieu.kiem_tra()
@@ -182,6 +188,7 @@ def luu_sua_phieu_ban(phieu):
         # Giữ nguyên khách cũ thì không kiểm tra lại (khách ngừng giao dịch sau này không làm phiếu cũ hết sửa được)
         if phieu.khach_hang_id != cu["khach_hang_id"]:
             kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
+        # Loại hình không đổi: bỏ qua loại hình trong dữ liệu gửi lên, giữ loại hình đã lưu
         ket_noi.execute(
             "UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ? WHERE id = ?",
             (phieu.khach_hang_id, phieu.ghi_chu, phieu.id),
@@ -190,6 +197,7 @@ def luu_sua_phieu_ban(phieu):
         phieu.ma_phieu = cu["ma_phieu"]
         phieu.ngay_gio = cu["ngay_gio"]
         phieu.trang_thai = cu["trang_thai"]
+        phieu.loai_hinh = cu["loai_hinh"]
     except Exception:
         # Có lỗi thì hủy hết, phiếu giữ nguyên như cũ
         ket_noi.rollback()

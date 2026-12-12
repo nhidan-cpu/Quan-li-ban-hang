@@ -702,6 +702,8 @@ class PhieuBanNhap(BaseModel):
     khach_hang_id: int | None = None
     ghi_chu: str = ""
 
+    # Loại hình chọn lúc tạo phiếu: "nguoi_tieu_dung" hoặc "ban_si". Khi sửa phiếu, loại hình được bỏ qua (không đổi).
+    loai_hinh: str = "nguoi_tieu_dung"
 
 # Đọc lại một phiếu bán (kèm mã và tên khách hàng) để trả về sau khi thêm, sửa hoặc hủy
 def doc_phieu_ban_de_tra_ve(phieu_id):
@@ -737,7 +739,9 @@ def xem_phieu_ban(phieu_id: int):
 # Vi phạm quy tắc (khách hàng không hợp lệ...) thì trả lỗi 400 kèm câu giải thích và không ghi gì.
 @app.post("/phieu-ban", status_code=201)
 def them_phieu_ban(du_lieu: PhieuBanNhap):
-    phieu = phieu_ban.PhieuBan(khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu)
+    phieu = phieu_ban.PhieuBan(
+        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh
+    )
     try:
         phieu_ban.luu_phieu_ban_moi(phieu)
     except ValueError as loi:
