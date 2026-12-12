@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Bán hàng</title>
+  <style>
+    /* Chữ và màu nền cơ bản của cả trang */
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
+    .trang { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+
+    /* Thanh chuyển giữa các trang ở đầu trang */
+    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
+    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
+    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
+
+    /* Mục Thiết lập giá và Đối tác xổ xuống các mục con */
+    .menu-con { position: relative; }
+    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
+    .menu-con summary::-webkit-details-marker { display: none; }
+    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 190px; background: #fff;
+      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
+    .menu-xo a { display: block; padding: 8px 14px; }
+    .menu-xo a:hover { background: #f0f5f2; }
+
+    /* Ô nhập và nút bấm dùng chung kiểu */
+    input[type=text], input[type=search], select, textarea {
+      box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px;
+      font: inherit; background: #fff; color: #1d2723;
+    }
+    textarea { width: 100%; resize: vertical; }
+    input[readonly] { background: #e9ecea; }
+    input:disabled, textarea:disabled { background: #f3f4f0; }
+    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    button.nho { padding: 4px 12px; font-size: 13px; }
+    button.bot { border-color: #e3c2bd; color: #b23a2b; }
+
+    /* Thanh phía trên: ô tìm kiếm, ô chọn trạng thái và nút thêm */
+    .thanh-tim { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .thanh-tim input[type=search] { flex: 1 1 260px; }
+
+    /* Bảng danh sách; nếu màn hình hẹp thì bảng tự có thanh cuộn ngang */
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; min-width: 700px; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
+    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    .trong { text-align: center; color: #5d6a64; padding: 24px; }
+    .mo { color: #5d6a64; }
+    .co-the-bam { cursor: pointer; }
+    .co-the-bam:hover { background: #f0f5f2; }
+    .cat-bot { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Nhãn trạng thái: mỗi trạng thái một màu */
+    .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .nhan.dat-hang { background: #fdf3d8; color: #8a6100; }
+    .nhan.hoan-thanh { background: #e0f1e6; color: #1e7a3c; }
+    .nhan.da-huy { background: #f6e0dc; color: #b23a2b; }
+
+    /* Hộp thoại phiếu bán */
+    dialog { width: min(600px, 96vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; }
+    dialog::backdrop { background: rgba(20, 30, 26, .45); }
+    .dau-hop { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px;
+      display: flex; align-items: center; gap: 12px; }
+    .than-hop { padding: 16px 20px; max-height: 70vh; overflow-y: auto; }
+    .chan-hop { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+    label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
+    .luoi-hai { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .luoi-hai input { width: 100%; }
+    .nhom { margin-top: 16px; }
+    .nhom h3 { font-size: 14px; margin: 0 0 6px; }
+    .ghi-chu-nho { font-size: 13px; color: #5d6a64; margin: 8px 0 0; }
+    .mac-dinh { color: #5d6a64; font-style: italic; }
+
+    /* Ô tìm khách hàng và danh sách gợi ý (nằm ngay dưới ô tìm, đẩy nội dung xuống) */
+    #o-tim-khach { width: 100%; }
+    .goi-y-khach { border: 1px solid #d6dad3; border-radius: 8px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
+    .muc-khach { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #eef0ec;
+      border-radius: 0; background: #fff; padding: 8px 12px; }
+    .muc-khach:last-child { border-bottom: 0; }
+    .muc-khach:hover { background: #f0f5f2; }
+    .muc-khach .phu { display: block; font-size: 12px; color: #5d6a64; }
+    .trong-nho { padding: 12px; color: #5d6a64; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="trang">
+    <!-- Thanh chuyển giữa các trang -->
+    <nav class="menu">
+      <a href="/">Hàng hóa</a>
+      <details class="menu-con">
+        <summary>Thiết lập giá ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/bang-gia">Bảng giá</a>
+          <a href="/trang/dinh-muc-gia">Bảng định mức giá</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Đối tác ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
+          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+        </div>
+      </details>
+      <a href="/trang/phieu-nhap">Nhập hàng</a>
+      <a href="/trang/phieu-ban" class="hien-tai">Bán hàng</a>
+    </nav>
+
+    <h1>Bán hàng</h1>
+
+    <!-- Thanh tìm kiếm: gõ mã phiếu, khách hàng hoặc ghi chú; có thể lọc theo trạng thái -->
+    <div class="thanh-tim">
+      <input type="search" id="o-tim" placeholder="Tìm theo mã phiếu, khách hàng hoặc ghi chú" autofocus>
+      <select id="o-trang-thai" aria-label="Lọc theo trạng thái">
+        <option value="">Tất cả trạng thái</option>
+        <option value="dat_hang">Đặt hàng</option>
+        <option value="hoan_thanh">Hoàn thành</option>
+        <option value="da_huy">Đã hủy</option>
+      </select>
+      <button type="button" class="chinh" id="nut-them">Thêm phiếu bán</button>
+      <span class="mo" id="ket-qua"></span>
+    </div>
+
+    <!-- Bảng danh sách; phần thân bảng do JavaScript điền vào -->
+    <div class="bang-boc">
+      <table>
+        <thead>
+          <tr><th>Mã phiếu</th><th>Ngày giờ</th><th>Khách hàng</th><th>Ghi chú</th><th>Trạng thái</th></tr>
+        </thead>
+        <tbody id="than-bang"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Hộp thoại thêm, xem, sửa phiếu bán -->
+  <dialog id="hop-phieu">
+    <div class="dau-hop">
+      <span id="tieu-de-phieu">Thêm phiếu bán</span>
+      <span id="nhan-trang-thai" class="nhan"></span>
+    </div>
+    <div class="than-hop">
+      <!-- Các trường tự sinh: chỉ để xem -->
+      <div class="luoi-hai">
+        <div>
+          <label for="f-ma-phieu">Mã phiếu</label>
+          <input type="text" id="f-ma-phieu" readonly placeholder="Tự tạo khi lưu">
+        </div>
+        <div>
+          <label for="f-ngay-gio">Ngày giờ</label>
+          <input type="text" id="f-ngay-gio" readonly placeholder="Tự ghi khi lưu">
+        </div>
+      </div>
+
+      <!-- Khách hàng: tìm và chọn; để trống thì bán cho người tiêu dùng -->
+      <div class="nhom">
+        <h3>Khách hàng</h3>
+        <div id="khung-khach">
+          <label for="o-tim-khach">Tìm khách hàng</label>
+          <input type="search" id="o-tim-khach" placeholder="Gõ tên, mã hoặc số điện thoại khách hàng" autocomplete="off">
+          <div class="goi-y-khach" id="goi-y-khach" hidden></div>
+        </div>
+        <div class="luoi-hai" style="margin-top: 10px">
+          <div>
+            <label for="f-ma-khach">Mã khách hàng</label>
+            <input type="text" id="f-ma-khach" readonly>
+          </div>
+          <div>
+            <label for="f-ten-khach">Tên khách hàng</label>
+            <input type="text" id="f-ten-khach" readonly>
+          </div>
+        </div>
+        <button type="button" class="nho" id="nut-bo-khach" style="margin-top: 8px">Bỏ chọn khách hàng</button>
+      </div>
+
+      <!-- Ghi chú của cả phiếu -->
+      <div class="nhom">
+        <label for="f-ghi-chu">Ghi chú</label>
+        <textarea id="f-ghi-chu" rows="3" placeholder="Ví dụ: giao buổi sáng"></textarea>
+      </div>
+      <p class="ghi-chu-nho" id="ghi-chu-chi-xem" hidden></p>
+    </div>
+    <div class="chan-hop">
+      <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
+      <button type="button" class="bot" id="nut-huy-phieu" hidden>Hủy phiếu</button>
+      <button type="button" id="nut-dong">Đóng</button>
+      <button type="button" class="chinh" id="nut-luu">Lưu</button>
+    </div>
+  </dialog>
+
+  <script>
+    // Viết tắt cho document.getElementById
+    const $ = (id) => document.getElementById(id);
+
+    // Các phần tử trên trang
+    const oTim = $("o-tim");
+    const oTrangThai = $("o-trang-thai");
+    const thanBang = $("than-bang");
+    const hopPhieu = $("hop-phieu");
+    const thongBaoLoi = $("thong-bao-loi");
+
+    // Trạng thái của trang
+    let phieuDangMo = null;      // phiếu đang xem hoặc sửa; null khi đang thêm mới
+    let khachDaChon = null;      // { id, ma, ten } của khách đã chọn; null là bán cho người tiêu dùng
+    let henGioTimKhach = null;   // hẹn giờ chờ người dùng gõ xong mới tìm khách
+
+    // Chữ hiện ra khi không chọn khách hàng (giống phần nghiệp vụ trên máy chủ)
+    const KHACH_MAC_DINH = "Bán cho người tiêu dùng";
+
+    // Tên hiển thị và màu của từng trạng thái
+    const TRANG_THAI = {
+      dat_hang: { ten: "Đặt hàng", lop: "dat-hang" },
+      hoan_thanh: { ten: "Hoàn thành", lop: "hoan-thanh" },
+      da_huy: { ten: "Đã hủy", lop: "da-huy" },
+    };
+
+    // ---------------------------------------------------------------- Hàm dùng chung
+
+    // Đổi "2026-12-12 16:28:16" thành "12/12/2026 16:28"
+    function dinhDangNgayGio(chuoi) {
+      const [ngay, gio] = chuoi.split(" ");
+      const [nam, thang, ngayTrongThang] = ngay.split("-");
+      return `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`;
+    }
+
+    // Tạo một ô của bảng chứa chữ thuần (textContent nên chữ lạ không làm hỏng trang)
+    function taoO(noiDung, lop) {
+      const o = document.createElement("td");
+      o.textContent = noiDung;
+      if (lop) o.className = lop;
+      return o;
+    }
+
+    // Tạo nhãn màu cho một trạng thái
+    function taoNhan(trangThai) {
+      const nhan = document.createElement("span");
+      nhan.className = "nhan " + TRANG_THAI[trangThai].lop;
+      nhan.textContent = TRANG_THAI[trangThai].ten;
+      return nhan;
+    }
+
+    // ---------------------------------------------------------------- Danh sách phiếu
+
+    // Tải danh sách phiếu từ máy chủ rồi vẽ lại bảng
+    async function taiDanhSach() {
+      const thamSo = new URLSearchParams({ tu_khoa: oTim.value, trang_thai: oTrangThai.value });
+      const phanHoi = await fetch("/phieu-ban?" + thamSo);
+      const danhSach = await phanHoi.json();
+
+      thanBang.innerHTML = "";
+      if (danhSach.length === 0) {
+        thanBang.innerHTML = '<tr><td colspan="5" class="trong">Không có phiếu bán nào.</td></tr>';
+        return;
+      }
+
+      // Mỗi phiếu là một dòng (máy chủ đã xếp phiếu mới nhất lên trước); bấm vào dòng để mở phiếu
+      for (const phieu of danhSach) {
+        const dong = document.createElement("tr");
+        dong.className = "co-the-bam";
+        dong.appendChild(taoO(phieu.ma_phieu));
+        dong.appendChild(taoO(dinhDangNgayGio(phieu.ngay_gio)));
+        // Không chọn khách thì ghi chữ mờ "Bán cho người tiêu dùng"
+        dong.appendChild(taoO(phieu.ten_khach_hang, phieu.la_nguoi_tieu_dung ? "mo" : ""));
+        dong.appendChild(taoO(phieu.ghi_chu, "cat-bot"));
+        const oTrangThaiDong = document.createElement("td");
+        oTrangThaiDong.appendChild(taoNhan(phieu.trang_thai));
+        dong.appendChild(oTrangThaiDong);
+        dong.addEventListener("click", () => moForm(phieu));
+        thanBang.appendChild(dong);
+      }
+    }
+
+    // Mỗi lần gõ chữ hoặc đổi trạng thái thì tải lại danh sách
+    oTim.addEventListener("input", taiDanhSach);
+    oTrangThai.addEventListener("change", taiDanhSach);
+
+    // ---------------------------------------------------------------- Khách hàng trong form
+
+    // Hiện khách đã chọn vào hai ô mã và tên; không chọn khách thì ghi mặc định "Bán cho người tiêu dùng"
+    function hienKhach() {
+      $("f-ma-khach").value = khachDaChon ? khachDaChon.ma : "";
+      $("f-ten-khach").value = khachDaChon ? khachDaChon.ten : KHACH_MAC_DINH;
+      $("f-ten-khach").classList.toggle("mac-dinh", khachDaChon === null);
+      // Nút bỏ chọn chỉ hiện khi đang có khách và phiếu còn sửa được
+      $("nut-bo-khach").hidden = khachDaChon === null || $("o-tim-khach").disabled;
+    }
+
+    // Đóng danh sách gợi ý khách hàng
+    function dongGoiYKhach() {
+      $("goi-y-khach").hidden = true;
+    }
+
+    // Chọn một khách trong danh sách gợi ý
+    function chonKhach(khach) {
+      khachDaChon = khach;
+      $("o-tim-khach").value = "";
+      dongGoiYKhach();
+      hienKhach();
+    }
+
+    // Tìm khách hàng theo chữ đang gõ: chỉ lấy đối tác có tick khách hàng và đang giao dịch
+    async function timKhachHang() {
+      const thamSo = new URLSearchParams({
+        tu_khoa: $("o-tim-khach").value, la_khach_hang: "true", chi_dang_giao_dich: "true",
+      });
+      const phanHoi = await fetch("/doi-tac?" + thamSo);
+      const danhSach = await phanHoi.json();
+
+      const vung = $("goi-y-khach");
+      vung.innerHTML = "";
+      vung.hidden = false;
+      if (danhSach.length === 0) {
+        const trong = document.createElement("div");
+        trong.className = "trong-nho";
+        trong.textContent = "Không tìm thấy khách hàng.";
+        vung.appendChild(trong);
+        return;
+      }
+      // Chỉ hiện 8 khách đầu; còn nhiều hơn thì nhắc gõ thêm để lọc
+      for (const dt of danhSach.slice(0, 8)) {
+        const nut = document.createElement("button");
+        nut.type = "button";
+        nut.className = "muc-khach";
+        nut.textContent = dt.ten_doi_tac;
+        const phu = document.createElement("span");
+        phu.className = "phu";
+        phu.textContent = `Mã ${dt.ma_doi_tac}` + (dt.so_dien_thoai ? ` · ${dt.so_dien_thoai}` : "");
+        nut.appendChild(phu);
+        nut.addEventListener("click", () => chonKhach({ id: dt.id, ma: dt.ma_doi_tac, ten: dt.ten_doi_tac }));
+        vung.appendChild(nut);
+      }
+      if (danhSach.length > 8) {
+        const them = document.createElement("div");
+        them.className = "trong-nho";
+        them.textContent = `Còn ${danhSach.length - 8} khách hàng khác, gõ thêm để lọc.`;
+        vung.appendChild(them);
+      }
+    }
+
+    // Gõ vào ô tìm thì chờ 0,2 giây sau khi ngừng gõ mới tìm; bấm vào ô tìm thì hiện gợi ý ngay
+    $("o-tim-khach").addEventListener("input", () => {
+      clearTimeout(henGioTimKhach);
+      henGioTimKhach = setTimeout(timKhachHang, 200);
+    });
+    $("o-tim-khach").addEventListener("focus", timKhachHang);
+
+    // Bỏ chọn khách hàng: quay về "Bán cho người tiêu dùng"
+    $("nut-bo-khach").addEventListener("click", () => { khachDaChon = null; hienKhach(); });
+
+    // Bấm ra ngoài ô tìm khách, hoặc nhấn Esc, thì đóng danh sách gợi ý
+    document.addEventListener("click", (suKien) => {
+      if (!$("khung-khach").contains(suKien.target)) dongGoiYKhach();
+    });
+    $("o-tim-khach").addEventListener("keydown", (suKien) => {
+      if (suKien.key === "Escape") { dongGoiYKhach(); }
+    });
+
+    // ---------------------------------------------------------------- Mở form
+
+    // Điền form theo phiếu (null là thêm mới). Phiếu không còn ở trạng thái Đặt hàng thì chỉ xem.
+    function dienForm(phieu) {
+      const laMoi = phieu === null;
+      const choSua = laMoi || phieu.trang_thai === "dat_hang";
+
+      $("tieu-de-phieu").textContent = laMoi ? "Thêm phiếu bán" : "Phiếu bán " + phieu.ma_phieu;
+      const nhan = $("nhan-trang-thai");
+      const trangThai = laMoi ? "dat_hang" : phieu.trang_thai;
+      nhan.className = "nhan " + TRANG_THAI[trangThai].lop;
+      nhan.textContent = TRANG_THAI[trangThai].ten;
+
+      $("f-ma-phieu").value = laMoi ? "" : phieu.ma_phieu;
+      $("f-ngay-gio").value = laMoi ? "" : dinhDangNgayGio(phieu.ngay_gio);
+      $("f-ghi-chu").value = laMoi ? "" : phieu.ghi_chu;
+      khachDaChon = (laMoi || phieu.khach_hang_id === null)
+        ? null : { id: phieu.khach_hang_id, ma: phieu.ma_khach_hang, ten: phieu.ten_khach_hang };
+
+      // Quyền sửa: chỉ phiếu mới hoặc phiếu đang Đặt hàng
+      $("o-tim-khach").value = "";
+      $("o-tim-khach").disabled = !choSua;
+      $("f-ghi-chu").disabled = !choSua;
+      $("nut-luu").hidden = !choSua;
+      $("nut-huy-phieu").hidden = laMoi || !choSua;
+      const ghiChuChiXem = $("ghi-chu-chi-xem");
+      ghiChuChiXem.hidden = choSua;
+      ghiChuChiXem.textContent = choSua ? "" : `Phiếu ở trạng thái ${TRANG_THAI[trangThai].ten} nên chỉ xem, không sửa được.`;
+
+      dongGoiYKhach();
+      hienKhach();
+      thongBaoLoi.textContent = "";
+    }
+
+    // Mở form: phieu là null thì thêm mới, có phiếu thì xem hoặc sửa
+    function moForm(phieu) {
+      phieuDangMo = phieu;
+      dienForm(phieu);
+      hopPhieu.showModal();
+      if (phieu === null) $("o-tim-khach").focus();
+    }
+
+    // ---------------------------------------------------------------- Lưu và hủy phiếu
+
+    // Lưu phiếu (thêm mới hoặc sửa). Mọi kiểm tra do máy chủ làm; báo lỗi thì hiện câu giải thích và giữ nguyên form.
+    async function luuPhieu() {
+      thongBaoLoi.textContent = "";
+      const duLieu = { khach_hang_id: khachDaChon ? khachDaChon.id : null, ghi_chu: $("f-ghi-chu").value };
+      const dangSua = phieuDangMo !== null;
+
+      $("nut-luu").disabled = true;
+      try {
+        const phanHoi = await fetch(dangSua ? "/phieu-ban/" + phieuDangMo.id : "/phieu-ban", {
+          method: dangSua ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(duLieu),
+        });
+        const ketQua = await phanHoi.json();
+        if (!phanHoi.ok) {
+          thongBaoLoi.textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Dữ liệu chưa đúng, bạn kiểm tra lại.";
+          return;
+        }
+        hopPhieu.close();
+        await taiDanhSach();
+        baoKetQua(dangSua ? `Đã lưu phiếu ${ketQua.ma_phieu}.` : `Đã tạo phiếu ${ketQua.ma_phieu}.`);
+      } finally {
+        $("nut-luu").disabled = false;
+      }
+    }
+
+    // Hủy phiếu (chỉ phiếu đang Đặt hàng). Hỏi lại cho chắc vì phiếu đã hủy là trạng thái cuối, không mở lại được.
+    async function huyPhieu() {
+      if (!confirm(`Hủy phiếu ${phieuDangMo.ma_phieu}? Phiếu đã hủy không mở lại được.`)) return;
+      thongBaoLoi.textContent = "";
+      const phanHoi = await fetch(`/phieu-ban/${phieuDangMo.id}/huy`, { method: "POST" });
+      const ketQua = await phanHoi.json();
+      if (!phanHoi.ok) {
+        thongBaoLoi.textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Không hủy được phiếu.";
+        return;
+      }
+      hopPhieu.close();
+      await taiDanhSach();
+      baoKetQua(`Đã hủy phiếu ${ketQua.ma_phieu}.`);
+    }
+
+    // Báo kết quả ngắn cạnh nút Thêm phiếu bán, tự tắt sau 4 giây
+    function baoKetQua(chu) {
+      $("ket-qua").textContent = chu;
+      setTimeout(() => { $("ket-qua").textContent = ""; }, 4000);
+    }
+
+    $("nut-them").addEventListener("click", () => moForm(null));
+    $("nut-luu").addEventListener("click", luuPhieu);
+    $("nut-huy-phieu").addEventListener("click", huyPhieu);
+    $("nut-dong").addEventListener("click", () => hopPhieu.close());
+
+    // Mở trang là tải danh sách ngay
+    taiDanhSach();
+  </script>
+</body>
+</html>

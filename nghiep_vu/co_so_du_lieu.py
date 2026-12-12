@@ -168,6 +168,20 @@ def tao_bang():
             bang_dinh_muc_id INTEGER NOT NULL REFERENCES bang_dinh_muc(id)
         );
 
+        -- Phiếu bán (đầu phiếu): mã BHddmmyy-xxxx, ngày giờ, trạng thái, khách hàng và ghi chú.
+        -- khach_hang_id để trống nghĩa là bán cho người tiêu dùng (không ghi tên khách).
+        -- ngay_gio_hoan_thanh dùng ở phần hoàn thành phiếu (làm sau).
+        CREATE TABLE IF NOT EXISTS phieu_ban (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_phieu TEXT NOT NULL UNIQUE,
+            ngay_gio TEXT NOT NULL,
+            trang_thai TEXT NOT NULL DEFAULT 'dat_hang'
+                CHECK (trang_thai IN ('dat_hang', 'hoan_thanh', 'da_huy')),
+            khach_hang_id INTEGER REFERENCES doi_tac(id),
+            ghi_chu TEXT NOT NULL DEFAULT '',
+            ngay_gio_hoan_thanh TEXT
+        );
+
         -- Tạo sẵn 3 bộ đếm mã (sản phẩm, nhà cung cấp, khách hàng) bắt đầu từ 0, đã có rồi thì bỏ qua
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);

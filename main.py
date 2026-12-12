@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -44,6 +44,12 @@ def trang_bang_gia():
 @app.get("/trang/dinh-muc-gia")
 def trang_dinh_muc_gia():
     return FileResponse(THU_MUC_GIAO_DIEN / "dinh_muc_gia.html")
+
+
+# Trang bán hàng ("/trang/phieu-ban"): danh sách và form phiếu bán
+@app.get("/trang/phieu-ban")
+def trang_phieu_ban():
+    return FileResponse(THU_MUC_GIAO_DIEN / "phieu_ban.html")
 
 
 # Trang đối tác ("/trang/doi-tac"): danh sách đối tác có hai tab Nhà cung cấp và Khách hàng.
@@ -684,3 +690,76 @@ def xoa_dinh_muc(dinh_muc_id: int):
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     return {"da_xoa": dinh_muc_id}
+
+
+# ---------------------------------------------------------------------------
+# Phiếu bán (phần 1: đầu phiếu)
+# ---------------------------------------------------------------------------
+
+# Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
+# Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
+class PhieuBanNhap(BaseModel):
+    khach_hang_id: int | None = None
+    ghi_chu: str = ""
+
+
+# Đọc lại một phiếu bán (kèm mã và tên khách hàng) để trả về sau khi thêm, sửa hoặc hủy
+def doc_phieu_ban_de_tra_ve(phieu_id):
+    ket_noi = mo_ket_noi()
+    try:
+        return phieu_ban.doc_phieu_ban(ket_noi, phieu_id)
+    finally:
+        ket_noi.close()
+
+
+# Tìm kiếm phiếu bán, mới nhất lên trước: /phieu-ban?tu_khoa=abc&trang_thai=dat_hang
+# tu_khoa tìm trong mã phiếu, mã và tên khách hàng, ghi chú. trang_thai để trống là lấy mọi trạng thái
+# (dat_hang, hoan_thanh hoặc da_huy).
+@app.get("/phieu-ban")
+def tim_cac_phieu_ban(tu_khoa: str = "", trang_thai: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return phieu_ban.tim_kiem_phieu_ban(ket_noi, tu_khoa, trang_thai)
+    finally:
+        ket_noi.close()
+
+
+# Xem một phiếu bán theo id nội bộ: /phieu-ban/1. Không thấy thì báo lỗi 404.
+@app.get("/phieu-ban/{phieu_id}")
+def xem_phieu_ban(phieu_id: int):
+    phieu = doc_phieu_ban_de_tra_ve(phieu_id)
+    if phieu is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu bán.")
+    return phieu
+
+
+# Thêm phiếu bán mới: tự tạo mã phiếu BHddmmyy-xxxx, ghi ngày giờ lúc tạo, trạng thái Đặt hàng.
+# Vi phạm quy tắc (khách hàng không hợp lệ...) thì trả lỗi 400 kèm câu giải thích và không ghi gì.
+@app.post("/phieu-ban", status_code=201)
+def them_phieu_ban(du_lieu: PhieuBanNhap):
+    phieu = phieu_ban.PhieuBan(khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu)
+    try:
+        phieu_ban.luu_phieu_ban_moi(phieu)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_phieu_ban_de_tra_ve(phieu.id)
+
+
+# Sửa khách hàng và ghi chú của phiếu bán (chỉ khi phiếu đang Đặt hàng)
+@app.put("/phieu-ban/{phieu_id}")
+def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
+    phieu = phieu_ban.PhieuBan(khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id)
+    try:
+        phieu_ban.luu_sua_phieu_ban(phieu)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return doc_phieu_ban_de_tra_ve(phieu_id)
+
+
+# Hủy phiếu bán (chỉ khi đang Đặt hàng). Phiếu không bị xóa thật, vẫn nằm trong danh sách với trạng thái Đã hủy.
+@app.post("/phieu-ban/{phieu_id}/huy")
+def api_huy_phieu_ban(phieu_id: int):
+    try:
+        return phieu_ban.huy_phieu_ban(phieu_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
