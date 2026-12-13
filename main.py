@@ -696,6 +696,15 @@ def xoa_dinh_muc(dinh_muc_id: int):
 # Phiếu bán (phần 1: đầu phiếu)
 # ---------------------------------------------------------------------------
 
+# Hình dạng của một dòng hàng khi lưu phiếu bán:
+#   ten_don_vi để trống là đơn vị chính, còn lại là tên đơn vị quy đổi (thùng, lốc...);
+#   don_gia để trống (null) là lấy giá bảng giá bán lẻ hiện tại, có số thì dùng đúng số đó.
+class DongPhieuBanNhap(BaseModel):
+    san_pham_id: int
+    so_luong: float | None = None
+    ten_don_vi: str = ""
+    don_gia: float | None = None
+
 # Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
 # Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
 class PhieuBanNhap(BaseModel):
@@ -705,6 +714,10 @@ class PhieuBanNhap(BaseModel):
     # Loại hình chọn lúc tạo phiếu: "nguoi_tieu_dung" hoặc "ban_si". Khi sửa phiếu, loại hình được bỏ qua (không đổi).
     loai_hinh: str = "nguoi_tieu_dung"
 
+    # Danh sách dòng hàng. Không gửi (null) là giữ nguyên dòng hàng đã lưu; gửi danh sách (kể cả rỗng)
+    # là thay toàn bộ dòng hàng của phiếu bằng danh sách này.
+    cac_dong: list[DongPhieuBanNhap] | None = None
+
 # Đọc lại một phiếu bán (kèm mã và tên khách hàng) để trả về sau khi thêm, sửa hoặc hủy
 def doc_phieu_ban_de_tra_ve(phieu_id):
     ket_noi = mo_ket_noi()
@@ -713,6 +726,13 @@ def doc_phieu_ban_de_tra_ve(phieu_id):
     finally:
         ket_noi.close()
 
+# Đổi danh sách dòng hàng gửi lên thành các object DongPhieuBan của phần nghiệp vụ (None là không đụng đến dòng hàng)
+def tao_cac_dong_tu_du_lieu(du_lieu):
+    if du_lieu.cac_dong is None:
+        return None
+    return [
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia) for d in du_lieu.cac_dong
+    ]
 
 # Tìm kiếm phiếu bán, mới nhất lên trước: /phieu-ban?tu_khoa=abc&trang_thai=dat_hang
 # tu_khoa tìm trong mã phiếu, mã và tên khách hàng, ghi chú. trang_thai để trống là lấy mọi trạng thái
@@ -740,7 +760,8 @@ def xem_phieu_ban(phieu_id: int):
 @app.post("/phieu-ban", status_code=201)
 def them_phieu_ban(du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
-        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh
+        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
+        cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
     )
     try:
         phieu_ban.luu_phieu_ban_moi(phieu)
@@ -752,7 +773,10 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
 # Sửa khách hàng và ghi chú của phiếu bán (chỉ khi phiếu đang Đặt hàng)
 @app.put("/phieu-ban/{phieu_id}")
 def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
-    phieu = phieu_ban.PhieuBan(khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id)
+    phieu = phieu_ban.PhieuBan(
+        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
+        cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+    )
     try:
         phieu_ban.luu_sua_phieu_ban(phieu)
     except ValueError as loi:
@@ -767,3 +791,15 @@ def api_huy_phieu_ban(phieu_id: int):
         return phieu_ban.huy_phieu_ban(phieu_id)
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
+
+
+# Tìm sản phẩm để thêm vào dòng hàng của phiếu bán lẻ: /ban-hang/tim-san-pham?tu_khoa=abc
+# Gõ tên hoặc mã (mã sản phẩm hoặc mã đơn vị quy đổi); khớp đúng nguyên mã (quét máy) thì xếp lên đầu.
+# Chỉ lấy sản phẩm đang bán. Mỗi sản phẩm kèm các đơn vị bán được và giá bán lẻ hiện tại của từng đơn vị.
+@app.get("/ban-hang/tim-san-pham")
+def tim_san_pham_de_ban(tu_khoa: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return phieu_ban.tim_san_pham_de_ban(ket_noi, tu_khoa)
+    finally:
+        ket_noi.close()

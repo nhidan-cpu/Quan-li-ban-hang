@@ -182,6 +182,29 @@ def tao_bang():
             ngay_gio_hoan_thanh TEXT
         );
 
+        -- Dòng hàng của phiếu bán. Mỗi dòng lưu "ảnh chụp" tại thời điểm chọn: mã, tên, đơn vị, hệ số quy đổi
+        -- và giá bảng giá bán lẻ lúc đó, nên sau này đổi bảng giá, đổi tên sản phẩm... thì phiếu cũ không đổi.
+        -- Mỗi sản phẩm chỉ có một dòng trong một phiếu. thu_tu là thứ tự dòng trên form (1 là dòng đầu).
+        -- la_don_vi_chinh: 1 là đơn vị chính, 0 là đơn vị quy đổi (ten_don_vi là tên đơn vị đang bán).
+        -- don_gia_bang_gia để trống nghĩa là lúc đó đơn vị này chưa có giá trong bảng giá bán lẻ (giá do người dùng nhập).
+        CREATE TABLE IF NOT EXISTS chi_tiet_phieu_ban (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            phieu_ban_id INTEGER NOT NULL REFERENCES phieu_ban(id),
+            thu_tu INTEGER NOT NULL,
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            ma_san_pham TEXT NOT NULL,
+            ten_san_pham TEXT NOT NULL,
+            ten_don_vi_chinh TEXT NOT NULL,
+            ten_don_vi TEXT NOT NULL,
+            la_don_vi_chinh INTEGER NOT NULL CHECK (la_don_vi_chinh IN (0, 1)),
+            he_so_quy_doi REAL NOT NULL CHECK (he_so_quy_doi > 0),
+            so_luong REAL NOT NULL CHECK (so_luong > 0),
+            don_gia_bang_gia REAL,
+            don_gia REAL NOT NULL CHECK (don_gia >= 0),
+            thanh_tien REAL NOT NULL CHECK (thanh_tien >= 0),
+            UNIQUE (phieu_ban_id, san_pham_id)
+        );
+
         -- Tạo sẵn 3 bộ đếm mã (sản phẩm, nhà cung cấp, khách hàng) bắt đầu từ 0, đã có rồi thì bỏ qua
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
