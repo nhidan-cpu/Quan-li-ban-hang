@@ -117,6 +117,23 @@
     @keyframes nhay { from { background: #fff3c4; } to { background: transparent; } }
     .tong { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; margin-top: 10px; font-size: 16px; }
     .tong strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+    /* Dòng chữ nhỏ "Xem gợi ý giá vốn": hiện khi rê chuột vào dòng (màn hình cảm ứng thì luôn hiện) */
+    .goi-y-link { display: block; border: 0; background: none; padding: 0; margin-top: 2px; font-size: 12px; color: #0e6655;
+      text-decoration: underline; cursor: pointer; visibility: hidden; }
+    tr:hover .goi-y-link, .goi-y-link:focus { visibility: visible; }
+    @media (hover: none) { .goi-y-link { visibility: visible; } }
+
+    /* Khung note gợi ý giá vốn, có mũi tên chỉ lên dòng chữ vừa bấm (nằm trong hộp thoại để không bị che) */
+    .khung-goi-y { position: fixed; z-index: 30; background: #fff; border: 1px solid #d6dad3; border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 12px 14px; max-width: min(640px, 94vw); }
+    .khung-goi-y::before { content: ""; position: absolute; top: -7px; left: var(--mui-ten, 20px); width: 12px; height: 12px;
+      background: #fff; border-left: 1px solid #d6dad3; border-top: 1px solid #d6dad3; transform: rotate(45deg); }
+    .goi-y-tieu-de { font-size: 13px; font-weight: 650; margin-bottom: 6px; }
+    .khung-goi-y p { margin: 0 0 8px; font-size: 13px; }
+    .bang-goi-y { width: auto; min-width: 0; border: 1px solid #d6dad3; }
+    .bang-goi-y th, .bang-goi-y td { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+    .bang-goi-y td { border-bottom: 0; }
   </style>
 </head>
 <body>
@@ -260,6 +277,7 @@
             <tbody id="than-luoi"></tbody>
           </table>
         </div>
+        <p class="ghi-chu-nho" id="ket-qua-cap-nhat" hidden></p>
         <div class="tong">Tổng thanh toán: <strong id="tong-thanh-toan">0</strong></div>
       </div>
       <p class="ghi-chu-nho" id="ghi-chu-chi-xem" hidden></p>
@@ -267,9 +285,12 @@
     <div class="chan-hop">
       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
       <button type="button" class="bot" id="nut-huy-phieu" hidden>Hủy phiếu</button>
+      <button type="button" id="nut-cap-nhat" hidden title="Cập nhật giá các dòng theo bảng giá bán lẻ hiện tại">Cập nhật</button>
       <button type="button" id="nut-dong">Đóng</button>
       <button type="button" class="chinh" id="nut-luu">Lưu</button>
     </div>
+    <!-- Khung note gợi ý giá vốn (dùng chung cho mọi dòng, JavaScript đặt vào đúng chỗ) -->
+    <div class="khung-goi-y" id="khung-goi-y" role="dialog" aria-label="Gợi ý giá vốn" hidden></div>
   </dialog>
 
   <script>
@@ -285,6 +306,7 @@
     const thongBaoLoi = $("thong-bao-loi");
     const oQuet = $("o-quet");
     const thanLuoi = $("than-luoi");
+    const khungGoiY = $("khung-goi-y");
 
     // Trạng thái của trang
     let phieuDangMo = null;      // phiếu đang xem hoặc sửa (đã tải đủ dòng hàng); null khi đang thêm mới
@@ -294,6 +316,9 @@
     let cacDong = [];            // các dòng hàng đang có trên form, theo thứ tự hiển thị (dòng đầu là dòng 1)
     let luoiChoSua = true;       // lưới dòng hàng còn sửa được (phiếu mới hoặc đang Đặt hàng)
     let henGioGoiYSp = null;     // hẹn giờ chờ người dùng gõ xong mới tìm sản phẩm
+    let giaVonCache = {};        // giá vốn bình quân và gợi ý nhập gần nhất theo id sản phẩm (tải khi cần)
+    let luoiSanSang = Promise.resolve();   // đã tải xong các đơn vị bán được hiện nay của các dòng đã lưu
+    let nutGoiYDangMo = null;    // nút "Xem gợi ý giá vốn" đang mở khung (null nếu khung đóng)
 
     // Tên hiển thị của từng loại hình (giống phần nghiệp vụ trên máy chủ)
     const TEN_LOAI_HINH = { nguoi_tieu_dung: "Bán cho người tiêu dùng", ban_si: "Bán sỉ" };
@@ -474,6 +499,139 @@
       if (suKien.key === "Escape") { dongGoiYKhach(); }
     });
 
+    // ---------------------------------------------------------------- Giá vốn, cảnh báo lỗ và khung gợi ý
+
+    // Tải giá vốn bình quân và gợi ý nhập gần nhất của các sản phẩm chưa có trong bộ nhớ tạm,
+    // rồi cập nhật lại cảnh báo lỗ của các dòng
+    async function taiGiaVon(cacId) {
+      const canTai = [...new Set(cacId)].filter((id) => !(id in giaVonCache));
+      if (canTai.length > 0) {
+        const phanHoi = await fetch("/ban-hang/gia-von?" + new URLSearchParams({ san_pham_ids: canTai.join(",") }));
+        const ketQua = await phanHoi.json();
+        for (const id of canTai) giaVonCache[id] = ketQua[id] || { gia_von: null, goi_y: null };
+      }
+      cacDong.forEach(capNhatCanhBao);
+    }
+
+    // Dòng chữ đỏ nhỏ dưới tên sản phẩm: thiếu giá thì nhắc nhập giá; đơn giá thấp hơn giá vốn của đúng
+    // đơn vị đang bán (giá vốn đơn vị quy đổi = giá vốn đơn vị chính x hệ số) thì cảnh báo lỗ (chỉ cảnh báo, vẫn lưu được)
+    function capNhatCanhBao(dong) {
+      if (!dong.oLoi) return;
+      if (dong.donGia === null) {
+        dong.oLoi.textContent = "Chưa có giá bán lẻ, hãy nhập đơn giá.";
+        return;
+      }
+      const gv = giaVonCache[dong.san_pham_id];
+      if (luoiChoSua && gv && gv.gia_von !== null) {
+        const giaVonDonVi = gv.gia_von * dong.heSo;
+        // So sánh giống bảng giá: giá bằng giá vốn thì không báo lỗ
+        if (lamTronLen(dong.donGia, 2) < lamTronLen(giaVonDonVi, 2)) {
+          dong.oLoi.textContent = `⚠ Giá bán thấp hơn giá vốn (${dinhDangGia(giaVonDonVi)} / ${dong.tenDonVi})`;
+          return;
+        }
+      }
+      dong.oLoi.textContent = "";
+    }
+
+    // Đóng khung gợi ý giá vốn
+    function dongKhungGoiY() {
+      khungGoiY.hidden = true;
+      nutGoiYDangMo = null;
+    }
+
+    // Vẽ nội dung khung gợi ý cho một dòng: giá vốn bình quân và gợi ý nhập gần nhất (đều tính cho 1 đơn vị chính)
+    function veKhungGoiY(dong) {
+      khungGoiY.innerHTML = "";
+      const gv = giaVonCache[dong.san_pham_id] || { gia_von: null, goi_y: null };
+
+      const tieuDe = document.createElement("div");
+      tieuDe.className = "goi-y-tieu-de";
+      tieuDe.textContent = `Gợi ý giá vốn (tính cho 1 ${dong.tenDonViChinh})`;
+      khungGoiY.appendChild(tieuDe);
+
+      const binhQuan = document.createElement("p");
+      binhQuan.textContent = gv.gia_von === null
+        ? "Giá vốn bình quân: chưa có (chưa nhập hàng)."
+        : `Giá vốn bình quân: ${dinhDangGia(gv.gia_von)} / ${dong.tenDonViChinh}`;
+      khungGoiY.appendChild(binhQuan);
+
+      const gy = gv.goi_y;
+      if (gy === null) {
+        const chu = document.createElement("p");
+        chu.className = "mo";
+        chu.textContent = "Chưa có phiếu nhập hoàn thành nên chưa có gợi ý nhập gần nhất.";
+        khungGoiY.appendChild(chu);
+        return;
+      }
+
+      // Bảng nhập gần nhất: kiểu chiết khấu có thêm chiết khấu và đơn giá sau chiết khấu; kiểu chia thẳng chỉ có đơn giá
+      const tieuDeNhap = document.createElement("div");
+      tieuDeNhap.className = "goi-y-tieu-de";
+      tieuDeNhap.textContent = "Giá nhập gần nhất";
+      khungGoiY.appendChild(tieuDeNhap);
+      const cacCot = [
+        ["Nhà cung cấp", gy.ten_nha_cung_cap, false],
+        ["Mã phiếu", gy.ma_phieu, false],
+        ["Ngày nhập", gy.ngay_hoan_thanh, false],
+      ];
+      if (gy.kieu === "chiet_khau") {
+        cacCot.push(["Đơn giá", dinhDangGia(gy.gia_truoc_chiet_khau), true]);
+        cacCot.push(["Chiết khấu", dinhDangSo(gy.chiet_khau_phan_tram) + "%", true]);
+        cacCot.push(["Đơn giá sau chiết khấu", dinhDangGia(gy.gia_sau_chiet_khau), true]);
+      } else {
+        cacCot.push(["Đơn giá", dinhDangGia(gy.gia_sau_chiet_khau), true]);
+      }
+      const bang = document.createElement("table");
+      bang.className = "bang-goi-y";
+      const dongTieuDe = document.createElement("tr");
+      const dongDuLieu = document.createElement("tr");
+      for (const [tenCot, giaTri, laSo] of cacCot) {
+        const th = document.createElement("th");
+        th.textContent = tenCot;
+        const td = document.createElement("td");
+        td.textContent = giaTri;
+        if (laSo) { th.className = "so"; td.className = "so"; }
+        dongTieuDe.appendChild(th);
+        dongDuLieu.appendChild(td);
+      }
+      bang.append(dongTieuDe, dongDuLieu);
+      khungGoiY.appendChild(bang);
+    }
+
+    // Mở khung gợi ý ngay dưới nút vừa bấm; bấm lại đúng nút đó thì đóng
+    async function moKhungGoiY(nut, dong) {
+      if (nutGoiYDangMo === nut) { dongKhungGoiY(); return; }
+      // Bảo đảm đã có giá vốn của sản phẩm này rồi mới vẽ
+      await taiGiaVon([dong.san_pham_id]);
+      veKhungGoiY(dong);
+      khungGoiY.hidden = false;
+      nutGoiYDangMo = nut;
+
+      // Đặt khung ngay dưới nút, không để tràn ra ngoài mép màn hình
+      const vung = nut.getBoundingClientRect();
+      const rongKhung = khungGoiY.offsetWidth;
+      const caoKhung = khungGoiY.offsetHeight;
+      const trai = Math.max(8, Math.min(vung.left - 14, window.innerWidth - rongKhung - 8));
+      const tren = Math.max(8, Math.min(vung.bottom + 10, window.innerHeight - caoKhung - 8));
+      khungGoiY.style.left = trai + "px";
+      khungGoiY.style.top = tren + "px";
+      // Mũi tên nằm đúng dưới nút
+      khungGoiY.style.setProperty("--mui-ten", Math.max(12, vung.left - trai + 8) + "px");
+    }
+
+    // Bấm ra ngoài khung, cuộn hoặc đổi cỡ cửa sổ thì đóng khung
+    document.addEventListener("click", (suKien) => {
+      if (khungGoiY.hidden) return;
+      if (khungGoiY.contains(suKien.target) || suKien.target === nutGoiYDangMo) return;
+      dongKhungGoiY();
+    });
+    window.addEventListener("scroll", dongKhungGoiY, true);
+    window.addEventListener("resize", dongKhungGoiY);
+    // Nhấn Esc khi khung đang mở thì chỉ đóng khung, chưa đóng cả hộp thoại phiếu
+    hopPhieu.addEventListener("cancel", (suKien) => {
+      if (!khungGoiY.hidden) { suKien.preventDefault(); dongKhungGoiY(); }
+    });
+
     // ---------------------------------------------------------------- Lưới dòng hàng
 
     // Đổi chữ người dùng gõ ở ô đơn giá thành số: "13.000" là mười ba nghìn, "12500,5" là 12500,5.
@@ -493,7 +651,7 @@
       $("tong-thanh-toan").textContent = dinhDangTien(tong);
     }
 
-    // Tính lại thành tiền, các dòng nhỏ và cảnh báo thiếu giá của một dòng, rồi cập nhật tổng.
+    // Tính lại thành tiền, các dòng nhỏ và cảnh báo của một dòng, rồi cập nhật tổng.
     // Cách làm tròn giống máy chủ: đơn giá 2 số lẻ, thành tiền đến đồng. Máy chủ tính lại khi lưu.
     function capNhatDong(dong) {
       const hopLe = dong.donGia !== null && dong.soLuong > 0;
@@ -503,7 +661,7 @@
         dong.oPhuSoLuong.textContent = dong.soLuong > 0 ? `= ${dinhDangSo(dong.soLuong * dong.heSo)} ${dong.tenDonViChinh}` : "";
         dong.oPhuGia.textContent = dong.donGia !== null ? `${dinhDangGia(dong.donGia / dong.heSo)} / ${dong.tenDonViChinh}` : "";
       }
-      dong.oLoi.textContent = dong.donGia === null ? "Chưa có giá bán lẻ, hãy nhập đơn giá." : "";
+      capNhatCanhBao(dong);
       capNhatTong();
     }
 
@@ -570,6 +728,7 @@
 
     // Vẽ lại toàn bộ lưới theo cacDong
     function veLuoi() {
+      dongKhungGoiY();
       thanLuoi.innerHTML = "";
       if (cacDong.length === 0) {
         thanLuoi.innerHTML = '<tr><td colspan="8" class="trong"></td></tr>';
@@ -585,12 +744,20 @@
         tr.appendChild(taoO(viTri + 1));
         tr.appendChild(taoO(dong.ma));
 
-        // Tên sản phẩm kèm dòng đỏ nhỏ báo thiếu giá
+        // Tên sản phẩm, dòng đỏ nhỏ báo thiếu giá hoặc giá thấp hơn giá vốn, và chữ nhỏ "Xem gợi ý giá vốn" (rê chuột mới hiện)
         const oTen = document.createElement("td");
         oTen.appendChild(document.createTextNode(dong.ten));
         dong.oLoi = document.createElement("div");
         dong.oLoi.className = "loi-nho";
         oTen.appendChild(dong.oLoi);
+        if (luoiChoSua) {
+          const nutGoiY = document.createElement("button");
+          nutGoiY.type = "button";
+          nutGoiY.className = "goi-y-link";
+          nutGoiY.textContent = "Xem gợi ý giá vốn";
+          nutGoiY.addEventListener("click", () => moKhungGoiY(nutGoiY, dong));
+          oTen.appendChild(nutGoiY);
+        }
         tr.appendChild(oTen);
 
         // Ô chọn đơn vị
@@ -719,6 +886,8 @@
       oQuet.value = "";
       dongGoiYSanPham();
       oQuet.focus();
+      // Tải giá vốn của sản phẩm (nếu chưa có) để cảnh báo giá bán thấp hơn giá vốn
+      taiGiaVon([sp.san_pham_id]);
     }
 
     // Vẽ danh sách gợi ý sản phẩm bên dưới ô quét
@@ -779,6 +948,35 @@
       $("thong-bao-quet").textContent = "Có nhiều sản phẩm khớp, hãy bấm chọn một sản phẩm.";
     });
 
+    // ---------------------------------------------------------------- Nút Cập nhật
+
+    // Đưa giá mọi dòng về giá bảng giá bán lẻ hiện tại (giá sửa tay cũng về giá bảng giá). Chưa lưu: bấm Lưu mới ghi lại.
+    // Dòng nào đơn vị đã không còn bán được thì giữ nguyên và được nêu tên.
+    async function capNhatGiaHienTai() {
+      if (cacDong.length === 0) return;
+      if (!confirm("Cập nhật giá của tất cả các dòng theo bảng giá bán lẻ hiện tại?\nGiá bạn đã sửa tay cũng sẽ về giá bảng giá.")) return;
+      // Đợi tải xong các đơn vị bán được hiện nay của các dòng đã lưu
+      await luoiSanSang;
+      let soDong = 0;
+      const khongCapNhat = [];
+      for (const dong of cacDong) {
+        const u = dong.cacDonVi.find((x) => x.ten_don_vi === dong.tenDonVi);
+        if (!u) { khongCapNhat.push(`${dong.ten} (đơn vị ${dong.tenDonVi} không còn bán)`); continue; }
+        dong.donGia = u.gia;
+        dong.donGiaBangGia = u.gia;
+        dong.loaiGuiGia = "bang_gia";
+        soDong++;
+      }
+      // Giá vốn cũng lấy lại cho mới, rồi vẽ lại lưới
+      giaVonCache = {};
+      veLuoi();
+      await taiGiaVon(cacDong.map((d) => d.san_pham_id));
+      const ketQua = $("ket-qua-cap-nhat");
+      ketQua.hidden = false;
+      ketQua.textContent = `Đã cập nhật giá ${soDong} dòng theo bảng giá bán lẻ hiện tại (chưa lưu, bấm Lưu để ghi lại).`
+        + (khongCapNhat.length > 0 ? ` Không cập nhật được: ${khongCapNhat.join("; ")}.` : "");
+    }
+
     // ---------------------------------------------------------------- Mở form
 
     // Đổi một dòng hàng nhận từ máy chủ thành dòng của lưới (dòng đã lưu: giữ giá cũ cho đến khi người dùng sửa)
@@ -815,6 +1013,8 @@
       $("f-ghi-chu").disabled = !choSua;
       $("nut-luu").hidden = !choSua;
       $("nut-huy-phieu").hidden = laMoi || !choSua;
+      // Nút Cập nhật: chỉ có ở phiếu bán cho người tiêu dùng đã lưu và còn Đặt hàng
+      $("nut-cap-nhat").hidden = laMoi || !choSua || loaiHinh !== "nguoi_tieu_dung";
       const ghiChuChiXem = $("ghi-chu-chi-xem");
       ghiChuChiXem.hidden = choSua;
       ghiChuChiXem.textContent = choSua ? "" : `Phiếu ở trạng thái ${TRANG_THAI[trangThai].ten} nên chỉ xem, không sửa được.`;
@@ -822,13 +1022,20 @@
       // Mục Hàng bán: chỉ có ở phiếu bán cho người tiêu dùng; ô quét chỉ hiện khi còn sửa được
       $("khung-hang-ban").hidden = loaiHinh !== "nguoi_tieu_dung";
       $("khung-quet").hidden = !choSua;
+      $("ket-qua-cap-nhat").hidden = true;
       luoiChoSua = choSua;
       cacDong = laMoi ? [] : phieu.cac_dong.map(dongTuMayChu);
+      giaVonCache = {};
+      dongKhungGoiY();
       oQuet.value = "";
       dongGoiYSanPham();
       veLuoi();
-      // Dòng đã lưu: tải các đơn vị bán được hiện nay để ô chọn đơn vị có đủ lựa chọn
-      if (choSua) cacDong.forEach((dong) => taiDonViChoDong(dong));
+      // Dòng đã lưu: tải các đơn vị bán được hiện nay (để ô chọn đơn vị có đủ lựa chọn) và giá vốn (để cảnh báo, gợi ý)
+      luoiSanSang = Promise.resolve();
+      if (choSua && cacDong.length > 0) {
+        luoiSanSang = Promise.all(cacDong.map((dong) => taiDonViChoDong(dong)));
+        taiGiaVon(cacDong.map((d) => d.san_pham_id));
+      }
 
       dongGoiYKhach();
       hienKhach();
@@ -848,7 +1055,7 @@
     // ---------------------------------------------------------------- Lưu và hủy phiếu
 
     // Gom các dòng của lưới thành danh sách gửi máy chủ. Dòng sai thì báo lỗi kèm số thứ tự dòng.
-    // don_gia: dòng đã lưu chưa đụng tới giá thì gửi giá cũ; dòng mới, đổi đơn vị hoặc xóa trắng giá thì gửi null
+    // don_gia: dòng đã lưu chưa đụng tới giá thì gửi giá cũ; dòng mới, đổi đơn vị, xóa trắng giá hoặc vừa Cập nhật thì gửi null
     // (máy chủ lấy giá bảng giá hiện tại); giá người dùng gõ thì gửi đúng số đó.
     function gomCacDongDeLuu() {
       return cacDong.map((d, vi) => {
@@ -937,6 +1144,7 @@
 
     $("nut-luu").addEventListener("click", luuPhieu);
     $("nut-huy-phieu").addEventListener("click", huyPhieu);
+    $("nut-cap-nhat").addEventListener("click", capNhatGiaHienTai);
     $("nut-dong").addEventListener("click", () => hopPhieu.close());
 
     // Mở trang là tải danh sách ngay

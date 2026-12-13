@@ -13,9 +13,11 @@ co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
 from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
 from nghiep_vu.hang_hoa import SanPham, DonViChuyenDoi, luu_san_pham_moi
 from nghiep_vu.bang_gia import dat_gia_don_vi
+from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
+from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu
 from nghiep_vu.phieu_ban import (
     PhieuBan, DongPhieuBan, luu_phieu_ban_moi, luu_sua_phieu_ban, doc_phieu_ban, tim_kiem_phieu_ban, huy_phieu_ban,
-    tim_san_pham_de_ban,
+    tim_san_pham_de_ban, doc_gia_von_cac_san_pham,
 )
 
 BAN_LE = 2   # mã bảng giá bán lẻ (bảng mặc định thứ hai)
@@ -308,5 +310,21 @@ kiem_tra("từ khóa không khớp thì rỗng", tim_ban("không có gì") == []
 chay_sql("UPDATE san_pham SET dang_ban = 0 WHERE id = ?", (sp_b.id,))
 kiem_tra("sản phẩm ngừng bán (bỏ tick Đang bán) thì không tìm ra để bán",
          [s["san_pham_id"] for s in tim_ban("nước")] == [sp_a.id])
+
+# ---------------------------------------------------------------- Giá vốn và gợi ý nhập gần nhất cho dòng hàng
+ncc = DoiTac("Công ty ABC", ma_doi_tac="NCCA01", la_nha_cung_cap=True)
+luu_doi_tac_moi(ncc)
+phieu_nhap_b = PhieuNhap(ncc.id, [DongPhieuNhap(sp_b.id, 10, "chai", 1, 8000)])
+luu_phieu_moi(phieu_nhap_b, datetime(2026, 11, 20, 8, 0))
+doi_trang_thai_phieu(phieu_nhap_b.id, "hoan_thanh", datetime(2026, 11, 20, 9, 0))
+ket_noi = mo_ket_noi()
+gia_von_cac_sp = doc_gia_von_cac_san_pham(ket_noi, [sp_b.id, sp_a.id, 999])
+ket_noi.close()
+kiem_tra("giá vốn bình quân của B là 8.000 và có gợi ý nhập gần nhất từ Công ty ABC",
+         abs(gia_von_cac_sp[sp_b.id]["gia_von"] - 8000) < 1e-6
+         and gia_von_cac_sp[sp_b.id]["goi_y"]["ten_nha_cung_cap"] == "Công ty ABC")
+kiem_tra("sản phẩm chưa nhập hàng thì giá vốn và gợi ý để trống",
+         gia_von_cac_sp[sp_a.id]["gia_von"] is None and gia_von_cac_sp[sp_a.id]["goi_y"] is None)
+kiem_tra("id không tồn tại cũng trả về mục trống, không báo lỗi", gia_von_cac_sp[999] == {"gia_von": None, "goi_y": None})
 
 print("\nTất cả kiểm thử đều đạt.")

@@ -803,3 +803,17 @@ def tim_san_pham_de_ban(tu_khoa: str = ""):
         return phieu_ban.tim_san_pham_de_ban(ket_noi, tu_khoa)
     finally:
         ket_noi.close()
+
+
+# Giá vốn bình quân và gợi ý nhập gần nhất của các sản phẩm trong dòng hàng phiếu bán:
+# /ban-hang/gia-von?san_pham_ids=1,2,3
+# Trả về {"1": {"gia_von": ..., "goi_y": ...}, ...}; sản phẩm chưa nhập hàng thì hai giá trị để trống (null).
+@app.get("/ban-hang/gia-von")
+def api_gia_von_cho_ban_hang(san_pham_ids: str = ""):
+    # Chỉ lấy các id là số, bỏ qua chữ lạ
+    cac_id = [int(phan) for phan in (p.strip() for p in san_pham_ids.split(",")) if phan.isdigit()]
+    ket_noi = mo_ket_noi()
+    try:
+        return phieu_ban.doc_gia_von_cac_san_pham(ket_noi, cac_id)
+    finally:
+        ket_noi.close()
