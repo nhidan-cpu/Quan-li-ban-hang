@@ -703,7 +703,11 @@ class DongPhieuBanNhap(BaseModel):
     san_pham_id: int
     so_luong: float | None = None
     ten_don_vi: str = ""
+    # don_gia: có số là giá gõ tay (dòng ra khỏi khối định mức). Để trống (null) là giá bảng giá:
+    # dòng đã lưu giữ giá bảng giá cũ, dòng mới lấy giá hiện tại.
     don_gia: float | None = None
+    # true là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
+    lam_moi_gia: bool = False
 
 # Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
 # Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
@@ -718,6 +722,11 @@ class PhieuBanNhap(BaseModel):
     # là thay toàn bộ dòng hàng của phiếu bằng danh sách này.
     cac_dong: list[DongPhieuBanNhap] | None = None
 
+    # id các bảng định mức đang tick "không áp dụng" (khối vẫn giữ nhưng không giảm giá)
+    cac_khoi_khong_ap_dung: list[int] | None = None
+    # true là làm mới cả các mức định mức theo bảng định mức hiện tại (nút Cập nhật)
+    lam_moi_dinh_muc: bool = False
+
 # Đọc lại một phiếu bán (kèm mã và tên khách hàng) để trả về sau khi thêm, sửa hoặc hủy
 def doc_phieu_ban_de_tra_ve(phieu_id):
     ket_noi = mo_ket_noi()
@@ -731,7 +740,8 @@ def tao_cac_dong_tu_du_lieu(du_lieu):
     if du_lieu.cac_dong is None:
         return None
     return [
-        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia) for d in du_lieu.cac_dong
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
+        for d in du_lieu.cac_dong
     ]
 
 # Tìm kiếm phiếu bán, mới nhất lên trước: /phieu-ban?tu_khoa=abc&trang_thai=dat_hang
@@ -762,6 +772,7 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
         cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+        cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
     try:
         phieu_ban.luu_phieu_ban_moi(phieu)
@@ -776,6 +787,7 @@ def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
         cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+        cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
     try:
         phieu_ban.luu_sua_phieu_ban(phieu)
@@ -815,5 +827,33 @@ def api_gia_von_cho_ban_hang(san_pham_ids: str = ""):
     ket_noi = mo_ket_noi()
     try:
         return phieu_ban.doc_gia_von_cac_san_pham(ket_noi, cac_id)
+    finally:
+        ket_noi.close()
+
+
+# Hình dạng khi xin tính thử các dòng hàng của phiếu bán: giống lúc lưu phiếu, thêm phieu_id của phiếu đang sửa
+# (để giữ ảnh chụp cũ của các dòng đã lưu; để trống nếu là phiếu mới)
+class TinhDongHangNhap(BaseModel):
+    phieu_id: int | None = None
+    cac_dong: list[DongPhieuBanNhap] = []
+    cac_khoi_khong_ap_dung: list[int] | None = None
+    lam_moi_dinh_muc: bool = False
+
+
+# Tính thử các dòng hàng: giá sau giảm định mức, thành tiền, các khối định mức và tổng thanh toán,
+# đúng như khi lưu phiếu nhưng KHÔNG ghi gì. Trang gọi mỗi khi số lượng, đơn vị hay giá thay đổi.
+@app.post("/ban-hang/tinh-dong-hang")
+def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
+    cac_dong = [
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
+        for d in du_lieu.cac_dong
+    ]
+    ket_noi = mo_ket_noi()
+    try:
+        return phieu_ban.xem_truoc_dong_hang(
+            ket_noi, du_lieu.phieu_id, cac_dong, du_lieu.cac_khoi_khong_ap_dung, du_lieu.lam_moi_dinh_muc
+        )
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
     finally:
         ket_noi.close()

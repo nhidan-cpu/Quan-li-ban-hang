@@ -124,9 +124,9 @@ kiem_tra("mở lại phiếu sau khi đổi bảng giá và tên: vẫn giá và
 # Sửa phiếu: đổi số lượng của A, thêm B ở đầu; các dòng không đụng tới giữ giá cũ
 luu_sua_phieu_ban(PhieuBan(id=p1.id, cac_dong=[
     DongPhieuBan(sp_b.id, 2),
-    DongPhieuBan(sp_a.id, 4, "", 13000),
-    DongPhieuBan(sp_c.id, 1, "thùng", 240000),
-    DongPhieuBan(sp_e.id, 3, "", 5000),
+    DongPhieuBan(sp_a.id, 4),
+    DongPhieuBan(sp_c.id, 1, "thùng"),
+    DongPhieuBan(sp_e.id, 3),
 ]))
 d = doc(p1.id)
 kiem_tra("sửa phiếu: dòng mới B lấy giá hiện tại 10.000 và nằm đầu form",
@@ -139,10 +139,10 @@ kiem_tra("sửa phiếu: dòng thùng không đụng tới vẫn 240.000, tổng
 
 # Xóa trắng đơn giá của A: lấy lại giá bảng giá hiện tại 14.000
 luu_sua_phieu_ban(PhieuBan(id=p1.id, cac_dong=[
-    DongPhieuBan(sp_b.id, 2, "", 10000),
-    DongPhieuBan(sp_a.id, 4, "", None),
-    DongPhieuBan(sp_c.id, 1, "thùng", 240000),
-    DongPhieuBan(sp_e.id, 3, "", 5000),
+    DongPhieuBan(sp_b.id, 2),
+    DongPhieuBan(sp_a.id, 4, "", None, True),
+    DongPhieuBan(sp_c.id, 1, "thùng"),
+    DongPhieuBan(sp_e.id, 3),
 ]))
 d = doc(p1.id)
 kiem_tra("xóa trắng đơn giá: dòng A lấy lại giá hiện tại 14.000, thành tiền 56.000",
@@ -151,10 +151,10 @@ kiem_tra("xóa trắng đơn giá: dòng A lấy lại giá hiện tại 14.000,
 
 # Đổi đơn vị của C từ thùng sang chai: thành dòng mới, lấy giá chai hiện tại 21.000
 luu_sua_phieu_ban(PhieuBan(id=p1.id, cac_dong=[
-    DongPhieuBan(sp_b.id, 2, "", 10000),
-    DongPhieuBan(sp_a.id, 4, "", 14000),
+    DongPhieuBan(sp_b.id, 2),
+    DongPhieuBan(sp_a.id, 4),
     DongPhieuBan(sp_c.id, 2, ""),
-    DongPhieuBan(sp_e.id, 3, "", 5000),
+    DongPhieuBan(sp_e.id, 3),
 ]))
 d = doc(p1.id)
 kiem_tra("đổi đơn vị sang chai: giá chai 21.000, 2 chai = 42.000, hệ số 1",
@@ -164,7 +164,7 @@ kiem_tra("đổi đơn vị sang chai: giá chai 21.000, 2 chai = 42.000, hệ s
 
 # Bỏ dòng khỏi danh sách thì dòng đó bị xóa; không gửi danh sách (None) thì giữ nguyên
 luu_sua_phieu_ban(PhieuBan(id=p1.id, cac_dong=[
-    DongPhieuBan(sp_b.id, 2, "", 10000), DongPhieuBan(sp_a.id, 4, "", 14000), DongPhieuBan(sp_c.id, 2, "", 21000),
+    DongPhieuBan(sp_b.id, 2), DongPhieuBan(sp_a.id, 4), DongPhieuBan(sp_c.id, 2),
 ]))
 kiem_tra("bỏ một dòng khỏi danh sách thì dòng đó bị xóa: còn 3 dòng, tổng 118.000",
          doc(p1.id)["so_dong"] == 3 and doc(p1.id)["tong_thanh_toan"] == 118000)

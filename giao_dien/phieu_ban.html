@@ -118,6 +118,13 @@
     .tong { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; margin-top: 10px; font-size: 16px; }
     .tong strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 
+    /* Khối định mức: dòng note ở đầu khối, các dòng trong khối có vạch xanh bên trái và nền nhẹ */
+    .dau-khoi td { background: #e8f3ee; border-left: 3px solid #0e6655; padding: 7px 10px; }
+    .noi-dung-khoi { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; color: #0e6655; }
+    .tick-khoi { display: flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; font-weight: 400; color: #1d2723; }
+    .trong-khoi td { background: #f4faf7; }
+    .trong-khoi td:first-child { border-left: 3px solid #0e6655; }
+
     /* Dòng chữ nhỏ "Xem gợi ý giá vốn": hiện khi rê chuột vào dòng (màn hình cảm ứng thì luôn hiện) */
     .goi-y-link { display: block; border: 0; background: none; padding: 0; margin-top: 2px; font-size: 12px; color: #0e6655;
       text-decoration: underline; cursor: pointer; visibility: hidden; }
@@ -285,7 +292,7 @@
     <div class="chan-hop">
       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
       <button type="button" class="bot" id="nut-huy-phieu" hidden>Hủy phiếu</button>
-      <button type="button" id="nut-cap-nhat" hidden title="Cập nhật giá các dòng theo bảng giá bán lẻ hiện tại">Cập nhật</button>
+      <button type="button" id="nut-cap-nhat" hidden title="Cập nhật giá và các mức định mức của các dòng theo hiện tại">Cập nhật</button>
       <button type="button" id="nut-dong">Đóng</button>
       <button type="button" class="chinh" id="nut-luu">Lưu</button>
     </div>
@@ -319,6 +326,12 @@
     let giaVonCache = {};        // giá vốn bình quân và gợi ý nhập gần nhất theo id sản phẩm (tải khi cần)
     let luoiSanSang = Promise.resolve();   // đã tải xong các đơn vị bán được hiện nay của các dòng đã lưu
     let nutGoiYDangMo = null;    // nút "Xem gợi ý giá vốn" đang mở khung (null nếu khung đóng)
+    let cacKhoi = [];            // các khối định mức hiện có (từ máy chủ: lúc mở phiếu hoặc lần tính thử gần nhất)
+    let khongApDung = new Set(); // id các bảng định mức đang được tick "không áp dụng" (nhớ trong lúc form còn mở)
+    let lamMoiDinhMuc = false;   // đã bấm Cập nhật: dùng các mức định mức hiện tại thay vì mức đã lưu
+    let henGioTinh = null;       // hẹn giờ chờ người dùng ngừng thao tác mới hỏi máy chủ tính thử
+    let soLanTinh = 0;           // đếm các lần tính thử để bỏ qua kết quả về muộn
+    let canVeLai = false;        // có thay đổi khối đang chờ vẽ lại (vì người dùng đang gõ trong lưới)
 
     // Tên hiển thị của từng loại hình (giống phần nghiệp vụ trên máy chủ)
     const TEN_LOAI_HINH = { nguoi_tieu_dung: "Bán cho người tiêu dùng", ban_si: "Bán sỉ" };
@@ -513,7 +526,7 @@
       cacDong.forEach(capNhatCanhBao);
     }
 
-    // Dòng chữ đỏ nhỏ dưới tên sản phẩm: thiếu giá thì nhắc nhập giá; đơn giá thấp hơn giá vốn của đúng
+    // Dòng chữ đỏ nhỏ dưới tên sản phẩm: thiếu giá thì nhắc nhập giá; đơn giá (sau giảm định mức) thấp hơn giá vốn của đúng
     // đơn vị đang bán (giá vốn đơn vị quy đổi = giá vốn đơn vị chính x hệ số) thì cảnh báo lỗ (chỉ cảnh báo, vẫn lưu được)
     function capNhatCanhBao(dong) {
       if (!dong.oLoi) return;
@@ -685,6 +698,7 @@
         dong.loaiGuiGia = "tay";
       }
       capNhatDong(dong);
+      tinhLai();
     }
 
     // Đổi đơn vị của một dòng: lấy giá bảng giá của đơn vị mới; dòng vẽ lại để hiện hay ẩn các dòng nhỏ
@@ -697,7 +711,9 @@
       dong.donGia = u.gia;
       dong.donGiaBangGia = u.gia;
       dong.loaiGuiGia = "bang_gia";
+      dong.trongKhoi = false;
       veLuoi();
+      tinhLai();
     }
 
     // Điền các lựa chọn của ô chọn đơn vị: các đơn vị bán được hiện nay (đơn vị chính đứng đầu), và
@@ -726,9 +742,195 @@
       capNhatOChonDonVi(dong);
     }
 
-    // Vẽ lại toàn bộ lưới theo cacDong
+    // ---- Khối định mức
+
+    // Mô tả mức giảm của khối, ví dụ "giảm giá 500đ", "giảm giá 5%", "tăng giá 500đ", "giá × 0,95"
+    function moTaMucGiam(khoi) {
+      const so = dinhDangSo(khoi.gia_tri);
+      if (khoi.phep_tinh === "nhan") return `giá × ${so}`;
+      const donVi = khoi.kieu_so === "phan_tram" ? "%" : "đ";
+      return `${khoi.phep_tinh === "tru" ? "giảm giá" : "tăng giá"} ${so}${donVi}`;
+    }
+
+    // Dòng note đầu khối: "A01, B01, C01 · Nước xả COMFORT DÂY: mua đạt 6, nhận giảm giá 500đ"
+    function moTaKhoi(khoi) {
+      let chu = `${khoi.cac_ma.join(", ")} · ${khoi.phan_loai}: mua đạt ${dinhDangSo(khoi.so_luong_dat)}, nhận ${moTaMucGiam(khoi)}`;
+      if (khoi.so_luong_gop > khoi.so_luong_dat) chu += ` (đang mua ${dinhDangSo(khoi.so_luong_gop)})`;
+      if (khongApDung.has(khoi.bang_dinh_muc_id)) chu += " · không áp dụng";
+      return chu;
+    }
+
+    // Xếp các dòng thành danh sách hiển thị: dòng lẻ giữ nguyên chỗ; một khối nằm ở vị trí của dòng đứng đầu của nó
+    // (dòng vừa quét hoặc vừa sửa gần nhất), kèm các dòng của khối nằm liền nhau
+    function sapXepTheoKhoi() {
+      const daXuat = new Set();
+      const ketQua = [];
+      const bangCua = (d) => (d.trongKhoi && cacKhoi.some((k) => k.bang_dinh_muc_id === d.bangId) ? d.bangId : null);
+      for (const dong of cacDong) {
+        if (daXuat.has(dong)) continue;
+        const bang = bangCua(dong);
+        if (bang === null) {
+          ketQua.push({ loai: "dong", dong, trongKhoi: false });
+          daXuat.add(dong);
+          continue;
+        }
+        ketQua.push({ loai: "khoi", khoi: cacKhoi.find((k) => k.bang_dinh_muc_id === bang) });
+        for (const d of cacDong) {
+          if (!daXuat.has(d) && bangCua(d) === bang) {
+            ketQua.push({ loai: "dong", dong: d, trongKhoi: true });
+            daXuat.add(d);
+          }
+        }
+      }
+      return ketQua;
+    }
+
+    // Dòng note ở đầu khối, kèm ô tick "Không áp dụng" (tick thì giữ khối nhưng không giảm giá)
+    function taoDongDauKhoi(khoi) {
+      const tr = document.createElement("tr");
+      tr.className = "dau-khoi";
+      const o = document.createElement("td");
+      o.colSpan = 8;
+      const noiDung = document.createElement("div");
+      noiDung.className = "noi-dung-khoi";
+      const chu = document.createElement("span");
+      chu.textContent = moTaKhoi(khoi);
+      const nhan = document.createElement("label");
+      nhan.className = "tick-khoi";
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.checked = khongApDung.has(khoi.bang_dinh_muc_id);
+      tick.disabled = !luoiChoSua;
+      tick.addEventListener("change", () => {
+        if (tick.checked) khongApDung.add(khoi.bang_dinh_muc_id);
+        else khongApDung.delete(khoi.bang_dinh_muc_id);
+        tinhLaiTuMayChu();
+      });
+      nhan.append(tick, document.createTextNode(" Không áp dụng"));
+      noiDung.append(chu, nhan);
+      o.appendChild(noiDung);
+      tr.appendChild(o);
+      return tr;
+    }
+
+    // Tạo một dòng hàng của lưới
+    function taoDongHang(dong, stt, trongKhoi) {
+      const tr = document.createElement("tr");
+      dong.tr = tr;
+      if (trongKhoi) tr.classList.add("trong-khoi");
+      if (dong.vuaThem) tr.classList.add("vua-them");
+      tr.appendChild(taoO(stt));
+      tr.appendChild(taoO(dong.ma));
+
+      // Tên sản phẩm, dòng đỏ nhỏ báo thiếu giá hoặc giá thấp hơn giá vốn, và chữ nhỏ "Xem gợi ý giá vốn" (rê chuột mới hiện)
+      const oTen = document.createElement("td");
+      oTen.appendChild(document.createTextNode(dong.ten));
+      dong.oLoi = document.createElement("div");
+      dong.oLoi.className = "loi-nho";
+      oTen.appendChild(dong.oLoi);
+      if (luoiChoSua) {
+        const nutGoiY = document.createElement("button");
+        nutGoiY.type = "button";
+        nutGoiY.className = "goi-y-link";
+        nutGoiY.textContent = "Xem gợi ý giá vốn";
+        nutGoiY.addEventListener("click", () => moKhungGoiY(nutGoiY, dong));
+        oTen.appendChild(nutGoiY);
+      }
+      tr.appendChild(oTen);
+
+      // Ô chọn đơn vị
+      const oDvt = document.createElement("td");
+      dong.oDvt = document.createElement("select");
+      dong.oDvt.setAttribute("aria-label", "Đơn vị của " + dong.ten);
+      capNhatOChonDonVi(dong);
+      dong.oDvt.disabled = !luoiChoSua;
+      dong.oDvt.addEventListener("change", () => doiDonVi(dong, dong.oDvt.value));
+      oDvt.appendChild(dong.oDvt);
+      tr.appendChild(oDvt);
+
+      // Số lượng, kèm dòng nhỏ "= 12 chai" cho đơn vị quy đổi
+      const oSl = document.createElement("td");
+      oSl.className = "so";
+      dong.oSoLuong = document.createElement("input");
+      dong.oSoLuong.type = "number";
+      dong.oSoLuong.min = "0";
+      dong.oSoLuong.step = "any";
+      dong.oSoLuong.className = "o-so o-sl";
+      dong.oSoLuong.value = dong.soLuong ?? "";
+      dong.oSoLuong.disabled = !luoiChoSua;
+      dong.oSoLuong.setAttribute("aria-label", "Số lượng của " + dong.ten);
+      dong.oSoLuong.addEventListener("input", () => {
+        dong.soLuong = dong.oSoLuong.value === "" ? null : Number(dong.oSoLuong.value);
+        capNhatDong(dong);
+        tinhLai();
+      });
+      dong.oSoLuong.addEventListener("keydown", (suKien) => {
+        if (suKien.key === "Enter") { suKien.preventDefault(); oQuet.focus(); }
+      });
+      dong.oPhuSoLuong = document.createElement("div");
+      dong.oPhuSoLuong.className = "phu-nho";
+      oSl.append(dong.oSoLuong, dong.oPhuSoLuong);
+      tr.appendChild(oSl);
+
+      // Đơn giá (sửa tay được), kèm dòng nhỏ giá theo đơn vị chính cho đơn vị quy đổi
+      const oGia = document.createElement("td");
+      oGia.className = "so";
+      dong.oGia = document.createElement("input");
+      dong.oGia.type = "text";
+      dong.oGia.inputMode = "decimal";
+      dong.oGia.className = "o-so o-gia";
+      dong.oGia.disabled = !luoiChoSua;
+      dong.oGia.setAttribute("aria-label", "Đơn giá của " + dong.ten);
+      dong.oGia.addEventListener("focus", () => {
+        // Khi bấm vào ô thì hiện số thô để sửa cho dễ
+        dong.vanBanGocGia = dong.donGia === null ? "" : String(dong.donGia).replace(".", ",");
+        dong.oGia.value = dong.vanBanGocGia;
+        dong.oGia.select();
+      });
+      dong.oGia.addEventListener("blur", () => {
+        if (dong.oGia.value !== dong.vanBanGocGia && dong.vanBanGocGia !== undefined) suaGia(dong, dong.oGia.value);
+        dong.vanBanGocGia = undefined;
+        hienGiaTrongO(dong);
+      });
+      dong.oGia.addEventListener("keydown", (suKien) => {
+        if (suKien.key === "Enter") { suKien.preventDefault(); oQuet.focus(); }
+      });
+      dong.oPhuGia = document.createElement("div");
+      dong.oPhuGia.className = "phu-nho";
+      oGia.append(dong.oGia, dong.oPhuGia);
+      tr.appendChild(oGia);
+
+      dong.oThanhTien = taoO("", "so");
+      tr.appendChild(dong.oThanhTien);
+
+      // Nút xóa dòng
+      const oXoa = document.createElement("td");
+      if (luoiChoSua) {
+        const nutXoa = document.createElement("button");
+        nutXoa.type = "button";
+        nutXoa.className = "nut-xoa-dong";
+        nutXoa.textContent = "✕";
+        nutXoa.title = "Xóa dòng này";
+        nutXoa.setAttribute("aria-label", "Xóa dòng " + dong.ten);
+        nutXoa.addEventListener("click", () => {
+          cacDong = cacDong.filter((d) => d !== dong);
+          veLuoi();
+          tinhLai();
+          oQuet.focus();
+        });
+        oXoa.appendChild(nutXoa);
+      }
+      tr.appendChild(oXoa);
+
+      hienGiaTrongO(dong);
+      capNhatDong(dong);
+      return tr;
+    }
+
+    // Vẽ lại toàn bộ lưới: các dòng xếp theo khối (khối nằm ở vị trí dòng đứng đầu của nó), STT đánh lại
     function veLuoi() {
       dongKhungGoiY();
+      canVeLai = false;
       thanLuoi.innerHTML = "";
       if (cacDong.length === 0) {
         thanLuoi.innerHTML = '<tr><td colspan="8" class="trong"></td></tr>';
@@ -738,115 +940,116 @@
         capNhatTong();
         return;
       }
-      cacDong.forEach((dong, viTri) => {
-        const tr = document.createElement("tr");
-        dong.tr = tr;
-        tr.appendChild(taoO(viTri + 1));
-        tr.appendChild(taoO(dong.ma));
-
-        // Tên sản phẩm, dòng đỏ nhỏ báo thiếu giá hoặc giá thấp hơn giá vốn, và chữ nhỏ "Xem gợi ý giá vốn" (rê chuột mới hiện)
-        const oTen = document.createElement("td");
-        oTen.appendChild(document.createTextNode(dong.ten));
-        dong.oLoi = document.createElement("div");
-        dong.oLoi.className = "loi-nho";
-        oTen.appendChild(dong.oLoi);
-        if (luoiChoSua) {
-          const nutGoiY = document.createElement("button");
-          nutGoiY.type = "button";
-          nutGoiY.className = "goi-y-link";
-          nutGoiY.textContent = "Xem gợi ý giá vốn";
-          nutGoiY.addEventListener("click", () => moKhungGoiY(nutGoiY, dong));
-          oTen.appendChild(nutGoiY);
+      const cacPhanTu = sapXepTheoKhoi();
+      // Thứ tự hiển thị cũng là thứ tự lưu: các dòng của một khối nằm liền nhau
+      cacDong = cacPhanTu.filter((x) => x.loai === "dong").map((x) => x.dong);
+      let stt = 0;
+      for (const phanTu of cacPhanTu) {
+        if (phanTu.loai === "khoi") {
+          thanLuoi.appendChild(taoDongDauKhoi(phanTu.khoi));
+        } else {
+          stt += 1;
+          thanLuoi.appendChild(taoDongHang(phanTu.dong, stt, phanTu.trongKhoi));
         }
-        tr.appendChild(oTen);
-
-        // Ô chọn đơn vị
-        const oDvt = document.createElement("td");
-        dong.oDvt = document.createElement("select");
-        dong.oDvt.setAttribute("aria-label", "Đơn vị của " + dong.ten);
-        capNhatOChonDonVi(dong);
-        dong.oDvt.disabled = !luoiChoSua;
-        dong.oDvt.addEventListener("change", () => doiDonVi(dong, dong.oDvt.value));
-        oDvt.appendChild(dong.oDvt);
-        tr.appendChild(oDvt);
-
-        // Số lượng, kèm dòng nhỏ "= 12 chai" cho đơn vị quy đổi
-        const oSl = document.createElement("td");
-        oSl.className = "so";
-        dong.oSoLuong = document.createElement("input");
-        dong.oSoLuong.type = "number";
-        dong.oSoLuong.min = "0";
-        dong.oSoLuong.step = "any";
-        dong.oSoLuong.className = "o-so o-sl";
-        dong.oSoLuong.value = dong.soLuong ?? "";
-        dong.oSoLuong.disabled = !luoiChoSua;
-        dong.oSoLuong.setAttribute("aria-label", "Số lượng của " + dong.ten);
-        dong.oSoLuong.addEventListener("input", () => {
-          dong.soLuong = dong.oSoLuong.value === "" ? null : Number(dong.oSoLuong.value);
-          capNhatDong(dong);
-        });
-        dong.oSoLuong.addEventListener("keydown", (suKien) => {
-          if (suKien.key === "Enter") { suKien.preventDefault(); oQuet.focus(); }
-        });
-        dong.oPhuSoLuong = document.createElement("div");
-        dong.oPhuSoLuong.className = "phu-nho";
-        oSl.append(dong.oSoLuong, dong.oPhuSoLuong);
-        tr.appendChild(oSl);
-
-        // Đơn giá (sửa tay được), kèm dòng nhỏ giá theo đơn vị chính cho đơn vị quy đổi
-        const oGia = document.createElement("td");
-        oGia.className = "so";
-        dong.oGia = document.createElement("input");
-        dong.oGia.type = "text";
-        dong.oGia.inputMode = "decimal";
-        dong.oGia.className = "o-so o-gia";
-        dong.oGia.disabled = !luoiChoSua;
-        dong.oGia.setAttribute("aria-label", "Đơn giá của " + dong.ten);
-        dong.oGia.addEventListener("focus", () => {
-          // Khi bấm vào ô thì hiện số thô để sửa cho dễ
-          dong.vanBanGocGia = dong.donGia === null ? "" : String(dong.donGia).replace(".", ",");
-          dong.oGia.value = dong.vanBanGocGia;
-          dong.oGia.select();
-        });
-        dong.oGia.addEventListener("blur", () => {
-          if (dong.oGia.value !== dong.vanBanGocGia && dong.vanBanGocGia !== undefined) suaGia(dong, dong.oGia.value);
-          dong.vanBanGocGia = undefined;
-          hienGiaTrongO(dong);
-        });
-        dong.oGia.addEventListener("keydown", (suKien) => {
-          if (suKien.key === "Enter") { suKien.preventDefault(); oQuet.focus(); }
-        });
-        dong.oPhuGia = document.createElement("div");
-        dong.oPhuGia.className = "phu-nho";
-        oGia.append(dong.oGia, dong.oPhuGia);
-        tr.appendChild(oGia);
-
-        dong.oThanhTien = taoO("", "so");
-        tr.appendChild(dong.oThanhTien);
-
-        // Nút xóa dòng
-        const oXoa = document.createElement("td");
-        if (luoiChoSua) {
-          const nutXoa = document.createElement("button");
-          nutXoa.type = "button";
-          nutXoa.className = "nut-xoa-dong";
-          nutXoa.textContent = "✕";
-          nutXoa.title = "Xóa dòng này";
-          nutXoa.setAttribute("aria-label", "Xóa dòng " + dong.ten);
-          nutXoa.addEventListener("click", () => {
-            cacDong = cacDong.filter((d) => d !== dong);
-            veLuoi();
-            oQuet.focus();
-          });
-          oXoa.appendChild(nutXoa);
-        }
-        tr.appendChild(oXoa);
-
-        hienGiaTrongO(dong);
-        capNhatDong(dong);
-        thanLuoi.appendChild(tr);
-      });
+      }
       capNhatTong();
+    }
+
+    // Người dùng đang gõ trong một ô của lưới (số lượng, đơn giá, ĐVT)?
+    function oNhapTrongLuoiDangFocus() {
+      const o = document.activeElement;
+      return !!o && $("khung-luoi").contains(o) && (o.tagName === "SELECT" || (o.tagName === "INPUT" && o.type !== "checkbox"));
+    }
+
+    // Vẽ lại lưới sau khi có kết quả tính. Nếu người dùng đang gõ trong lưới thì chỉ cập nhật các con số tại chỗ
+    // (để không mất con trỏ), việc xếp lại thành khối chờ đến khi người dùng rời ô.
+    function veLuoiNeuCan() {
+      if (oNhapTrongLuoiDangFocus()) {
+        for (const dong of cacDong) {
+          if (dong.oGia && document.activeElement !== dong.oGia) hienGiaTrongO(dong);
+          if (dong.oThanhTien) capNhatDong(dong);
+        }
+        canVeLai = true;
+        capNhatTong();
+      } else {
+        veLuoi();
+      }
+    }
+
+    // Rời khỏi ô trong lưới (Enter, bấm ra ngoài...): nếu có khối đang chờ vẽ lại thì vẽ ngay
+    $("khung-luoi").addEventListener("focusout", () => {
+      setTimeout(() => { if (canVeLai && !oNhapTrongLuoiDangFocus()) veLuoi(); }, 0);
+    });
+
+    // ---- Tính thử khối định mức ở máy chủ
+
+    // Một dòng của lưới ở dạng gửi cho máy chủ:
+    // - giá gõ tay (dòng mới gõ tay, hoặc dòng đã lưu vốn là giá tay): gửi đúng số đó;
+    // - dòng đã lưu không đụng tới giá: gửi null (máy chủ giữ giá bảng giá cũ);
+    // - dòng mới, đổi đơn vị, xóa trắng giá hoặc vừa Cập nhật: gửi null kèm lam_moi_gia (lấy giá hiện tại).
+    function dongGui(d) {
+      return {
+        san_pham_id: d.san_pham_id,
+        so_luong: d.soLuong,
+        ten_don_vi: d.laChinh ? "" : d.tenDonVi,
+        don_gia: (d.loaiGuiGia === "tay" || (d.loaiGuiGia === "giu" && d.giaSuaTay)) ? d.donGia : null,
+        lam_moi_gia: d.loaiGuiGia === "bang_gia",
+      };
+    }
+
+    // Hỏi máy chủ tính thử các dòng: giá sau giảm, thành tiền, khối định mức. Chỉ gửi các dòng đã hợp lệ
+    // (số lượng lớn hơn 0 và đã có giá); dòng chưa hợp lệ giữ nguyên số đang hiện.
+    async function tinhLaiTuMayChu() {
+      if (!luoiChoSua || $("khung-hang-ban").hidden) return;
+      const lan = ++soLanTinh;
+      const hopLe = cacDong.filter((d) => d.soLuong > 0 && d.donGia !== null);
+      if (hopLe.length === 0) {
+        cacKhoi = [];
+        cacDong.forEach((d) => { d.trongKhoi = false; d.bangId = null; });
+        veLuoiNeuCan();
+        return;
+      }
+      try {
+        const phanHoi = await fetch("/ban-hang/tinh-dong-hang", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phieu_id: phieuDangMo ? phieuDangMo.id : null,
+            cac_dong: hopLe.map(dongGui),
+            cac_khoi_khong_ap_dung: [...khongApDung],
+            lam_moi_dinh_muc: lamMoiDinhMuc,
+          }),
+        });
+        const ketQua = await phanHoi.json();
+        // Kết quả của một lần tính cũ (đã có lần tính mới hơn) thì bỏ qua
+        if (lan !== soLanTinh) return;
+        if (!phanHoi.ok) {
+          $("thong-bao-quet").textContent = typeof ketQua.detail === "string" ? ketQua.detail : "Không tính được định mức.";
+          return;
+        }
+        // Cập nhật từng dòng theo kết quả; dòng không có trong kết quả thì không thuộc khối nào
+        const theoSanPham = new Map(ketQua.cac_dong.map((r) => [r.san_pham_id, r]));
+        for (const dong of cacDong) {
+          const r = theoSanPham.get(dong.san_pham_id);
+          if (!r) { dong.trongKhoi = false; dong.bangId = null; continue; }
+          dong.donGia = r.don_gia;
+          dong.donGiaBangGia = r.don_gia_bang_gia;
+          dong.giaSuaTay = r.gia_sua_tay;
+          dong.bangId = r.bang_dinh_muc_id;
+          dong.trongKhoi = r.trong_khoi;
+        }
+        cacKhoi = ketQua.cac_khoi;
+        $("thong-bao-quet").textContent = "";
+        veLuoiNeuCan();
+      } catch (loi) {
+        $("thong-bao-quet").textContent = "Không kết nối được máy chủ để tính định mức.";
+      }
+    }
+
+    // Chờ 0,12 giây sau lần thay đổi cuối rồi mới hỏi máy chủ (gõ liên tục thì không hỏi từng phím)
+    function tinhLai() {
+      clearTimeout(henGioTinh);
+      henGioTinh = setTimeout(tinhLaiTuMayChu, 120);
     }
 
     // ---------------------------------------------------------------- Ô quét và tìm sản phẩm
@@ -864,7 +1067,8 @@
     }
 
     // Thêm một sản phẩm vào lưới: đã có dòng thì cộng 1 vào số lượng, chưa có thì thêm dòng mới (số lượng 1,
-    // đơn vị chính, giá bảng giá bán lẻ). Dòng vừa thêm hoặc vừa cộng được đẩy lên đầu form. Con trỏ ở lại ô quét.
+    // đơn vị chính, giá bảng giá bán lẻ). Dòng vừa thêm hoặc vừa cộng được đẩy lên đầu form (cả khối của nó nếu có).
+    // Con trỏ ở lại ô quét.
     function themSanPham(sp) {
       const vi = cacDong.findIndex((d) => d.san_pham_id === sp.san_pham_id);
       let dong;
@@ -877,16 +1081,20 @@
           san_pham_id: sp.san_pham_id, ma: sp.ma_san_pham, ten: sp.ten_san_pham, tenDonViChinh: sp.don_vi_chinh,
           tenDonVi: chinh.ten_don_vi, laChinh: true, heSo: 1, soLuong: 1,
           donGia: chinh.gia, donGiaBangGia: chinh.gia, loaiGuiGia: "bang_gia", cacDonVi: sp.cac_don_vi,
+          giaSuaTay: false, bangId: null, trongKhoi: false,
         };
       }
+      // Nháy sáng dòng vừa thêm khoảng 1,2 giây (kể cả khi lưới được vẽ lại ngay sau đó)
+      dong.vuaThem = true;
+      setTimeout(() => { dong.vuaThem = false; }, 1300);
       cacDong.unshift(dong);
       veLuoi();
-      dong.tr.classList.add("vua-them");
       $("khung-luoi").scrollTop = 0;
       oQuet.value = "";
       dongGoiYSanPham();
       oQuet.focus();
-      // Tải giá vốn của sản phẩm (nếu chưa có) để cảnh báo giá bán thấp hơn giá vốn
+      // Hỏi máy chủ khối định mức; tải giá vốn của sản phẩm (nếu chưa có) để cảnh báo giá bán thấp hơn giá vốn
+      tinhLai();
       taiGiaVon([sp.san_pham_id]);
     }
 
@@ -950,11 +1158,12 @@
 
     // ---------------------------------------------------------------- Nút Cập nhật
 
-    // Đưa giá mọi dòng về giá bảng giá bán lẻ hiện tại (giá sửa tay cũng về giá bảng giá). Chưa lưu: bấm Lưu mới ghi lại.
+    // Đưa giá mọi dòng về giá bảng giá bán lẻ hiện tại (giá sửa tay cũng về giá bảng giá) và dùng các mức định mức
+    // hiện tại thay cho mức đã lưu. Chưa lưu: bấm Lưu mới ghi lại.
     // Dòng nào đơn vị đã không còn bán được thì giữ nguyên và được nêu tên.
     async function capNhatGiaHienTai() {
       if (cacDong.length === 0) return;
-      if (!confirm("Cập nhật giá của tất cả các dòng theo bảng giá bán lẻ hiện tại?\nGiá bạn đã sửa tay cũng sẽ về giá bảng giá.")) return;
+      if (!confirm("Cập nhật giá và các mức định mức của tất cả các dòng theo hiện tại?\nGiá bạn đã sửa tay cũng sẽ về giá bảng giá.")) return;
       // Đợi tải xong các đơn vị bán được hiện nay của các dòng đã lưu
       await luoiSanSang;
       let soDong = 0;
@@ -967,13 +1176,16 @@
         dong.loaiGuiGia = "bang_gia";
         soDong++;
       }
-      // Giá vốn cũng lấy lại cho mới, rồi vẽ lại lưới
+      lamMoiDinhMuc = true;
+      // Giá vốn cũng lấy lại cho mới; máy chủ tính lại khối và giá theo các mức hiện tại
       giaVonCache = {};
+      clearTimeout(henGioTinh);
+      await tinhLaiTuMayChu();
       veLuoi();
       await taiGiaVon(cacDong.map((d) => d.san_pham_id));
       const ketQua = $("ket-qua-cap-nhat");
       ketQua.hidden = false;
-      ketQua.textContent = `Đã cập nhật giá ${soDong} dòng theo bảng giá bán lẻ hiện tại (chưa lưu, bấm Lưu để ghi lại).`
+      ketQua.textContent = `Đã cập nhật giá và các mức định mức của ${soDong} dòng theo hiện tại (chưa lưu, bấm Lưu để ghi lại).`
         + (khongCapNhat.length > 0 ? ` Không cập nhật được: ${khongCapNhat.join("; ")}.` : "");
     }
 
@@ -985,6 +1197,7 @@
         san_pham_id: d.san_pham_id, ma: d.ma_san_pham, ten: d.ten_san_pham, tenDonViChinh: d.ten_don_vi_chinh,
         tenDonVi: d.ten_don_vi, laChinh: d.la_don_vi_chinh, heSo: d.he_so_quy_doi, soLuong: d.so_luong,
         donGia: d.don_gia, donGiaBangGia: d.don_gia_bang_gia, loaiGuiGia: "giu", cacDonVi: [],
+        giaSuaTay: d.gia_sua_tay, bangId: d.bang_dinh_muc_id, trongKhoi: d.trong_khoi,
       };
     }
 
@@ -1025,6 +1238,13 @@
       $("ket-qua-cap-nhat").hidden = true;
       luoiChoSua = choSua;
       cacDong = laMoi ? [] : phieu.cac_dong.map(dongTuMayChu);
+      // Khối đã lưu của phiếu và các ô tick "không áp dụng" đã lưu
+      cacKhoi = laMoi ? [] : (phieu.cac_khoi || []);
+      khongApDung = new Set(cacKhoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id));
+      lamMoiDinhMuc = false;
+      canVeLai = false;
+      clearTimeout(henGioTinh);
+      soLanTinh++;
       giaVonCache = {};
       dongKhungGoiY();
       oQuet.value = "";
@@ -1055,18 +1275,11 @@
     // ---------------------------------------------------------------- Lưu và hủy phiếu
 
     // Gom các dòng của lưới thành danh sách gửi máy chủ. Dòng sai thì báo lỗi kèm số thứ tự dòng.
-    // don_gia: dòng đã lưu chưa đụng tới giá thì gửi giá cũ; dòng mới, đổi đơn vị, xóa trắng giá hoặc vừa Cập nhật thì gửi null
-    // (máy chủ lấy giá bảng giá hiện tại); giá người dùng gõ thì gửi đúng số đó.
     function gomCacDongDeLuu() {
       return cacDong.map((d, vi) => {
         if (!(d.soLuong > 0)) throw new Error(`Dòng ${vi + 1} (${d.ten}): số lượng phải lớn hơn 0.`);
         if (d.donGia === null) throw new Error(`Dòng ${vi + 1} (${d.ten}): chưa có đơn giá, hãy nhập đơn giá.`);
-        return {
-          san_pham_id: d.san_pham_id,
-          so_luong: d.soLuong,
-          ten_don_vi: d.laChinh ? "" : d.tenDonVi,
-          don_gia: d.loaiGuiGia === "bang_gia" ? null : d.donGia,
-        };
+        return dongGui(d);
       });
     }
 
@@ -1081,6 +1294,8 @@
         // Loại hình chỉ có ý nghĩa khi tạo phiếu; máy chủ bỏ qua khi sửa
         loai_hinh: loaiHinh,
         cac_dong: null,
+        cac_khoi_khong_ap_dung: [...khongApDung],
+        lam_moi_dinh_muc: lamMoiDinhMuc,
       };
       // Phiếu bán cho người tiêu dùng gửi kèm dòng hàng; phiếu sỉ chưa có dòng hàng nên không gửi
       if (loaiHinh === "nguoi_tieu_dung") {

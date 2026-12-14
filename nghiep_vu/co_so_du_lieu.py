@@ -205,6 +205,25 @@ def tao_bang():
             UNIQUE (phieu_ban_id, san_pham_id)
         );
 
+        -- Ảnh chụp của từng khối định mức trong phiếu bán (chỉ có khi khối đã đạt mức). Lưu đủ các mức của
+        -- bảng định mức tại thời điểm đó nên sau này đổi bảng định mức thì phiếu cũ không đổi.
+        -- bang_dinh_muc_id không đặt khóa ngoại vì bảng định mức có thể bị xóa sau này.
+        CREATE TABLE IF NOT EXISTS khoi_dinh_muc_phieu_ban (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            phieu_ban_id INTEGER NOT NULL REFERENCES phieu_ban(id),
+            bang_dinh_muc_id INTEGER NOT NULL,
+            nhan_hang TEXT NOT NULL,
+            phan_loai TEXT NOT NULL,
+            cac_cong_thuc TEXT NOT NULL,
+            so_luong_gop REAL NOT NULL,
+            so_luong_dat REAL NOT NULL,
+            phep_tinh TEXT NOT NULL,
+            kieu_so TEXT NOT NULL,
+            gia_tri REAL NOT NULL,
+            khong_ap_dung INTEGER NOT NULL DEFAULT 0 CHECK (khong_ap_dung IN (0, 1)),
+            UNIQUE (phieu_ban_id, bang_dinh_muc_id)
+        );
+
         -- Tạo sẵn 3 bộ đếm mã (sản phẩm, nhà cung cấp, khách hàng) bắt đầu từ 0, đã có rồi thì bỏ qua
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
@@ -229,6 +248,23 @@ def tao_bang():
             """ALTER TABLE phieu_ban ADD COLUMN loai_hinh TEXT NOT NULL DEFAULT 'nguoi_tieu_dung'
                CHECK (loai_hinh IN ('nguoi_tieu_dung', 'ban_si'))"""
         )
+
+
+    # Bảng dòng hàng phiếu bán tạo từ trước chưa có hai cột này thì thêm vào (dữ liệu cũ giữ nguyên).
+    # gia_sua_tay: 1 là giá do người dùng gõ tay (dòng không bị định mức đụng tới).
+    # bang_dinh_muc_id: bảng định mức mà dòng thuộc về lúc lưu (để trống nếu không thuộc bảng nào).
+    cac_cot_dong = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(chi_tiet_phieu_ban)")]
+    if "gia_sua_tay" not in cac_cot_dong:
+        ket_noi.execute(
+            "ALTER TABLE chi_tiet_phieu_ban ADD COLUMN gia_sua_tay INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (gia_sua_tay IN (0, 1))"
+        )
+        # Dòng cũ có giá khác giá bảng giá (hoặc lúc đó chưa có giá bảng giá) là giá gõ tay
+        ket_noi.execute(
+            "UPDATE chi_tiet_phieu_ban SET gia_sua_tay = 1 WHERE don_gia_bang_gia IS NULL OR don_gia <> don_gia_bang_gia"
+        )
+    if "bang_dinh_muc_id" not in cac_cot_dong:
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN bang_dinh_muc_id INTEGER")
 
     # Lưu thay đổi vào file rồi đóng kết nối
     ket_noi.commit()
