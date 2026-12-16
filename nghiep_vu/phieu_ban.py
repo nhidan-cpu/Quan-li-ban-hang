@@ -677,7 +677,8 @@ def tim_san_pham_de_ban(ket_noi, tu_khoa, so_ket_qua_toi_da=20):
         "SELECT san_pham_id, ma_don_vi, ten_don_vi, he_so_quy_doi FROM don_vi_chuyen_doi ORDER BY rowid"
     ):
         don_vi_quy_doi.setdefault(dong["san_pham_id"], []).append(dong)
-        ma_don_vi.setdefault(dong["san_pham_id"], []).append(dong["ma_don_vi"])
+        if dong["ma_don_vi"]:    # mã đơn vị có thể để trống
+            ma_don_vi.setdefault(dong["san_pham_id"], []).append(dong["ma_don_vi"])
 
     # Giá của mọi đơn vị trong bảng giá bán lẻ: {(id sản phẩm, tên đơn vị quy đổi hoặc "" là đơn vị chính): (giá, không bán)}
     bang_gia = {}

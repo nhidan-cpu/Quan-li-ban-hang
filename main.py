@@ -117,7 +117,7 @@ def xem_hang_hoa(san_pham_id: int):
 
 # Hình dạng của một dòng đơn vị chuyển đổi khi gửi lên
 class DonViChuyenDoiNhap(BaseModel):
-    ma_don_vi: str
+    ma_don_vi: str = ""    # mã đơn vị có thể để trống
     ten_don_vi: str
     he_so_quy_doi: float
 
@@ -132,7 +132,11 @@ class SanPhamNhap(BaseModel):
     nhan_hang: str = ""
     phan_loai: str = ""
     dinh_muc_ton: float = 0
-    thue_suat: str = ""
+    thue_suat: str = ""    # 5%, 8%, 10%, KCT, KKKNT, Khác hoặc trống
+    tinh_chat: str = "hang_hoa"    # hang_hoa, dich_vu hoặc combo
+    # Khối lượng của một đơn vị chính: giá trị + đơn vị (mg, g, lạng, kg, yến, tạ, tấn); máy chủ tự quy đổi ra kg
+    khoi_luong_gia_tri: float | None = None
+    khoi_luong_don_vi: str = ""
 
 
 # Đổi dữ liệu gửi lên thành object SanPham của phần nghiệp vụ.
@@ -143,7 +147,7 @@ def tao_san_pham_tu_du_lieu(du_lieu, san_pham_id=None):
         don_vi_tinh_chinh=du_lieu.don_vi_tinh_chinh,
         ma_san_pham=list(du_lieu.ma_san_pham),
         don_vi_chuyen_doi=[
-            hang_hoa.DonViChuyenDoi(dv.ma_don_vi, dv.ten_don_vi, dv.he_so_quy_doi)
+            hang_hoa.DonViChuyenDoi(dv.ma_don_vi or "", dv.ten_don_vi, dv.he_so_quy_doi)
             for dv in du_lieu.don_vi_chuyen_doi
         ],
         dang_ban=du_lieu.dang_ban,
@@ -151,6 +155,9 @@ def tao_san_pham_tu_du_lieu(du_lieu, san_pham_id=None):
         phan_loai=du_lieu.phan_loai,
         dinh_muc_ton=du_lieu.dinh_muc_ton,
         thue_suat=du_lieu.thue_suat,
+        tinh_chat=du_lieu.tinh_chat,
+        khoi_luong_gia_tri=du_lieu.khoi_luong_gia_tri,
+        khoi_luong_don_vi=du_lieu.khoi_luong_don_vi,
         id=san_pham_id,
     )
 
@@ -176,6 +183,16 @@ def sua_hang_hoa(san_pham_id: int, du_lieu: SanPhamNhap):
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     return san_pham
+
+
+# Xóa cứng một sản phẩm. Sản phẩm đã phát sinh nhập, bán... thì báo lỗi 400 "Không thể xóa dữ liệu đã phát sinh."
+@app.delete("/hang-hoa/{san_pham_id}")
+def xoa_hang_hoa(san_pham_id: int):
+    try:
+        hang_hoa.xoa_san_pham(san_pham_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"da_xoa": san_pham_id}
 
 
 # ---------------------------------------------------------------------------

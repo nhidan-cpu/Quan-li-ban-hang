@@ -9,6 +9,27 @@ from pathlib import Path
 DUONG_DAN_CSDL = Path(__file__).parent.parent / "du_lieu" / "ban_hang.db"
 
 
+# Các mức thuế suất chọn được (dropdown). Ô trống nghĩa là chưa chọn.
+THUE_SUAT_HOP_LE = ["5%", "8%", "10%", "KCT", "KKKNT", "Khác"]
+
+
+def chuan_hoa_thue_suat(gia_tri):
+    """Đưa một giá trị thuế suất về đúng một mức trong THUE_SUAT_HOP_LE (không phân biệt hoa thường,
+    "10" hay "10 %" đều thành "10%"). Trống thì trả về "". Không nhận ra được thì trả về None."""
+    chu = str(gia_tri or "").strip().replace(" ", "")
+    if chu == "":
+        return ""
+    for muc in THUE_SUAT_HOP_LE:
+        if chu.lower() == muc.lower():
+            return muc
+    if chu.lower() == "khac":    # gõ không dấu
+        return "Khác"
+    so = chu[:-1] if chu.endswith("%") else chu    # bỏ đúng một dấu % ở cuối (nếu có)
+    if so in ("5", "8", "10"):
+        return so + "%"
+    return None
+
+
 def mo_ket_noi():
     """Mở kết nối đến file dữ liệu. Nơi nào cần đọc/ghi dữ liệu thì gọi hàm này."""
     # Mở file dữ liệu (chưa có thì tự tạo)
@@ -33,7 +54,14 @@ def tao_bang():
             nhan_hang TEXT NOT NULL DEFAULT '',
             phan_loai TEXT NOT NULL DEFAULT '',
             dinh_muc_ton REAL NOT NULL DEFAULT 0,
-            thue_suat TEXT NOT NULL DEFAULT ''
+            thue_suat TEXT NOT NULL DEFAULT '',
+            -- Tính chất: hàng hóa, dịch vụ hoặc combo
+            tinh_chat TEXT NOT NULL DEFAULT 'hang_hoa' CHECK (tinh_chat IN ('hang_hoa', 'dich_vu', 'combo')),
+            -- Khối lượng của MỘT đơn vị chính: giữ giá trị và đơn vị người dùng nhập, kèm số đã quy đổi sang kg.
+            -- Để trống (NULL) nghĩa là chưa khai báo khối lượng.
+            khoi_luong_gia_tri REAL,
+            khoi_luong_don_vi TEXT NOT NULL DEFAULT '',
+            khoi_luong_kg REAL
         );
 
         -- Danh sách barcode của đơn vị chính. PRIMARY KEY ở cột "ma" để không mã nào bị trùng
@@ -42,9 +70,11 @@ def tao_bang():
             san_pham_id INTEGER NOT NULL REFERENCES san_pham(id)
         );
 
-        -- Đơn vị chuyển đổi (thùng, lốc...): mỗi đơn vị có đúng 1 mã, không được trùng
+        -- Đơn vị chuyển đổi (thùng, lốc...). Mã đơn vị có thể để trống (lưu NULL); có mã thì không được trùng
+        -- (SQLite cho phép nhiều dòng NULL nhưng không cho 2 mã thật giống nhau).
         CREATE TABLE IF NOT EXISTS don_vi_chuyen_doi (
-            ma_don_vi TEXT PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_don_vi TEXT UNIQUE,
             san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
             ten_don_vi TEXT NOT NULL,
             he_so_quy_doi REAL NOT NULL CHECK (he_so_quy_doi > 0)
@@ -265,6 +295,46 @@ def tao_bang():
         )
     if "bang_dinh_muc_id" not in cac_cot_dong:
         ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN bang_dinh_muc_id INTEGER")
+
+    # Bảng sản phẩm tạo từ trước chưa có các cột tính chất và khối lượng thì thêm vào (dữ liệu cũ giữ nguyên).
+    # Sản phẩm cũ tự thành "hàng hóa", chưa có khối lượng.
+    cac_cot_sp = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(san_pham)")]
+    if "tinh_chat" not in cac_cot_sp:
+        ket_noi.execute(
+            """ALTER TABLE san_pham ADD COLUMN tinh_chat TEXT NOT NULL DEFAULT 'hang_hoa'
+               CHECK (tinh_chat IN ('hang_hoa', 'dich_vu', 'combo'))"""
+        )
+    if "khoi_luong_gia_tri" not in cac_cot_sp:
+        ket_noi.execute("ALTER TABLE san_pham ADD COLUMN khoi_luong_gia_tri REAL")
+        ket_noi.execute("ALTER TABLE san_pham ADD COLUMN khoi_luong_don_vi TEXT NOT NULL DEFAULT ''")
+        ket_noi.execute("ALTER TABLE san_pham ADD COLUMN khoi_luong_kg REAL")
+
+    # Thuế suất giờ chọn trong danh sách cố định. Giá trị cũ gõ tay đưa về đúng mức nếu nhận ra được
+    # (10, 10% -> 10%; kct -> KCT...), còn lại đổi thành "Khác". Ô trống vẫn để trống.
+    for dong in ket_noi.execute("SELECT DISTINCT thue_suat FROM san_pham WHERE thue_suat <> ''").fetchall():
+        cu = dong["thue_suat"]
+        moi = chuan_hoa_thue_suat(cu) or "Khác"
+        if moi != cu:
+            ket_noi.execute("UPDATE san_pham SET thue_suat = ? WHERE thue_suat = ?", (moi, cu))
+
+    # Bảng đơn vị chuyển đổi tạo từ trước dùng mã đơn vị làm khóa chính (bắt buộc có mã).
+    # Dựng lại với khóa id riêng để mã được để trống; giữ nguyên dữ liệu và thứ tự.
+    cac_cot_dv = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(don_vi_chuyen_doi)")]
+    if "id" not in cac_cot_dv:
+        ket_noi.executescript("""
+            ALTER TABLE don_vi_chuyen_doi RENAME TO don_vi_chuyen_doi_cu;
+            CREATE TABLE don_vi_chuyen_doi (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ma_don_vi TEXT UNIQUE,
+                san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+                ten_don_vi TEXT NOT NULL,
+                he_so_quy_doi REAL NOT NULL CHECK (he_so_quy_doi > 0)
+            );
+            INSERT INTO don_vi_chuyen_doi (ma_don_vi, san_pham_id, ten_don_vi, he_so_quy_doi)
+                SELECT NULLIF(ma_don_vi, ''), san_pham_id, ten_don_vi, he_so_quy_doi
+                FROM don_vi_chuyen_doi_cu ORDER BY rowid;
+            DROP TABLE don_vi_chuyen_doi_cu;
+        """)
 
     # Lưu thay đổi vào file rồi đóng kết nối
     ket_noi.commit()
