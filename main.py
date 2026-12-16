@@ -52,6 +52,11 @@ def trang_phieu_ban():
     return FileResponse(THU_MUC_GIAO_DIEN / "phieu_ban.html")
 
 
+@app.get("/trang/phieu-ban-si")
+def trang_phieu_ban_si():
+    return FileResponse(THU_MUC_GIAO_DIEN / "phieu_ban_si.html")
+
+
 # Trang đối tác ("/trang/doi-tac"): danh sách đối tác có hai tab Nhà cung cấp và Khách hàng.
 # Mở bằng /trang/doi-tac?tab=nha-cung-cap hoặc ?tab=khach-hang để chọn sẵn tab
 @app.get("/trang/doi-tac")
