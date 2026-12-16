@@ -222,13 +222,12 @@ phai_bao_loi("số lượng không phải số", moi(DongPhieuBan(sp_a.id, "abc"
 phai_bao_loi("đơn giá âm", moi(DongPhieuBan(sp_a.id, 1, "", -5)), "không âm")
 phai_bao_loi("đơn giá không phải số", moi(DongPhieuBan(sp_a.id, 1, "", "abc")), "không âm")
 phai_bao_loi("sản phẩm không tồn tại", moi(DongPhieuBan(999, 1)), "không tìm thấy sản phẩm")
-phai_bao_loi("phiếu bán sỉ chưa có dòng hàng",
-             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1)]),
-                                       datetime(2026, 11, 26, 9, 0)), "bán sỉ chưa có dòng hàng")
-p_si = PhieuBan(loai_hinh="ban_si", cac_dong=[])
+p_si = PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1)])
 luu_phieu_ban_moi(p_si, datetime(2026, 11, 26, 9, 30))
-kiem_tra("phiếu bán sỉ không có dòng hàng vẫn lưu được; các lần lỗi không làm tốn mã phiếu (BH261126-0001)",
-         p_si.ma_phieu == "BH261126-0001")
+d_si = doc(p_si.id)
+kiem_tra("phiếu bán sỉ lưu được dòng hàng, không bắt buộc chọn khách; các lần lỗi không làm tốn mã phiếu (BH261126-0001)",
+         p_si.ma_phieu == "BH261126-0001" and d_si["loai_hinh"] == "ban_si" and d_si["so_dong"] == 1
+         and d_si["khach_hang_id"] is None and d_si["ten_khach_hang"] == "")
 kiem_tra("các lần lỗi không để lại phiếu nào: có đúng 6 phiếu", so_phieu() == 6)
 
 # Lỗi khi sửa thì giữ nguyên các dòng cũ
@@ -248,7 +247,7 @@ danh_sach = {p["ma_phieu"]: p for p in tim_kiem_phieu_ban(ket_noi)}
 ket_noi.close()
 kiem_tra("danh sách phiếu có số dòng và tổng thanh toán",
          danh_sach[p1.ma_phieu]["so_dong"] == 3 and danh_sach[p1.ma_phieu]["tong_thanh_toan"] == 118000
-         and danh_sach[p_si.ma_phieu]["so_dong"] == 0 and danh_sach[p_si.ma_phieu]["tong_thanh_toan"] == 0
+         and danh_sach[p_si.ma_phieu]["so_dong"] == 1 and danh_sach[p_si.ma_phieu]["tong_thanh_toan"] == d_si["tong_thanh_toan"]
          and "cac_dong" not in danh_sach[p1.ma_phieu])
 
 # Gửi danh sách rỗng thì xóa hết dòng hàng

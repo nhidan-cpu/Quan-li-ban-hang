@@ -406,8 +406,6 @@ def xem_truoc_dong_hang(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None
 
 def ghi_cac_dong(ket_noi, phieu_id, loai_hinh, cac_dong, cac_khoi_khong_ap_dung=None, lam_moi_dinh_muc=False):
     """Thay toàn bộ dòng hàng và khối định mức của phiếu (đã tính và kiểm tra trước khi ghi nên báo lỗi thì chưa ghi gì)."""
-    if cac_dong and loai_hinh != "nguoi_tieu_dung":
-        raise ValueError("Phiếu bán sỉ chưa có dòng hàng, sẽ làm ở bước sau.")
     cac_dong_tinh, cac_khoi = chuan_bi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung, lam_moi_dinh_muc)
     ket_noi.execute("DELETE FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
     ket_noi.execute("DELETE FROM khoi_dinh_muc_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
