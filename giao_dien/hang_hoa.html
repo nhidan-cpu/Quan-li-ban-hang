@@ -135,7 +135,28 @@
         <div><label for="f-nhan-hang">Nhãn hàng</label><input type="text" id="f-nhan-hang"></div>
         <div><label for="f-phan-loai">Phân loại trong nhãn hàng</label><input type="text" id="f-phan-loai"></div>
         <div><label for="f-dinh-muc">Định mức tồn (tối thiểu)</label><input type="number" id="f-dinh-muc" min="0" step="any"></div>
-        <div><label for="f-thue">Thuế suất</label><input type="text" id="f-thue" placeholder="ví dụ: 8%"></div>
+        <div><label for="f-thue">Thuế suất</label>
+          <select id="f-thue">
+            <option value="">— Chưa chọn —</option>
+            <option>5%</option><option>8%</option><option>10%</option>
+            <option>KCT</option><option>KKKNT</option><option>Khác</option>
+          </select></div>
+        <div><label for="f-tinh-chat">Tính chất</label>
+          <select id="f-tinh-chat">
+            <option value="hang_hoa">Hàng hóa</option>
+            <option value="dich_vu">Dịch vụ</option>
+            <option value="combo">Combo</option>
+          </select></div>
+        <div><label for="f-kl-gia-tri">Khối lượng (theo đơn vị chính)</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" id="f-kl-gia-tri" min="0" step="any" placeholder="giá trị">
+            <select id="f-kl-don-vi">
+              <option value="">Đơn vị</option>
+              <option>mg</option><option>g</option><option>lạng</option><option>kg</option>
+              <option>yến</option><option>tạ</option><option>tấn</option>
+            </select>
+          </div>
+          <p class="goi-y" id="kl-quy-doi" style="margin:4px 0 0"></p></div>
         <div>
           <label>Trạng thái</label>
           <label class="tick"><input type="checkbox" id="f-dang-ban"> Đang bán</label>
@@ -161,6 +182,7 @@
     <div class="chan-hop">
       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
       <button type="button" id="nut-huy">Hủy</button>
+      <button type="button" id="nut-xoa" style="display:none;margin-right:auto;color:#b42318">Xóa sản phẩm</button>
       <button type="button" class="chinh" id="nut-luu">Lưu</button>
     </div>
   </dialog>
@@ -302,7 +324,7 @@
       const dong = document.createElement("div");
       dong.className = "dong-dvt";
       dong.innerHTML = `
-        <div><label>Mã đơn vị</label><input type="text" class="d-ma"></div>
+        <div><label>Mã đơn vị (có thể để trống)</label><input type="text" class="d-ma"></div>
         <div><label>Tên đơn vị</label><input type="text" class="d-ten" placeholder="thùng"></div>
         <div><label>Hệ số quy đổi</label><input type="number" class="d-he-so" min="0" step="any"></div>
         <button type="button" aria-label="Xóa dòng">×</button>`;
@@ -331,6 +353,17 @@
 
     // ---------------------------------------------------------------- Form thêm / sửa sản phẩm
 
+    // Hiện dòng gợi ý quy đổi khối lượng sang kg (số liệu thật do máy chủ tính khi lưu)
+    const HE_SO_KG = { mg: 1e-6, g: 0.001, "lạng": 0.1, kg: 1, "yến": 10, "tạ": 100, "tấn": 1000 };
+    function capNhatQuyDoiKg() {
+      const giaTri = Number(document.getElementById("f-kl-gia-tri").value);
+      const donVi = document.getElementById("f-kl-don-vi").value;
+      const o = document.getElementById("kl-quy-doi");
+      o.textContent = giaTri > 0 && HE_SO_KG[donVi] ? "≈ " + dinhDangSo(Math.round(giaTri * HE_SO_KG[donVi] * 1e9) / 1e9) + " kg" : "";
+    }
+    document.getElementById("f-kl-gia-tri").addEventListener("input", capNhatQuyDoiKg);
+    document.getElementById("f-kl-don-vi").addEventListener("change", capNhatQuyDoiKg);
+
     // Điền dữ liệu của một sản phẩm vào form (truyền {} để có form trống)
     function datForm(sp) {
       document.getElementById("f-ten").value = sp.ten_san_pham || "";
@@ -339,6 +372,10 @@
       document.getElementById("f-phan-loai").value = sp.phan_loai || "";
       document.getElementById("f-dinh-muc").value = sp.dinh_muc_ton ?? "";
       document.getElementById("f-thue").value = sp.thue_suat || "";
+      document.getElementById("f-tinh-chat").value = sp.tinh_chat || "hang_hoa";
+      document.getElementById("f-kl-gia-tri").value = sp.khoi_luong_gia_tri ?? "";
+      document.getElementById("f-kl-don-vi").value = sp.khoi_luong_don_vi || "";
+      capNhatQuyDoiKg();
       document.getElementById("f-dang-ban").checked = sp.dang_ban ?? true;
 
       // Danh sách mã: chép sang một list mới để sửa trong form không ảnh hưởng dữ liệu của bảng
@@ -357,6 +394,7 @@
     function moForm() {
       sanPhamDangSua = null;
       tieuDeForm.textContent = "Thêm sản phẩm";
+      document.getElementById("nut-xoa").style.display = "none";
       datForm({});
       hopForm.showModal();
       document.getElementById("f-ten").focus();
@@ -366,6 +404,7 @@
     function moFormSua(sp) {
       sanPhamDangSua = sp.id;
       tieuDeForm.textContent = "Sửa sản phẩm";
+      document.getElementById("nut-xoa").style.display = "";
       datForm(sp);
       hopForm.showModal();
       document.getElementById("f-ten").focus();
@@ -385,6 +424,10 @@
         // Ô để trống thì gửi 0
         dinh_muc_ton: Number(document.getElementById("f-dinh-muc").value || 0),
         thue_suat: document.getElementById("f-thue").value,
+        tinh_chat: document.getElementById("f-tinh-chat").value,
+        // Để trống khối lượng thì không gửi giá trị
+        khoi_luong_gia_tri: document.getElementById("f-kl-gia-tri").value === "" ? null : Number(document.getElementById("f-kl-gia-tri").value),
+        khoi_luong_don_vi: document.getElementById("f-kl-don-vi").value,
         dang_ban: document.getElementById("f-dang-ban").checked,
         ma_san_pham: cacMa,
         don_vi_chuyen_doi: docCacDongDvt(),
@@ -413,6 +456,20 @@
     document.getElementById("nut-them").addEventListener("click", moForm);
     document.getElementById("nut-huy").addEventListener("click", () => hopForm.close());
     document.getElementById("nut-luu").addEventListener("click", luuSanPham);
+
+    // Xóa cứng sản phẩm đang sửa; máy chủ từ chối nếu đã có phát sinh nhập/bán
+    document.getElementById("nut-xoa").addEventListener("click", async () => {
+      if (sanPhamDangSua === null) return;
+      if (!confirm("Xóa hẳn sản phẩm này? Thao tác không thể hoàn tác.")) return;
+      const phanHoi = await fetch("/hang-hoa/" + sanPhamDangSua, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        const loi = await phanHoi.json();
+        thongBaoLoi.textContent = typeof loi.detail === "string" ? loi.detail : "Không xóa được sản phẩm.";
+        return;
+      }
+      hopForm.close();
+      taiDanhSach();
+    });
     // Dùng mũi tên () => để thêm dòng trống (nếu truyền thẳng tên hàm, thông tin cú nhấp chuột sẽ bị hiểu nhầm là dữ liệu)
     document.getElementById("nut-them-dvt").addEventListener("click", () => themDongDvt());
 
