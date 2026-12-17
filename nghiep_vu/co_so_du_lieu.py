@@ -106,6 +106,9 @@ def tao_bang():
             la_khach_hang INTEGER NOT NULL DEFAULT 0,
             la_nha_cung_cap INTEGER NOT NULL DEFAULT 0,
             la_noi_bo INTEGER NOT NULL DEFAULT 0,
+            -- Nhóm khách hàng (chỉ dùng cho khách hàng); để trống được
+            nhom_khach_hang TEXT NOT NULL DEFAULT ''
+                CHECK (nhom_khach_hang IN ('', 'khach_si', 'doanh_nghiep', 'dai_ly', 'cua_hang', 'tieu_dung')),
             -- Phải thuộc ít nhất một loại (cơ sở dữ liệu cũng chặn, ngoài việc kiểm tra bằng code)
             CHECK (la_khach_hang = 1 OR la_nha_cung_cap = 1 OR la_noi_bo = 1)
         );
@@ -259,6 +262,14 @@ def tao_bang():
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kh', 0);
     """)
+
+    # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(doi_tac)")]
+    if "nhom_khach_hang" not in cac_cot:
+        ket_noi.execute(
+            """ALTER TABLE doi_tac ADD COLUMN nhom_khach_hang TEXT NOT NULL DEFAULT ''
+               CHECK (nhom_khach_hang IN ('', 'khach_si', 'doanh_nghiep', 'dai_ly', 'cua_hang', 'tieu_dung'))"""
+        )
 
     # Bảng phiếu nhập tạo từ trước chưa có cột ngày giờ hoàn thành thì thêm vào (dữ liệu cũ giữ nguyên).
     # Phiếu đã hoàn thành từ trước thì tạm lấy ngày giờ lập phiếu làm ngày giờ hoàn thành.

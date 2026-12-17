@@ -183,4 +183,116 @@ kiem_tra("chỉ lấy đối tác đang giao dịch", len(ten_cua(chi_dang_giao_
 kiem_tra("lọc kết hợp với từ khóa",
          ten_cua(tu_khoa="công ty ba", la_nha_cung_cap=True) == {"Công ty Ba"})
 
+# ---------------------------------------------------------------- Mã số thuế, số điện thoại phải là chuỗi số
+phai_bao_loi("mã số thuế có chữ bị chặn",
+             lambda: luu_doi_tac_moi(DoiTac("X1", ma_so_thue="03A0001", la_khach_hang=True)), "Mã số thuế chỉ được gồm các chữ số")
+phai_bao_loi("mã số thuế có dấu gạch bị chặn",
+             lambda: luu_doi_tac_moi(DoiTac("X2", ma_so_thue="0300-001", la_khach_hang=True)), "Mã số thuế chỉ được gồm các chữ số")
+phai_bao_loi("số điện thoại có chữ bị chặn",
+             lambda: luu_doi_tac_moi(DoiTac("X3", so_dien_thoai="09xx", la_khach_hang=True)), "Số điện thoại chỉ được gồm các chữ số")
+phai_bao_loi("số điện thoại có dấu cách giữa chừng bị chặn",
+             lambda: luu_doi_tac_moi(DoiTac("X4", so_dien_thoai="0901 234", la_khach_hang=True)), "Số điện thoại chỉ được gồm các chữ số")
+phai_bao_loi("số điện thoại có dấu + bị chặn",
+             lambda: luu_doi_tac_moi(DoiTac("X5", so_dien_thoai="+8490123", la_nha_cung_cap=True)), "Số điện thoại chỉ được gồm các chữ số")
+so = DoiTac("Có số điện thoại", so_dien_thoai=" 0901234567 ", ma_so_thue="0311111111", la_khach_hang=True, tab="khach_hang")
+luu_doi_tac_moi(so)
+kiem_tra("số điện thoại hợp lệ được lưu (cắt khoảng trắng hai đầu)", doc_lai(so.id).so_dien_thoai == "0901234567")
+kiem_tra("để trống số điện thoại và mã số thuế vẫn được", doc_lai(ncc1.id).so_dien_thoai == "")
+phai_bao_loi("sửa thành số điện thoại sai bị chặn",
+             lambda: luu_sua_doi_tac(DoiTac("Có số điện thoại", so_dien_thoai="abc", la_khach_hang=True, id=so.id)),
+             "Số điện thoại chỉ được gồm các chữ số")
+
+# ---------------------------------------------------------------- Nhóm khách hàng
+nhom = DoiTac("Đại lý Nam", la_khach_hang=True, nhom_khach_hang="dai_ly", tab="khach_hang")
+luu_doi_tac_moi(nhom)
+kiem_tra("nhóm khách hàng được lưu", doc_lai(nhom.id).nhom_khach_hang == "dai_ly")
+kiem_tra("để trống nhóm khách hàng vẫn được", doc_lai(kh1.id).nhom_khach_hang == "")
+phai_bao_loi("nhóm khách hàng ngoài danh sách bị chặn",
+             lambda: luu_doi_tac_moi(DoiTac("Nhóm lạ", la_khach_hang=True, nhom_khach_hang="vip")),
+             "Nhóm khách hàng phải chọn một trong")
+phai_bao_loi("nhà cung cấp (không phải khách hàng) không có nhóm khách hàng",
+             lambda: luu_doi_tac_moi(DoiTac("NCC có nhóm", la_nha_cung_cap=True, nhom_khach_hang="khach_si")),
+             "Chỉ khách hàng mới có nhóm khách hàng")
+nhom.nhom_khach_hang = "cua_hang"
+luu_sua_doi_tac(nhom)
+kiem_tra("sửa được nhóm khách hàng", doc_lai(nhom.id).nhom_khach_hang == "cua_hang")
+kiem_tra("công nợ để trống (chưa làm)", doc_lai(nhom.id).cong_no is None)
+
+# ---------------------------------------------------------------- Tổng giao dịch (chỉ tính phiếu đã hoàn thành)
+from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
+from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu
+from nghiep_vu.phieu_ban import PhieuBan, DongPhieuBan, luu_phieu_ban_moi
+
+sp = SanPham("Hàng thử", "cái", ["GD001"])
+luu_san_pham_moi(sp)
+
+
+def tong_cua(doi_tac_id):
+    ket_noi = mo_ket_noi()
+    try:
+        return doc_doi_tac(ket_noi, doi_tac_id, kem_tong_giao_dich=True).tong_giao_dich
+    finally:
+        ket_noi.close()
+
+
+def tong_trong_danh_sach(doi_tac_id):
+    ket_noi = mo_ket_noi()
+    try:
+        return {d.id: d.tong_giao_dich for d in tim_kiem_doi_tac(ket_noi)}[doi_tac_id]
+    finally:
+        ket_noi.close()
+
+
+kiem_tra("chưa có phiếu nào thì tổng giao dịch bằng 0", tong_cua(ncc3.id) == 0 and tong_trong_danh_sach(ncc3.id) == 0)
+
+# Phiếu nhập: 10 x 1.000 = 10.000, chiết khấu tổng 10% -> 9.000
+pn = PhieuNhap(ncc3.id, [DongPhieuNhap(sp.id, 10, "cái", 1, 1000)], "phan_tram", 10)
+luu_phieu_moi(pn)
+kiem_tra("phiếu nhập đang đặt hàng chưa tính vào tổng giao dịch", tong_cua(ncc3.id) == 0)
+doi_trang_thai_phieu(pn.id, "hoan_thanh")
+kiem_tra("phiếu nhập hoàn thành tính theo thành tiền sau chiết khấu", tong_cua(ncc3.id) == 9000)
+kiem_tra("danh sách đối tác cũng có tổng giao dịch", tong_trong_danh_sach(ncc3.id) == 9000)
+
+pn2 = PhieuNhap(ncc3.id, [DongPhieuNhap(sp.id, 1, "cái", 1, 5000)])
+luu_phieu_moi(pn2)
+doi_trang_thai_phieu(pn2.id, "da_huy")
+kiem_tra("phiếu nhập đã hủy không tính", tong_cua(ncc3.id) == 9000)
+
+# Phiếu bán (chưa có chức năng hoàn thành phiếu bán trên giao diện nên đổi trạng thái bằng SQL)
+pb = PhieuBan(kh1.id, "thử", loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp.id, 2, don_gia=50000)])
+luu_phieu_ban_moi(pb)
+kiem_tra("phiếu bán đặt hàng chưa tính", tong_cua(kh1.id) == 0)
+ket_noi = mo_ket_noi()
+ket_noi.execute("UPDATE phieu_ban SET trang_thai = 'hoan_thanh' WHERE id = ?", (pb.id,))
+ket_noi.commit()
+ket_noi.close()
+kiem_tra("phiếu bán hoàn thành tính vào tổng giao dịch của khách", tong_cua(kh1.id) == 100000)
+kiem_tra("tổng giao dịch của đối tác khác không bị lẫn", tong_cua(ncc3.id) == 9000 and tong_cua(nhom.id) == 0)
+
+# ---------------------------------------------------------------- Xóa đối tác (xóa cứng)
+from nghiep_vu.doi_tac import xoa_doi_tac
+
+phai_bao_loi("xóa đối tác không tồn tại báo lỗi", lambda: xoa_doi_tac(99999), "Không tìm thấy đối tác cần xóa")
+phai_bao_loi("xóa nhà cung cấp đã có phiếu nhập bị chặn", lambda: xoa_doi_tac(ncc3.id),
+             "Không thể xóa dữ liệu đã phát sinh.")
+phai_bao_loi("xóa khách hàng đã có phiếu bán bị chặn", lambda: xoa_doi_tac(kh1.id),
+             "Không thể xóa dữ liệu đã phát sinh.")
+kiem_tra("đối tác bị chặn xóa vẫn còn nguyên", doc_lai(ncc3.id) is not None and doc_lai(kh1.id) is not None)
+
+# Phiếu đã hủy vẫn là dữ liệu đã phát sinh
+ncc_huy = DoiTac("NCC chỉ có phiếu hủy", la_nha_cung_cap=True)
+luu_doi_tac_moi(ncc_huy)
+p_huy = PhieuNhap(ncc_huy.id, [DongPhieuNhap(sp.id, 1, "cái", 1, 1000)])
+luu_phieu_moi(p_huy)
+doi_trang_thai_phieu(p_huy.id, "da_huy")
+phai_bao_loi("đối tác chỉ có phiếu đã hủy vẫn không xóa được", lambda: xoa_doi_tac(ncc_huy.id),
+             "Không thể xóa dữ liệu đã phát sinh.")
+
+chua_dung = DoiTac("Chưa phát sinh gì", la_khach_hang=True, la_nha_cung_cap=True)
+luu_doi_tac_moi(chua_dung)
+so_luong_truoc = dem()
+xoa_doi_tac(chua_dung.id)
+kiem_tra("đối tác chưa phát sinh xóa được (xóa cứng)", doc_lai(chua_dung.id) is None and dem() == so_luong_truoc - 1)
+phai_bao_loi("xóa lần hai báo không tìm thấy", lambda: xoa_doi_tac(chua_dung.id), "Không tìm thấy đối tác cần xóa")
+
 print("\nTất cả kiểm thử đều đạt.")

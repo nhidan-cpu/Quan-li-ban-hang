@@ -214,6 +214,7 @@ class DoiTacNhap(BaseModel):
     la_khach_hang: bool = False
     la_nha_cung_cap: bool = False
     la_noi_bo: bool = False
+    nhom_khach_hang: str = ""
     tab: str = "nha_cung_cap"
 
 
@@ -232,6 +233,7 @@ def tao_dt_tu_du_lieu(du_lieu, dt_id=None):
         la_khach_hang=du_lieu.la_khach_hang,
         la_nha_cung_cap=du_lieu.la_nha_cung_cap,
         la_noi_bo=du_lieu.la_noi_bo,
+        nhom_khach_hang=du_lieu.nhom_khach_hang,
         tab=du_lieu.tab,
         id=dt_id,
     )
@@ -256,7 +258,7 @@ def tim_kiem_dt(tu_khoa: str = "", la_nha_cung_cap: bool = False, la_khach_hang:
 def xem_dt(dt_id: int):
     ket_noi = mo_ket_noi()
     try:
-        dt = doi_tac.doc_doi_tac(ket_noi, dt_id)
+        dt = doi_tac.doc_doi_tac(ket_noi, dt_id, kem_tong_giao_dich=True)
     finally:
         ket_noi.close()
     if dt is None:
@@ -285,6 +287,17 @@ def sua_dt(dt_id: int, du_lieu: DoiTacNhap):
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     return dt
+
+
+# Xóa cứng một đối tác theo id nội bộ. Đã có phiếu nhập hoặc phiếu bán thì trả lỗi 400
+# "Không thể xóa dữ liệu đã phát sinh."
+@app.delete("/doi-tac/{dt_id}")
+def xoa_dt(dt_id: int):
+    try:
+        doi_tac.xoa_doi_tac(dt_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"da_xoa": dt_id}
 
 
 # ---------------------------------------------------------------------------
