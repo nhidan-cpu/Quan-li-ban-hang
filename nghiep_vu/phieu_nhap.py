@@ -131,6 +131,8 @@ class PhieuNhap:
     id: int = None
     # Chỉ để hiển thị khi đọc phiếu, không lưu vào bảng phiếu
     ten_nha_cung_cap: str = ""
+    # id nội bộ của kho nhận hàng. Để trống (None): phiếu mới vào kho mặc định, phiếu đang sửa giữ kho cũ
+    kho_id: int = None
 
     def kiem_tra(self):
         """Làm sạch và kiểm tra. Sai thì báo lỗi."""
@@ -184,6 +186,7 @@ class PhieuNhap:
             "trang_thai": self.trang_thai,
             "nha_cung_cap_id": self.nha_cung_cap_id,
             "ten_nha_cung_cap": self.ten_nha_cung_cap,
+            "kho_id": self.kho_id,
             "loai_chiet_khau": self.loai_chiet_khau,
             "gia_tri_chiet_khau": self.gia_tri_chiet_khau,
             "cac_dong": [dong.thanh_dict() for dong in self.cac_dong],
@@ -255,6 +258,19 @@ def ghi_cac_dong(ket_noi, phieu):
         )
 
 
+def kiem_tra_kho_nhan_hang(ket_noi, kho_id):
+    """Trả về id kho nhận hàng hợp lệ: để trống (None) thì là kho mặc định;
+    có chọn thì kho phải tồn tại và đang hoạt động, nếu không thì báo lỗi."""
+    if kho_id is None:
+        return ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
+    kho = ket_noi.execute("SELECT ten_kho, trang_thai FROM kho WHERE id = ?", (kho_id,)).fetchone()
+    if kho is None:
+        raise ValueError("Không tìm thấy kho.")
+    if kho["trang_thai"] != "hoat_dong":
+        raise ValueError(f'Kho "{kho["ten_kho"]}" đã ngừng hoạt động.')
+    return kho_id
+
+
 def luu_phieu_moi(phieu, thoi_diem=None):
     """Lưu một phiếu nhập mới (luôn ở trạng thái đặt hàng). Trả về id nội bộ của phiếu.
     thoi_diem: để trống thì lấy giờ hiện tại (truyền vào chỉ để kiểm thử)."""
@@ -277,6 +293,9 @@ def luu_phieu_moi(phieu, thoi_diem=None):
             raise ValueError(f'Nhà cung cấp "{ncc.ten_doi_tac}" đã ngừng giao dịch.')
         phieu.ten_nha_cung_cap = ncc.ten_doi_tac
 
+        # Kho nhận hàng: để trống thì dùng kho mặc định; có chọn thì kho phải tồn tại và đang hoạt động
+        phieu.kho_id = kiem_tra_kho_nhan_hang(ket_noi, phieu.kho_id)
+
         # Kiểm tra sản phẩm và đơn vị của từng dòng, lấy hệ số quy đổi từ sản phẩm
         for dong in phieu.cac_dong:
             chot_don_vi_dong(ket_noi, dong)
@@ -288,10 +307,10 @@ def luu_phieu_moi(phieu, thoi_diem=None):
         # Ghi phần đầu phiếu, rồi lấy id nội bộ vừa được tạo
         con_tro = ket_noi.execute(
             """INSERT INTO phieu_nhap
-               (ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, loai_chiet_khau, gia_tri_chiet_khau)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+               (ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, loai_chiet_khau, gia_tri_chiet_khau, kho_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (phieu.ma_phieu, phieu.ngay_gio, phieu.trang_thai, phieu.nha_cung_cap_id,
-             phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau),
+             phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id),
         )
         phieu.id = con_tro.lastrowid
 
@@ -346,6 +365,7 @@ def doc_phieu(ket_noi, phieu_id):
         loai_chiet_khau=dong["loai_chiet_khau"],
         gia_tri_chiet_khau=dong["gia_tri_chiet_khau"],
         ten_nha_cung_cap=dong["ten_nha_cung_cap"],
+        kho_id=dong["kho_id"],
         cac_dong=[
             DongPhieuNhap(
                 san_pham_id=r["san_pham_id"],
@@ -463,7 +483,7 @@ def luu_sua_phieu(phieu):
     try:
         # Đọc phiếu hiện có trong cơ sở dữ liệu; phải còn tồn tại
         cu = ket_noi.execute(
-            "SELECT ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id FROM phieu_nhap WHERE id = ?",
+            "SELECT ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, kho_id FROM phieu_nhap WHERE id = ?",
             (phieu.id,),
         ).fetchone()
         if cu is None:
@@ -487,15 +507,21 @@ def luu_sua_phieu(phieu):
                 raise ValueError(f'Nhà cung cấp "{ncc.ten_doi_tac}" đã ngừng giao dịch.')
         phieu.ten_nha_cung_cap = ncc.ten_doi_tac
 
+        # Kho nhận hàng: để trống thì giữ kho cũ; ĐỔI sang kho khác thì kho đó phải đang hoạt động
+        if phieu.kho_id is None:
+            phieu.kho_id = cu["kho_id"]
+        elif phieu.kho_id != cu["kho_id"]:
+            phieu.kho_id = kiem_tra_kho_nhan_hang(ket_noi, phieu.kho_id)
+
         # Kiểm tra sản phẩm và đơn vị của từng dòng, lấy hệ số quy đổi từ sản phẩm
         for dong in phieu.cac_dong:
             chot_don_vi_dong(ket_noi, dong)
 
         # Cập nhật phần đầu phiếu
         ket_noi.execute(
-            """UPDATE phieu_nhap SET nha_cung_cap_id = ?, loai_chiet_khau = ?, gia_tri_chiet_khau = ?
+            """UPDATE phieu_nhap SET nha_cung_cap_id = ?, loai_chiet_khau = ?, gia_tri_chiet_khau = ?, kho_id = ?
                WHERE id = ?""",
-            (phieu.nha_cung_cap_id, phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.id),
+            (phieu.nha_cung_cap_id, phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id, phieu.id),
         )
 
         # Xóa các dòng hàng cũ rồi ghi lại đúng theo danh sách mới

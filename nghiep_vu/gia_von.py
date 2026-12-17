@@ -6,26 +6,28 @@ nên mở lại hay sửa phiếu thì kết quả tự đúng, giống tồn kh
 from nghiep_vu.phieu_nhap import doc_phieu
 
 
-def doc_cac_phieu_hoan_thanh(ket_noi):
+def doc_cac_phieu_hoan_thanh(ket_noi, kho_id=None):
     """Đọc đầy đủ các phiếu nhập đã hoàn thành, xếp theo thứ tự hoàn thành (cũ trước, mới sau).
+    kho_id: chỉ lấy phiếu của kho này (None là mọi kho).
     Trả về list các cặp (phiếu, ngày giờ hoàn thành)."""
     cac_dong = ket_noi.execute(
         """SELECT id, ngay_gio_hoan_thanh FROM phieu_nhap
-           WHERE trang_thai = 'hoan_thanh'
-           ORDER BY ngay_gio_hoan_thanh, id"""
+           WHERE trang_thai = 'hoan_thanh' AND (? IS NULL OR kho_id = ?)
+           ORDER BY ngay_gio_hoan_thanh, id""",
+        (kho_id, kho_id),
     ).fetchall()
     return [(doc_phieu(ket_noi, dong["id"]), dong["ngay_gio_hoan_thanh"]) for dong in cac_dong]
 
 
-def tinh_gia_von(ket_noi):
-    """Trả về dict {id sản phẩm: giá vốn bình quân tính cho 1 đơn vị chính}.
-    Giá vốn = tổng giá trị nhập / tổng số lượng nhập (theo đơn vị chính) của các phiếu hoàn thành.
-    Hiện chưa có bán hàng nên tồn chỉ tăng; khi làm bán hàng sẽ tính theo thứ tự thời gian.
-    Sản phẩm chưa có phiếu hoàn thành nào thì không có trong kết quả."""
+def tinh_gia_tri_nhap(ket_noi, kho_id=None):
+    """Trả về cặp dict (tổng giá trị nhập, tổng số lượng nhập theo đơn vị chính), mỗi dict theo id sản phẩm,
+    cộng từ các phiếu nhập hoàn thành (của kho kho_id, hoặc mọi kho nếu None).
+    Giá trị là giá sau chiết khấu dòng và sau khi chia chiết khấu tổng của phiếu vào từng dòng.
+    Dùng chung cho giá vốn bình quân và giá trị tồn kho."""
     tong_gia_tri = {}
     tong_so_luong = {}
 
-    for phieu, _ in doc_cac_phieu_hoan_thanh(ket_noi):
+    for phieu, _ in doc_cac_phieu_hoan_thanh(ket_noi, kho_id):
         # Chiết khấu tổng của phiếu chia theo tỷ lệ vào từng dòng: dòng nào chiếm bao nhiêu phần
         # tiền hàng thì chịu bấy nhiêu phần chiết khấu. ti_le_con_lai là phần giá trị còn lại (0.9 = giảm 10%).
         cong_tien_hang = phieu.cong_tien_hang()
@@ -41,6 +43,16 @@ def tinh_gia_von(ket_noi):
             tong_gia_tri[san_pham_id] = tong_gia_tri.get(san_pham_id, 0) + gia_tri
             tong_so_luong[san_pham_id] = tong_so_luong.get(san_pham_id, 0) + so_luong
 
+    return tong_gia_tri, tong_so_luong
+
+
+def tinh_gia_von(ket_noi, kho_id=None):
+    """Trả về dict {id sản phẩm: giá vốn bình quân tính cho 1 đơn vị chính}.
+    Giá vốn = tổng giá trị nhập / tổng số lượng nhập (theo đơn vị chính) của các phiếu hoàn thành.
+    kho_id: chỉ tính trong kho này (None là mọi kho).
+    Hiện chưa có bán hàng nên tồn chỉ tăng; khi làm bán hàng sẽ tính theo thứ tự thời gian.
+    Sản phẩm chưa có phiếu hoàn thành nào thì không có trong kết quả."""
+    tong_gia_tri, tong_so_luong = tinh_gia_tri_nhap(ket_noi, kho_id)
     return {
         san_pham_id: tong_gia_tri[san_pham_id] / so_luong
         for san_pham_id, so_luong in tong_so_luong.items()

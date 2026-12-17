@@ -1,0 +1,418 @@
+From 4573aa73345ea16d9745b379ee88f3f4751858eb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 12:11:18 +0700
+Subject: [PATCH] Doi tac: ma so thue/sdt la chuoi so, nhom khach hang, tong
+ giao dich, xoa doi tac
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FPvz5JNtVLWi9Vks5ngKRv
+---
+ kiem_thu_doi_tac.py        | 114 ++++++++++++++++++++++++++++++++++++-
+ main.py                    |  15 ++++-
+ nghiep_vu/co_so_du_lieu.py |  11 ++++
+ nghiep_vu/doi_tac.py       | 112 +++++++++++++++++++++++++++++++++---
+ 4 files changed, 241 insertions(+), 11 deletions(-)
+
+diff --git a/kiem_thu_doi_tac.py b/kiem_thu_doi_tac.py
+index 420c0ef..1b5598f 100644
+--- a/kiem_thu_doi_tac.py
++++ b/kiem_thu_doi_tac.py
+@@ -183,4 +183,116 @@ kiem_tra("chỉ lấy đối tác đang giao dịch", len(ten_cua(chi_dang_giao_
+ kiem_tra("lọc kết hợp với từ khóa",
+          ten_cua(tu_khoa="công ty ba", la_nha_cung_cap=True) == {"Công ty Ba"})
+ 
+-print("\nTất cả kiểm thử đều đạt.")
+\ No newline at end of file
++# ---------------------------------------------------------------- Mã số thuế, số điện thoại phải là chuỗi số
++phai_bao_loi("mã số thuế có chữ bị chặn",
++             lambda: luu_doi_tac_moi(DoiTac("X1", ma_so_thue="03A0001", la_khach_hang=True)), "Mã số thuế chỉ được gồm các chữ số")
++phai_bao_loi("mã số thuế có dấu gạch bị chặn",
++             lambda: luu_doi_tac_moi(DoiTac("X2", ma_so_thue="0300-001", la_khach_hang=True)), "Mã số thuế chỉ được gồm các chữ số")
++phai_bao_loi("số điện thoại có chữ bị chặn",
++             lambda: luu_doi_tac_moi(DoiTac("X3", so_dien_thoai="09xx", la_khach_hang=True)), "Số điện thoại chỉ được gồm các chữ số")
++phai_bao_loi("số điện thoại có dấu cách giữa chừng bị chặn",
++             lambda: luu_doi_tac_moi(DoiTac("X4", so_dien_thoai="0901 234", la_khach_hang=True)), "Số điện thoại chỉ được gồm các chữ số")
++phai_bao_loi("số điện thoại có dấu + bị chặn",
++             lambda: luu_doi_tac_moi(DoiTac("X5", so_dien_thoai="+8490123", la_nha_cung_cap=True)), "Số điện thoại chỉ được gồm các chữ số")
++so = DoiTac("Có số điện thoại", so_dien_thoai=" 0901234567 ", ma_so_thue="0311111111", la_khach_hang=True, tab="khach_hang")
++luu_doi_tac_moi(so)
++kiem_tra("số điện thoại hợp lệ được lưu (cắt khoảng trắng hai đầu)", doc_lai(so.id).so_dien_thoai == "0901234567")
++kiem_tra("để trống số điện thoại và mã số thuế vẫn được", doc_lai(ncc1.id).so_dien_thoai == "")
++phai_bao_loi("sửa thành số điện thoại sai bị chặn",
++             lambda: luu_sua_doi_tac(DoiTac("Có số điện thoại", so_dien_thoai="abc", la_khach_hang=True, id=so.id)),
++             "Số điện thoại chỉ được gồm các chữ số")
++
++# ---------------------------------------------------------------- Nhóm khách hàng
++nhom = DoiTac("Đại lý Nam", la_khach_hang=True, nhom_khach_hang="dai_ly", tab="khach_hang")
++luu_doi_tac_moi(nhom)
++kiem_tra("nhóm khách hàng được lưu", doc_lai(nhom.id).nhom_khach_hang == "dai_ly")
++kiem_tra("để trống nhóm khách hàng vẫn được", doc_lai(kh1.id).nhom_khach_hang == "")
++phai_bao_loi("nhóm khách hàng ngoài danh sách bị chặn",
++             lambda: luu_doi_tac_moi(DoiTac("Nhóm lạ", la_khach_hang=True, nhom_khach_hang="vip")),
++             "Nhóm khách hàng phải chọn một trong")
++phai_bao_loi("nhà cung cấp (không phải khách hàng) không có nhóm khách hàng",
++             lambda: luu_doi_tac_moi(DoiTac("NCC có nhóm", la_nha_cung_cap=True, nhom_khach_hang="khach_si")),
++             "Chỉ khách hàng mới có nhóm khách hàng")
++nhom.nhom_khach_hang = "cua_hang"
++luu_sua_doi_tac(nhom)
++kiem_tra("sửa được nhóm khách hàng", doc_lai(nhom.id).nhom_khach_hang == "cua_hang")
++kiem_tra("công nợ để trống (chưa làm)", doc_lai(nhom.id).cong_no is None)
++
++# ---------------------------------------------------------------- Tổng giao dịch (chỉ tính phiếu đã hoàn thành)
++from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
++from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu
++from nghiep_vu.phieu_ban import PhieuBan, DongPhieuBan, luu_phieu_ban_moi
++
++sp = SanPham("Hàng thử", "cái", ["GD001"])
++luu_san_pham_moi(sp)
++
++
++def tong_cua(doi_tac_id):
++    ket_noi = mo_ket_noi()
++    try:
++        return doc_doi_tac(ket_noi, doi_tac_id, kem_tong_giao_dich=True).tong_giao_dich
++    finally:
++        ket_noi.close()
++
++
++def tong_trong_danh_sach(doi_tac_id):
++    ket_noi = mo_ket_noi()
++    try:
++        return {d.id: d.tong_giao_dich for d in tim_kiem_doi_tac(ket_noi)}[doi_tac_id]
++    finally:
++        ket_noi.close()
++
++
++kiem_tra("chưa có phiếu nào thì tổng giao dịch bằng 0", tong_cua(ncc3.id) == 0 and tong_trong_danh_sach(ncc3.id) == 0)
++
++# Phiếu nhập: 10 x 1.000 = 10.000, chiết khấu tổng 10% -> 9.000
++pn = PhieuNhap(ncc3.id, [DongPhieuNhap(sp.id, 10, "cái", 1, 1000)], "phan_tram", 10)
++luu_phieu_moi(pn)
++kiem_tra("phiếu nhập đang đặt hàng chưa tính vào tổng giao dịch", tong_cua(ncc3.id) == 0)
++doi_trang_thai_phieu(pn.id, "hoan_thanh")
++kiem_tra("phiếu nhập hoàn thành tính theo thành tiền sau chiết khấu", tong_cua(ncc3.id) == 9000)
++kiem_tra("danh sách đối tác cũng có tổng giao dịch", tong_trong_danh_sach(ncc3.id) == 9000)
++
++pn2 = PhieuNhap(ncc3.id, [DongPhieuNhap(sp.id, 1, "cái", 1, 5000)])
++luu_phieu_moi(pn2)
++doi_trang_thai_phieu(pn2.id, "da_huy")
++kiem_tra("phiếu nhập đã hủy không tính", tong_cua(ncc3.id) == 9000)
++
++# Phiếu bán (chưa có chức năng hoàn thành phiếu bán trên giao diện nên đổi trạng thái bằng SQL)
++pb = PhieuBan(kh1.id, "thử", loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp.id, 2, don_gia=50000)])
++luu_phieu_ban_moi(pb)
++kiem_tra("phiếu bán đặt hàng chưa tính", tong_cua(kh1.id) == 0)
++ket_noi = mo_ket_noi()
++ket_noi.execute("UPDATE phieu_ban SET trang_thai = 'hoan_thanh' WHERE id = ?", (pb.id,))
++ket_noi.commit()
++ket_noi.close()
++kiem_tra("phiếu bán hoàn thành tính vào tổng giao dịch của khách", tong_cua(kh1.id) == 100000)
++kiem_tra("tổng giao dịch của đối tác khác không bị lẫn", tong_cua(ncc3.id) == 9000 and tong_cua(nhom.id) == 0)
++
++# ---------------------------------------------------------------- Xóa đối tác (xóa cứng)
++from nghiep_vu.doi_tac import xoa_doi_tac
++
++phai_bao_loi("xóa đối tác không tồn tại báo lỗi", lambda: xoa_doi_tac(99999), "Không tìm thấy đối tác cần xóa")
++phai_bao_loi("xóa nhà cung cấp đã có phiếu nhập bị chặn", lambda: xoa_doi_tac(ncc3.id),
++             "Không thể xóa dữ liệu đã phát sinh.")
++phai_bao_loi("xóa khách hàng đã có phiếu bán bị chặn", lambda: xoa_doi_tac(kh1.id),
++             "Không thể xóa dữ liệu đã phát sinh.")
++kiem_tra("đối tác bị chặn xóa vẫn còn nguyên", doc_lai(ncc3.id) is not None and doc_lai(kh1.id) is not None)
++
++# Phiếu đã hủy vẫn là dữ liệu đã phát sinh
++ncc_huy = DoiTac("NCC chỉ có phiếu hủy", la_nha_cung_cap=True)
++luu_doi_tac_moi(ncc_huy)
++p_huy = PhieuNhap(ncc_huy.id, [DongPhieuNhap(sp.id, 1, "cái", 1, 1000)])
++luu_phieu_moi(p_huy)
++doi_trang_thai_phieu(p_huy.id, "da_huy")
++phai_bao_loi("đối tác chỉ có phiếu đã hủy vẫn không xóa được", lambda: xoa_doi_tac(ncc_huy.id),
++             "Không thể xóa dữ liệu đã phát sinh.")
++
++chua_dung = DoiTac("Chưa phát sinh gì", la_khach_hang=True, la_nha_cung_cap=True)
++luu_doi_tac_moi(chua_dung)
++so_luong_truoc = dem()
++xoa_doi_tac(chua_dung.id)
++kiem_tra("đối tác chưa phát sinh xóa được (xóa cứng)", doc_lai(chua_dung.id) is None and dem() == so_luong_truoc - 1)
++phai_bao_loi("xóa lần hai báo không tìm thấy", lambda: xoa_doi_tac(chua_dung.id), "Không tìm thấy đối tác cần xóa")
++
++print("\nTất cả kiểm thử đều đạt.")
+diff --git a/main.py b/main.py
+index e800997..d73da30 100644
+--- a/main.py
++++ b/main.py
+@@ -197,6 +197,7 @@ class DoiTacNhap(BaseModel):
+     la_khach_hang: bool = False
+     la_nha_cung_cap: bool = False
+     la_noi_bo: bool = False
++    nhom_khach_hang: str = ""
+     tab: str = "nha_cung_cap"
+ 
+ 
+@@ -215,6 +216,7 @@ def tao_dt_tu_du_lieu(du_lieu, dt_id=None):
+         la_khach_hang=du_lieu.la_khach_hang,
+         la_nha_cung_cap=du_lieu.la_nha_cung_cap,
+         la_noi_bo=du_lieu.la_noi_bo,
++        nhom_khach_hang=du_lieu.nhom_khach_hang,
+         tab=du_lieu.tab,
+         id=dt_id,
+     )
+@@ -239,7 +241,7 @@ def tim_kiem_dt(tu_khoa: str = "", la_nha_cung_cap: bool = False, la_khach_hang:
+ def xem_dt(dt_id: int):
+     ket_noi = mo_ket_noi()
+     try:
+-        dt = doi_tac.doc_doi_tac(ket_noi, dt_id)
++        dt = doi_tac.doc_doi_tac(ket_noi, dt_id, kem_tong_giao_dich=True)
+     finally:
+         ket_noi.close()
+     if dt is None:
+@@ -270,6 +272,17 @@ def sua_dt(dt_id: int, du_lieu: DoiTacNhap):
+     return dt
+ 
+ 
++# Xóa cứng một đối tác theo id nội bộ. Đã có phiếu nhập hoặc phiếu bán thì trả lỗi 400
++# "Không thể xóa dữ liệu đã phát sinh."
++@app.delete("/doi-tac/{dt_id}")
++def xoa_dt(dt_id: int):
++    try:
++        doi_tac.xoa_doi_tac(dt_id)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    return {"da_xoa": dt_id}
++
++
+ # ---------------------------------------------------------------------------
+ # Phiếu nhập và tồn kho
+ # ---------------------------------------------------------------------------
+diff --git a/nghiep_vu/co_so_du_lieu.py b/nghiep_vu/co_so_du_lieu.py
+index e84c802..cec3ef8 100644
+--- a/nghiep_vu/co_so_du_lieu.py
++++ b/nghiep_vu/co_so_du_lieu.py
+@@ -76,6 +76,9 @@ def tao_bang():
+             la_khach_hang INTEGER NOT NULL DEFAULT 0,
+             la_nha_cung_cap INTEGER NOT NULL DEFAULT 0,
+             la_noi_bo INTEGER NOT NULL DEFAULT 0,
++            -- Nhóm khách hàng (chỉ dùng cho khách hàng); để trống được
++            nhom_khach_hang TEXT NOT NULL DEFAULT ''
++                CHECK (nhom_khach_hang IN ('', 'khach_si', 'doanh_nghiep', 'dai_ly', 'cua_hang', 'tieu_dung')),
+             -- Phải thuộc ít nhất một loại (cơ sở dữ liệu cũng chặn, ngoài việc kiểm tra bằng code)
+             CHECK (la_khach_hang = 1 OR la_nha_cung_cap = 1 OR la_noi_bo = 1)
+         );
+@@ -230,6 +233,14 @@ def tao_bang():
+         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kh', 0);
+     """)
+ 
++    # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
++    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(doi_tac)")]
++    if "nhom_khach_hang" not in cac_cot:
++        ket_noi.execute(
++            """ALTER TABLE doi_tac ADD COLUMN nhom_khach_hang TEXT NOT NULL DEFAULT ''
++               CHECK (nhom_khach_hang IN ('', 'khach_si', 'doanh_nghiep', 'dai_ly', 'cua_hang', 'tieu_dung'))"""
++        )
++
+     # Bảng phiếu nhập tạo từ trước chưa có cột ngày giờ hoàn thành thì thêm vào (dữ liệu cũ giữ nguyên).
+     # Phiếu đã hoàn thành từ trước thì tạm lấy ngày giờ lập phiếu làm ngày giờ hoàn thành.
+     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_nhap)")]
+diff --git a/nghiep_vu/doi_tac.py b/nghiep_vu/doi_tac.py
+index abfdc3b..4de24b2 100644
+--- a/nghiep_vu/doi_tac.py
++++ b/nghiep_vu/doi_tac.py
+@@ -1,4 +1,5 @@
+ # dataclass: giúp tạo class chứa dữ liệu gọn hơn (tự viết sẵn phần khởi tạo)
++import re
+ from dataclasses import dataclass
+ 
+ # Hàm mở kết nối cơ sở dữ liệu (viết ở file co_so_du_lieu.py)
+@@ -13,6 +14,22 @@ TIEN_TO_MA = {
+ }
+ 
+ 
++# Nhóm khách hàng (chỉ dành cho khách hàng): mã lưu trong cơ sở dữ liệu -> tên hiển thị.
++# Để trống cũng được.
++NHOM_KHACH_HANG = {
++    "khach_si": "Khách sỉ",
++    "doanh_nghiep": "Doanh nghiệp",
++    "dai_ly": "Đại lý",
++    "cua_hang": "Cửa hàng",
++    "tieu_dung": "Tiêu dùng",
++}
++
++
++def la_chuoi_so(chuoi):
++    """Đúng khi chuỗi chỉ gồm các chữ số 0-9 (chuỗi rỗng không tính)."""
++    return re.fullmatch(r"[0-9]+", chuoi) is not None
++
++
+ @dataclass
+ class DoiTac:
+     """Một đối tác: nhà cung cấp, khách hàng hoặc đối tượng nội bộ (có thể thuộc nhiều loại).
+@@ -33,8 +50,15 @@ class DoiTac:
+     la_khach_hang: bool = False
+     la_nha_cung_cap: bool = False
+     la_noi_bo: bool = False
++    # Nhóm khách hàng (mã trong NHOM_KHACH_HANG) hoặc để trống; chỉ khách hàng mới có nhóm
++    nhom_khach_hang: str = ""
+     # id nội bộ trong cơ sở dữ liệu; là None khi chưa được lưu
+     id: int = None
++    # Chỉ để hiển thị, không lưu: tổng giá trị các phiếu đã hoàn thành của đối tác này
++    # (phiếu nhập từ nhà cung cấp + phiếu bán cho khách hàng). Tính lúc đọc.
++    tong_giao_dich: int = 0
++    # Công nợ: chưa làm nên luôn để trống (None)
++    cong_no: float = None
+     # Tab đang thêm hoặc sửa hồ sơ. Chỉ dùng để chọn tiền tố khi tự tạo mã, không lưu vào cơ sở dữ liệu
+     tab: str = "nha_cung_cap"
+ 
+@@ -53,6 +77,12 @@ class DoiTac:
+         self.email = self.email.strip()
+         self.ghi_chu = self.ghi_chu.strip()
+ 
++        # Quy tắc: mã số thuế và số điện thoại (nếu có) phải là chuỗi số
++        if self.ma_so_thue and not la_chuoi_so(self.ma_so_thue):
++            raise ValueError("Mã số thuế chỉ được gồm các chữ số.")
++        if self.so_dien_thoai and not la_chuoi_so(self.so_dien_thoai):
++            raise ValueError("Số điện thoại chỉ được gồm các chữ số.")
++
+         # Đảm bảo các ô tick là đúng/sai
+         self.dang_giao_dich = bool(self.dang_giao_dich)
+         self.la_khach_hang = bool(self.la_khach_hang)
+@@ -63,6 +93,14 @@ class DoiTac:
+         if not (self.la_khach_hang or self.la_nha_cung_cap or self.la_noi_bo):
+             raise ValueError("Phải chọn ít nhất một loại: khách hàng, nhà cung cấp hoặc đối tượng nội bộ.")
+ 
++        # Quy tắc: nhóm khách hàng để trống hoặc là một trong các nhóm có sẵn, và chỉ dành cho khách hàng
++        self.nhom_khach_hang = (self.nhom_khach_hang or "").strip()
++        if self.nhom_khach_hang:
++            if self.nhom_khach_hang not in NHOM_KHACH_HANG:
++                raise ValueError("Nhóm khách hàng phải chọn một trong: " + ", ".join(NHOM_KHACH_HANG.values()) + ".")
++            if not self.la_khach_hang:
++                raise ValueError("Chỉ khách hàng mới có nhóm khách hàng.")
++
+         # Quy tắc: tab phải là một trong hai tab
+         if self.tab not in TIEN_TO_MA:
+             raise ValueError("Tab không hợp lệ.")
+@@ -135,11 +173,12 @@ def luu_doi_tac_moi(doi_tac):
+         con_tro = ket_noi.execute(
+             """INSERT INTO doi_tac
+                (ma_doi_tac, ten_doi_tac, ma_so_thue, dia_chi, so_dien_thoai, email, ghi_chu,
+-                dang_giao_dich, la_khach_hang, la_nha_cung_cap, la_noi_bo)
+-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
++                dang_giao_dich, la_khach_hang, la_nha_cung_cap, la_noi_bo, nhom_khach_hang)
++               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             (doi_tac.ma_doi_tac, doi_tac.ten_doi_tac, doi_tac.ma_so_thue or None, doi_tac.dia_chi,
+              doi_tac.so_dien_thoai, doi_tac.email, doi_tac.ghi_chu, int(doi_tac.dang_giao_dich),
+-             int(doi_tac.la_khach_hang), int(doi_tac.la_nha_cung_cap), int(doi_tac.la_noi_bo)),
++             int(doi_tac.la_khach_hang), int(doi_tac.la_nha_cung_cap), int(doi_tac.la_noi_bo),
++             doi_tac.nhom_khach_hang),
+         )
+         # Ghi nhớ id vào object để nơi gọi hàm dùng được ngay
+         doi_tac.id = con_tro.lastrowid
+@@ -191,11 +230,11 @@ def luu_sua_doi_tac(doi_tac):
+         ket_noi.execute(
+             """UPDATE doi_tac SET ma_doi_tac = ?, ten_doi_tac = ?, ma_so_thue = ?, dia_chi = ?,
+                so_dien_thoai = ?, email = ?, ghi_chu = ?, dang_giao_dich = ?,
+-               la_khach_hang = ?, la_nha_cung_cap = ?, la_noi_bo = ? WHERE id = ?""",
++               la_khach_hang = ?, la_nha_cung_cap = ?, la_noi_bo = ?, nhom_khach_hang = ? WHERE id = ?""",
+             (doi_tac.ma_doi_tac, doi_tac.ten_doi_tac, doi_tac.ma_so_thue or None, doi_tac.dia_chi,
+              doi_tac.so_dien_thoai, doi_tac.email, doi_tac.ghi_chu, int(doi_tac.dang_giao_dich),
+              int(doi_tac.la_khach_hang), int(doi_tac.la_nha_cung_cap), int(doi_tac.la_noi_bo),
+-             doi_tac.id),
++             doi_tac.nhom_khach_hang, doi_tac.id),
+         )
+ 
+         # Mọi bước thành công thì mới lưu thật vào file
+@@ -228,17 +267,47 @@ def tao_doi_tac_tu_dong(dong):
+         la_khach_hang=bool(dong["la_khach_hang"]),
+         la_nha_cung_cap=bool(dong["la_nha_cung_cap"]),
+         la_noi_bo=bool(dong["la_noi_bo"]),
++        nhom_khach_hang=dong["nhom_khach_hang"],
+     )
+ 
+ 
+-def doc_doi_tac(ket_noi, doi_tac_id):
+-    """Đọc một đối tác theo id nội bộ. Không có thì trả về None."""
++def tinh_tong_giao_dich(ket_noi):
++    """Tổng giá trị các phiếu ĐÃ HOÀN THÀNH của từng đối tác, trả về dict {id đối tác: tổng (đồng)}.
++    Gồm phiếu nhập (đối tác là nhà cung cấp, thành tiền sau chiết khấu tổng) và phiếu bán
++    (đối tác là khách hàng, tổng thanh toán các dòng). Phiếu đặt hàng hoặc đã hủy không tính.
++    Số này luôn tính lại từ phiếu, không lưu, nên không bao giờ bị lệch."""
++    # Nhập ở đây (không nhập đầu file) vì phieu_nhap.py cũng nhập từ file doi_tac.py
++    from nghiep_vu.phieu_nhap import doc_phieu
++
++    tong = {}
++    # Phiếu nhập: dùng đúng cách tính thành tiền của phiếu (đã trừ chiết khấu dòng và chiết khấu tổng)
++    for dong in ket_noi.execute("SELECT id, nha_cung_cap_id FROM phieu_nhap WHERE trang_thai = 'hoan_thanh'"):
++        phieu = doc_phieu(ket_noi, dong["id"])
++        tong[dong["nha_cung_cap_id"]] = tong.get(dong["nha_cung_cap_id"], 0) + phieu.thanh_tien()
++    # Phiếu bán: cộng thành tiền các dòng; phiếu bán cho người tiêu dùng (không có khách) bỏ qua
++    for dong in ket_noi.execute(
++        """SELECT p.khach_hang_id, COALESCE(SUM(c.thanh_tien), 0) AS tong
++           FROM phieu_ban p JOIN chi_tiet_phieu_ban c ON c.phieu_ban_id = p.id
++           WHERE p.trang_thai = 'hoan_thanh' AND p.khach_hang_id IS NOT NULL
++           GROUP BY p.khach_hang_id"""
++    ):
++        tong[dong["khach_hang_id"]] = tong.get(dong["khach_hang_id"], 0) + dong["tong"]
++    return {doi_tac_id: int(round(so_tien)) for doi_tac_id, so_tien in tong.items()}
++
++
++def doc_doi_tac(ket_noi, doi_tac_id, kem_tong_giao_dich=False):
++    """Đọc một đối tác theo id nội bộ. Không có thì trả về None.
++    kem_tong_giao_dich=True thì điền thêm tổng giao dịch (mặc định không, để các nơi chỉ cần kiểm tra
++    đối tác như phiếu nhập, phiếu bán khỏi phải tính)."""
+     dong = ket_noi.execute(
+         "SELECT * FROM doi_tac WHERE id = ?", (doi_tac_id,)
+     ).fetchone()
+     if dong is None:
+         return None
+-    return tao_doi_tac_tu_dong(dong)
++    doi_tac = tao_doi_tac_tu_dong(dong)
++    if kem_tong_giao_dich:
++        doi_tac.tong_giao_dich = tinh_tong_giao_dich(ket_noi).get(doi_tac_id, 0)
++    return doi_tac
+ 
+ 
+ def tim_kiem_doi_tac(ket_noi, tu_khoa="", la_nha_cung_cap=False, la_khach_hang=False,
+@@ -251,10 +320,12 @@ def tim_kiem_doi_tac(ket_noi, tu_khoa="", la_nha_cung_cap=False, la_khach_hang=F
+     tu_khoa = tu_khoa.strip().lower()
+ 
+     cac_dong = ket_noi.execute("SELECT * FROM doi_tac").fetchall()
++    tong_giao_dich = tinh_tong_giao_dich(ket_noi)
+ 
+     danh_sach = []
+     for dong in cac_dong:
+         doi_tac = tao_doi_tac_tu_dong(dong)
++        doi_tac.tong_giao_dich = tong_giao_dich.get(doi_tac.id, 0)
+         # Cần chỉ lấy đối tác đang giao dịch thì bỏ qua các đối tác đã ngừng
+         if chi_dang_giao_dich and not doi_tac.dang_giao_dich:
+             continue
+@@ -272,4 +343,27 @@ def tim_kiem_doi_tac(ket_noi, tu_khoa="", la_nha_cung_cap=False, la_khach_hang=F
+ 
+     # Xếp theo tên đối tác (không phân biệt hoa thường)
+     danh_sach.sort(key=lambda d: d.ten_doi_tac.lower())
+-    return danh_sach
+\ No newline at end of file
++    return danh_sach
++
++
++def xoa_doi_tac(doi_tac_id):
++    """Xóa cứng một đối tác. Đối tác đã có phiếu nhập hoặc phiếu bán (kể cả phiếu đã hủy)
++    thì không cho xóa. Không tìm thấy thì báo lỗi."""
++    ket_noi = mo_ket_noi()
++    try:
++        if ket_noi.execute("SELECT 1 FROM doi_tac WHERE id = ?", (doi_tac_id,)).fetchone() is None:
++            raise ValueError("Không tìm thấy đối tác cần xóa.")
++        da_phat_sinh = ket_noi.execute(
++            """SELECT 1 FROM phieu_nhap WHERE nha_cung_cap_id = ?
++               UNION ALL SELECT 1 FROM phieu_ban WHERE khach_hang_id = ?""",
++            (doi_tac_id, doi_tac_id),
++        ).fetchone()
++        if da_phat_sinh is not None:
++            raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
++        ket_noi.execute("DELETE FROM doi_tac WHERE id = ?", (doi_tac_id,))
++        ket_noi.commit()
++    except Exception:
++        ket_noi.rollback()
++        raise
++    finally:
++        ket_noi.close()
+-- 
+2.43.0
+

@@ -113,6 +113,19 @@ def tao_bang():
             CHECK (la_khach_hang = 1 OR la_nha_cung_cap = 1 OR la_noi_bo = 1)
         );
 
+        -- Kho (chi nhánh). Mỗi phiếu nhập thuộc về một kho; tồn kho của từng kho được tính từ các phiếu nhập
+        -- hoàn thành của kho đó. Có một kho mặc định (la_mac_dinh = 1, "Kho chính") tự tạo sẵn,
+        -- không xóa và không ngừng hoạt động được; phiếu nhập không ghi kho thì vào kho này.
+        CREATE TABLE IF NOT EXISTS kho (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_kho TEXT NOT NULL UNIQUE,
+            ten_kho TEXT NOT NULL,
+            dia_chi TEXT NOT NULL DEFAULT '',
+            trang_thai TEXT NOT NULL DEFAULT 'hoat_dong'
+                CHECK (trang_thai IN ('hoat_dong', 'ngung_hoat_dong')),
+            la_mac_dinh INTEGER NOT NULL DEFAULT 0 CHECK (la_mac_dinh IN (0, 1))
+        );
+
         -- Phiếu nhập hàng (phần đầu phiếu). Các số tiền tổng (cộng tiền hàng, chiết khấu,
         -- thành tiền) không lưu mà tính từ các dòng hàng, để không bao giờ bị lệch.
         -- Phiếu nối với đối tác (đóng vai nhà cung cấp) bằng id nội bộ, nên đổi mã đối tác phiếu vẫn đúng.
@@ -127,7 +140,9 @@ def tao_bang():
                 CHECK (loai_chiet_khau IN ('phan_tram', 'so_tien')),
             gia_tri_chiet_khau REAL NOT NULL DEFAULT 0 CHECK (gia_tri_chiet_khau >= 0),
             -- Ngày giờ phiếu được hoàn thành (trống khi chưa hoàn thành hoặc đã mở lại)
-            ngay_gio_hoan_thanh TEXT
+            ngay_gio_hoan_thanh TEXT,
+            -- Kho nhận hàng của phiếu
+            kho_id INTEGER REFERENCES kho(id)
         );
 
         -- Bảng giá. Hai bảng mặc định (niêm yết và bán lẻ, có ma_mac_dinh) không xóa được.
@@ -261,6 +276,7 @@ def tao_bang():
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kh', 0);
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kho', 0);
     """)
 
     # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
@@ -281,6 +297,26 @@ def tao_bang():
         )
 
 
+    # Tạo sẵn kho mặc định nếu chưa có (đã có rồi thì bỏ qua)
+    if ket_noi.execute("SELECT 1 FROM kho WHERE la_mac_dinh = 1").fetchone() is None:
+        while True:
+            ket_noi.execute("UPDATE bo_dem SET gia_tri = gia_tri + 1 WHERE ten = 'ma_kho'")
+            so = ket_noi.execute("SELECT gia_tri FROM bo_dem WHERE ten = 'ma_kho'").fetchone()["gia_tri"]
+            ma = f"KHO{so:04d}"
+            if ket_noi.execute("SELECT 1 FROM kho WHERE ma_kho = ?", (ma,)).fetchone() is None:
+                break
+        ket_noi.execute(
+            "INSERT INTO kho (ma_kho, ten_kho, la_mac_dinh) VALUES (?, 'Kho chính', 1)", (ma,)
+        )
+
+    # Bảng phiếu nhập tạo từ trước chưa có cột kho thì thêm vào; phiếu cũ (chưa ghi kho) thuộc kho mặc định
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_nhap)")]
+    if "kho_id" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_nhap ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
+    ket_noi.execute(
+        "UPDATE phieu_nhap SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1) WHERE kho_id IS NULL"
+    )
+
     # Bảng phiếu bán tạo từ trước chưa có cột loại hình thì thêm vào (dữ liệu cũ giữ nguyên).
     # Phiếu cũ tự thành "bán cho người tiêu dùng".
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
@@ -290,6 +326,23 @@ def tao_bang():
                CHECK (loai_hinh IN ('nguoi_tieu_dung', 'ban_si'))"""
         )
 
+
+    # Kho của phiếu bán. Phiếu bán cho người tiêu dùng chọn MỘT kho chung cho cả phiếu (phieu_ban.kho_id);
+    # phiếu bán sỉ chọn kho theo từng dòng hàng (phieu_ban.kho_id để trống). Mỗi dòng hàng luôn lưu kho của nó
+    # (chi_tiet_phieu_ban.kho_id), với phiếu lẻ là kho chung của phiếu. Dữ liệu cũ thuộc kho mặc định.
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "kho_id" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
+    ket_noi.execute(
+        """UPDATE phieu_ban SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1)
+           WHERE kho_id IS NULL AND loai_hinh = 'nguoi_tieu_dung'"""
+    )
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(chi_tiet_phieu_ban)")]
+    if "kho_id" not in cac_cot:
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
+    ket_noi.execute(
+        "UPDATE chi_tiet_phieu_ban SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1) WHERE kho_id IS NULL"
+    )
 
     # Bảng dòng hàng phiếu bán tạo từ trước chưa có hai cột này thì thêm vào (dữ liệu cũ giữ nguyên).
     # gia_sua_tay: 1 là giá do người dùng gõ tay (dòng không bị định mức đụng tới).

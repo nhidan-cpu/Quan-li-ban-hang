@@ -1,0 +1,206 @@
+From fdf0c90d79edc7f046fec392f985da0960a35dac Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 12:43:06 +0700
+Subject: [PATCH] Doi tac: giao dien nhom khach hang, tong giao dich, cong no,
+ xoa doi tac
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FPvz5JNtVLWi9Vks5ngKRv
+---
+ giao_dien/doi_tac.html | 69 +++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 62 insertions(+), 7 deletions(-)
+
+diff --git a/giao_dien/doi_tac.html b/giao_dien/doi_tac.html
+index b93c22a..e05f8bc 100644
+--- a/giao_dien/doi_tac.html
++++ b/giao_dien/doi_tac.html
+@@ -70,6 +70,8 @@
+     .cac-tick { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; }
+     .canh-bao { color: #b23a2b; font-size: 14px; margin: 8px 0 0; }
+     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
++      /* Tab nhà cung cấp: ẩn cột nhóm khách hàng */
++    .an-nhom .c-nhom { display: none; }
+   </style>
+ </head>
+ <body>
+@@ -113,11 +115,12 @@
+ 
+     <!-- Bảng danh sách; bấm vào một dòng để sửa. Phần thân bảng do JavaScript điền vào -->
+     <div class="bang-boc">
+-      <table>
++      <table id="bang-doi-tac">
+         <thead>
+           <tr>
+             <th>Mã</th><th>Tên đối tác</th><th>Mã số thuế</th><th>Số điện thoại</th>
+-            <th>Email</th><th>Loại</th><th>Trạng thái</th><th>Ghi chú</th>
++            <th>Email</th><th>Loại</th><th class="c-nhom">Nhóm khách hàng</th><th>Trạng thái</th>
++            <th style="text-align:right">Tổng giao dịch</th><th style="text-align:right">Công nợ</th><th>Ghi chú</th>
+           </tr>
+         </thead>
+         <tbody id="than-bang"></tbody>
+@@ -141,11 +144,11 @@
+         </div>
+         <div>
+           <label for="f-mst">Mã số thuế</label>
+-          <input type="text" id="f-mst">
++          <input type="text" id="f-mst" inputmode="numeric" placeholder="chỉ gồm chữ số">
+         </div>
+         <div>
+           <label for="f-sdt">Số điện thoại</label>
+-          <input type="text" id="f-sdt">
++          <input type="text" id="f-sdt" inputmode="numeric" placeholder="chỉ gồm chữ số">
+         </div>
+         <div>
+           <label for="f-email">Email</label>
+@@ -155,6 +158,18 @@
+           <label for="f-dia-chi">Địa chỉ</label>
+           <input type="text" id="f-dia-chi">
+         </div>
++        <!-- Chỉ hiện khi tick "Là khách hàng" -->
++        <div id="o-nhom-kh" hidden>
++          <label for="f-nhom-kh">Nhóm khách hàng</label>
++          <select id="f-nhom-kh">
++            <option value="">— Để trống —</option>
++            <option value="khach_si">Khách sỉ</option>
++            <option value="doanh_nghiep">Doanh nghiệp</option>
++            <option value="dai_ly">Đại lý</option>
++            <option value="cua_hang">Cửa hàng</option>
++            <option value="tieu_dung">Tiêu dùng</option>
++          </select>
++        </div>
+       </div>
+ 
+       <!-- Ghi chú tự do, ví dụ giờ nghỉ trưa, ngày giao hàng -->
+@@ -176,6 +191,7 @@
+     </div>
+     <div class="chan-hop">
+       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
++      <button type="button" id="nut-xoa" style="display:none;margin-right:auto;color:#b42318">Xóa đối tác</button>
+       <button type="button" id="nut-huy">Hủy</button>
+       <button type="button" class="chinh" id="nut-luu">Lưu</button>
+     </div>
+@@ -216,6 +232,8 @@
+         nut.setAttribute("aria-selected", nut.dataset.tab === tab ? "true" : "false");
+       }
+       $("nut-them").textContent = TAB[tab].nutThem;
++      // Cột "Nhóm khách hàng" chỉ hiện ở tab khách hàng
++      $("bang-doi-tac").classList.toggle("an-nhom", tab !== "khach_hang");
+       // Cập nhật địa chỉ trang để tải lại trang vẫn ở đúng tab
+       history.replaceState(null, "", "?tab=" + TAB[tab].tenTrenUrl);
+       // Bộ lọc tự tick đúng loại của tab (người dùng vẫn tick thêm hoặc bỏ tick được sau đó)
+@@ -230,6 +248,16 @@
+ 
+     // ---------------------------------------------------------------- Danh sách
+ 
++    // Tên hiển thị của nhóm khách hàng (mã gửi lên máy chủ -> tên)
++    const NHOM_KHACH_HANG = {
++      khach_si: "Khách sỉ", doanh_nghiep: "Doanh nghiệp", dai_ly: "Đại lý", cua_hang: "Cửa hàng", tieu_dung: "Tiêu dùng",
++    };
++
++    // Số tiền kiểu Việt Nam (1.234.000); chưa có số thì để trống
++    function dinhDangTien(so) {
++      return so === null || so === undefined ? "" : Number(so).toLocaleString("vi-VN");
++    }
++
+     // Ghép các loại của đối tác thành một chuỗi chữ, ví dụ "Nhà cung cấp, Nội bộ"
+     function chuoiLoai(dt) {
+       const loai = [];
+@@ -256,7 +284,7 @@
+ 
+       // Không có đối tác nào thì hiện một dòng thông báo
+       if (danhSach.length === 0) {
+-        thanBang.innerHTML = '<tr><td colspan="8" class="trong">Không có đối tác nào.</td></tr>';
++        thanBang.innerHTML = '<tr><td colspan="11" class="trong">Không có đối tác nào.</td></tr>';
+         return;
+       }
+ 
+@@ -270,15 +298,21 @@
+           dt.so_dien_thoai,
+           dt.email,
+           chuoiLoai(dt),
++          NHOM_KHACH_HANG[dt.nhom_khach_hang] || "",
+           dt.dang_giao_dich ? "Đang giao dịch" : "Ngừng giao dịch",
++          dinhDangTien(dt.tong_giao_dich),
++          // Công nợ chưa làm ở máy chủ (luôn null) nên để trống
++          dt.cong_no === null || dt.cong_no === undefined ? "" : dinhDangTien(dt.cong_no),
+           dt.ghi_chu,
+         ];
+-        for (const noiDung of cacO) {
++        cacO.forEach((noiDung, viTri) => {
+           const o = document.createElement("td");
+           // textContent chỉ hiện chữ thuần, nên chữ lạ do người dùng nhập không làm hỏng trang
+           o.textContent = noiDung;
++          if (viTri === 6) o.classList.add("c-nhom");
++          if (viTri === 8 || viTri === 9) o.style.textAlign = "right";
+           dong.appendChild(o);
+-        }
++        });
+         // Đối tác ngừng giao dịch thì hiện chữ màu đỏ
+         if (!dt.dang_giao_dich) dong.classList.add("ngung");
+         // Bấm vào dòng thì mở form sửa, điền sẵn dữ liệu của đối tác này
+@@ -298,6 +332,9 @@
+     function kiemTraLoai() {
+       const coLoai = $("f-nha-cung-cap").checked || $("f-khach-hang").checked || $("f-noi-bo").checked;
+       $("canh-bao-loai").hidden = coLoai;
++      // Nhóm khách hàng chỉ dành cho khách hàng; bỏ tick thì ẩn ô và xóa lựa chọn
++      $("o-nhom-kh").hidden = !$("f-khach-hang").checked;
++      if (!$("f-khach-hang").checked) $("f-nhom-kh").value = "";
+       $("nut-luu").disabled = !coLoai;
+     }
+ 
+@@ -318,6 +355,7 @@
+       $("f-nha-cung-cap").checked = !!dt.la_nha_cung_cap;
+       $("f-khach-hang").checked = !!dt.la_khach_hang;
+       $("f-noi-bo").checked = !!dt.la_noi_bo;
++      $("f-nhom-kh").value = dt.nhom_khach_hang || "";
+       $("goi-y-ma").textContent = `Để trống thì phần mềm tự tạo mã ${TAB[tabHienTai].maMau} khi lưu.`;
+       thongBaoLoi.textContent = "";
+       kiemTraLoai();
+@@ -327,6 +365,7 @@
+     function moForm() {
+       doiTacDangSua = null;
+       tieuDeForm.textContent = TAB[tabHienTai].nutThem;
++      $("nut-xoa").style.display = "none";
+       datForm({
+         dang_giao_dich: true,
+         la_nha_cung_cap: tabHienTai === "nha_cung_cap",
+@@ -340,6 +379,7 @@
+     function moFormSua(dt) {
+       doiTacDangSua = dt.id;
+       tieuDeForm.textContent = "Sửa đối tác";
++      $("nut-xoa").style.display = "";
+       datForm(dt);
+       hopForm.showModal();
+       $("f-ten").focus();
+@@ -360,6 +400,7 @@
+         la_nha_cung_cap: $("f-nha-cung-cap").checked,
+         la_khach_hang: $("f-khach-hang").checked,
+         la_noi_bo: $("f-noi-bo").checked,
++        nhom_khach_hang: $("f-khach-hang").checked ? $("f-nhom-kh").value : "",
+         // Tab đang mở quyết định tiền tố mã (NCC hoặc KH) khi mã để trống
+         tab: tabHienTai,
+       };
+@@ -388,6 +429,20 @@
+     $("nut-huy").addEventListener("click", () => hopForm.close());
+     $("nut-luu").addEventListener("click", luuDoiTac);
+ 
++    // Xóa cứng đối tác đang sửa; máy chủ từ chối nếu đã có phiếu nhập hoặc phiếu bán
++    $("nut-xoa").addEventListener("click", async () => {
++      if (doiTacDangSua === null) return;
++      if (!confirm("Xóa hẳn đối tác này? Thao tác không thể hoàn tác.")) return;
++      const phanHoi = await fetch("/doi-tac/" + doiTacDangSua, { method: "DELETE" });
++      if (!phanHoi.ok) {
++        const loi = await phanHoi.json();
++        thongBaoLoi.textContent = typeof loi.detail === "string" ? loi.detail : "Không xóa được đối tác.";
++        return;
++      }
++      hopForm.close();
++      taiDanhSach();
++    });
++
+     // Mở trang là chọn tab theo địa chỉ trang (việc này cũng tải danh sách)
+     chonTab(tabHienTai);
+   </script>
+-- 
+2.43.0
+

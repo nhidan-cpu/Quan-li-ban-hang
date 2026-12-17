@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -62,6 +62,12 @@ def trang_phieu_ban_si():
 @app.get("/trang/doi-tac")
 def trang_doi_tac():
     return FileResponse(THU_MUC_GIAO_DIEN / "doi_tac.html")
+
+
+# Trang kho ("/trang/kho"): danh sách kho (chi nhánh), thêm / sửa / xóa kho và xem chi tiết tồn của từng kho
+@app.get("/trang/kho")
+def trang_kho():
+    return FileResponse(THU_MUC_GIAO_DIEN / "kho.html")
 
 
 # Trang nhập hàng ("/trang/phieu-nhap"): hiển thị trang danh sách phiếu nhập
@@ -301,6 +307,74 @@ def xoa_dt(dt_id: int):
 
 
 # ---------------------------------------------------------------------------
+# Kho (chi nhánh)
+# ---------------------------------------------------------------------------
+
+# Hình dạng của một kho khi gửi lên. ma_kho để trống thì tự tạo KHOxxxx.
+# trang_thai: "hoat_dong" hoặc "ngung_hoat_dong"
+class KhoNhap(BaseModel):
+    ten_kho: str
+    ma_kho: str = ""
+    dia_chi: str = ""
+    trang_thai: str = "hoat_dong"
+
+
+# Danh sách kho: /kho?tu_khoa=abc&chi_hoat_dong=true (tìm theo mã, tên hoặc địa chỉ)
+@app.get("/kho")
+def tim_kiem_kho(tu_khoa: str = "", chi_hoat_dong: bool = False):
+    ket_noi = mo_ket_noi()
+    try:
+        return kho.tim_kiem_kho(ket_noi, tu_khoa, chi_hoat_dong)
+    finally:
+        ket_noi.close()
+
+
+# Xem một kho: thông tin kho kèm danh sách sản phẩm trong kho (số lượng tồn, giá trị tồn, giá vốn bình quân)
+@app.get("/kho/{kho_id}")
+def xem_kho(kho_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        chi_tiet = kho.doc_chi_tiet_kho(ket_noi, kho_id)
+    finally:
+        ket_noi.close()
+    if chi_tiet is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy kho.")
+    return chi_tiet
+
+
+@app.post("/kho", status_code=201)
+def them_kho(du_lieu: KhoNhap):
+    k = kho.Kho(ten_kho=du_lieu.ten_kho, ma_kho=du_lieu.ma_kho, dia_chi=du_lieu.dia_chi,
+                trang_thai=du_lieu.trang_thai)
+    try:
+        kho.luu_kho_moi(k)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return k
+
+
+@app.put("/kho/{kho_id}")
+def sua_kho(kho_id: int, du_lieu: KhoNhap):
+    k = kho.Kho(ten_kho=du_lieu.ten_kho, ma_kho=du_lieu.ma_kho, dia_chi=du_lieu.dia_chi,
+                trang_thai=du_lieu.trang_thai, id=kho_id)
+    try:
+        kho.luu_sua_kho(k)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return k
+
+
+# Xóa cứng kho. Kho mặc định, hoặc kho đã có phiếu nhập, thì trả lỗi 400.
+@app.delete("/kho/{kho_id}")
+def xoa_kho(kho_id: int):
+    try:
+        kho.xoa_kho(kho_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"da_xoa": kho_id}
+
+
+# ---------------------------------------------------------------------------
 # Phiếu nhập và tồn kho
 # ---------------------------------------------------------------------------
 
@@ -318,6 +392,8 @@ class DongPhieuNhapNhap(BaseModel):
 # Hình dạng của một phiếu nhập khi gửi lên
 class PhieuNhapNhap(BaseModel):
     nha_cung_cap_id: int | None = None
+    # Kho nhận hàng; để trống là kho mặc định (khi sửa: giữ kho cũ)
+    kho_id: int | None = None
     cac_dong: list[DongPhieuNhapNhap] = []
     loai_chiet_khau: str = "phan_tram"
     gia_tri_chiet_khau: float = 0
@@ -328,6 +404,7 @@ class PhieuNhapNhap(BaseModel):
 def tao_phieu_tu_du_lieu(du_lieu, phieu_id=None):
     return phieu_nhap.PhieuNhap(
         nha_cung_cap_id=du_lieu.nha_cung_cap_id,
+        kho_id=du_lieu.kho_id,
         cac_dong=[
             phieu_nhap.DongPhieuNhap(
                 san_pham_id=dong.san_pham_id,
@@ -419,12 +496,13 @@ def huy_phieu_nhap(phieu_id: int):
     return doi_trang_thai(phieu_id, "da_huy")
 
 
-# Xem tồn kho: danh sách các sản phẩm đã có phiếu hoàn thành, tồn tính theo đơn vị chính
+# Xem tồn kho: danh sách các sản phẩm đã có phiếu hoàn thành, tồn tính theo đơn vị chính.
+# /ton-kho là tất cả các kho cộng lại; /ton-kho?kho_id=2 chỉ tính kho đó.
 @app.get("/ton-kho")
-def xem_ton_kho():
+def xem_ton_kho(kho_id: int | None = None):
     ket_noi = mo_ket_noi()
     try:
-        ton = ton_kho.tinh_ton_kho(ket_noi)
+        ton = ton_kho.tinh_ton_kho(ket_noi, kho_id)
     finally:
         ket_noi.close()
     return [{"san_pham_id": san_pham_id, "ton": so_luong} for san_pham_id, so_luong in ton.items()]
@@ -743,12 +821,18 @@ class DongPhieuBanNhap(BaseModel):
     don_gia: float | None = None
     # true là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
     lam_moi_gia: bool = False
+    # Kho xuất của dòng: chỉ dùng cho phiếu bán sỉ (null là kho mặc định). Phiếu bán lẻ không gửi kho ở dòng.
+    kho_id: int | None = None
 
 # Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
 # Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
 class PhieuBanNhap(BaseModel):
     khach_hang_id: int | None = None
     ghi_chu: str = ""
+
+    # Kho chung của phiếu: chỉ dùng cho phiếu bán cho người tiêu dùng (null là kho mặc định; khi sửa là giữ kho cũ).
+    # Phiếu bán sỉ chọn kho theo từng dòng hàng nên không gửi kho ở đây.
+    kho_id: int | None = None
 
     # Loại hình chọn lúc tạo phiếu: "nguoi_tieu_dung" hoặc "ban_si". Khi sửa phiếu, loại hình được bỏ qua (không đổi).
     loai_hinh: str = "nguoi_tieu_dung"
@@ -775,7 +859,7 @@ def tao_cac_dong_tu_du_lieu(du_lieu):
     if du_lieu.cac_dong is None:
         return None
     return [
-        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia, d.kho_id)
         for d in du_lieu.cac_dong
     ]
 
@@ -806,7 +890,7 @@ def xem_phieu_ban(phieu_id: int):
 def them_phieu_ban(du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
-        cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+        kho_id=du_lieu.kho_id, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
     try:
@@ -821,7 +905,7 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
 def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
-        cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+        kho_id=du_lieu.kho_id, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
     try:

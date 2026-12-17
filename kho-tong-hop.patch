@@ -1,0 +1,1411 @@
+From 6b5d4ea6b0172032e3acbabc214cfb078cea4ee6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 14:46:47 +0700
+Subject: [PATCH 1/2] Kho: nhieu kho (chi nhanh), ton kho, gia tri ton, gia von
+ binh quan theo tung kho
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FPvz5JNtVLWi9Vks5ngKRv
+---
+ kiem_thu_kho.py            | 215 +++++++++++++++++++++++++++++++++++++
+ main.py                    |  80 +++++++++++++-
+ nghiep_vu/co_so_du_lieu.py |  38 ++++++-
+ nghiep_vu/gia_von.py       |  30 ++++--
+ nghiep_vu/kho.py           | 205 +++++++++++++++++++++++++++++++++++
+ nghiep_vu/phieu_nhap.py    |  38 +++++--
+ nghiep_vu/ton_kho.py       |  15 +--
+ 7 files changed, 595 insertions(+), 26 deletions(-)
+ create mode 100644 kiem_thu_kho.py
+ create mode 100644 nghiep_vu/kho.py
+
+diff --git a/kiem_thu_kho.py b/kiem_thu_kho.py
+new file mode 100644
+index 0000000..ca9211d
+--- /dev/null
++++ b/kiem_thu_kho.py
+@@ -0,0 +1,215 @@
++"""Kiểm thử kho (nhiều chi nhánh). Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
++Chạy:  python kiem_thu_kho.py"""
++import tempfile
++from pathlib import Path
++
++# Trỏ cơ sở dữ liệu sang file tạm TRƯỚC khi dùng bất kỳ hàm nào khác
++from nghiep_vu import co_so_du_lieu
++co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
++
++from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
++from nghiep_vu.kho import Kho, luu_kho_moi, luu_sua_kho, xoa_kho, tim_kiem_kho, doc_chi_tiet_kho
++from nghiep_vu.ton_kho import tinh_ton_kho
++from nghiep_vu.gia_von import tinh_gia_von
++from nghiep_vu.hang_hoa import SanPham, DonViChuyenDoi, luu_san_pham_moi
++from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
++from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, luu_sua_phieu, doc_phieu, doi_trang_thai_phieu
++
++
++def kiem_tra(mo_ta, dieu_kien):
++    print(("ĐẠT   " if dieu_kien else "LỖI   ") + mo_ta)
++    assert dieu_kien, mo_ta
++
++
++def phai_bao_loi(mo_ta, ham, noi_dung_loi):
++    try:
++        ham()
++    except ValueError as loi:
++        kiem_tra(mo_ta, noi_dung_loi in str(loi))
++    else:
++        kiem_tra(mo_ta + " (đáng lẽ phải báo lỗi)", False)
++
++
++def chi_tiet(kho_id):
++    ket_noi = mo_ket_noi()
++    try:
++        return doc_chi_tiet_kho(ket_noi, kho_id)
++    finally:
++        ket_noi.close()
++
++
++def danh_sach(**bo_loc):
++    ket_noi = mo_ket_noi()
++    try:
++        return tim_kiem_kho(ket_noi, **bo_loc)
++    finally:
++        ket_noi.close()
++
++
++def phieu_hoan_thanh(ncc, kho_id, cac_dong, **kw):
++    p = PhieuNhap(ncc.id, cac_dong, kho_id=kho_id, **kw)
++    luu_phieu_moi(p)
++    doi_trang_thai_phieu(p.id, "hoan_thanh")
++    return p
++
++
++tao_bang()
++tao_bang()  # chạy lần hai: không được tạo thêm kho mặc định
++
++# ---------------------------------------------------------------- Kho mặc định
++ds = danh_sach()
++kiem_tra("có sẵn đúng một kho mặc định, chạy tao_bang nhiều lần không tạo thêm",
++         len(ds) == 1 and ds[0]["la_mac_dinh"] and ds[0]["ten_kho"] == "Kho chính" and ds[0]["ma_kho"] == "KHO0001")
++mac_dinh = ds[0]["id"]
++
++# ---------------------------------------------------------------- Thêm, sửa kho
++k2 = Kho("Chi nhánh Quận 1", dia_chi=" 12 Lê Lợi ")
++luu_kho_moi(k2)
++kiem_tra("kho mới tự có mã KHOxxxx tiếp theo", k2.ma_kho == "KHO0002" and k2.id is not None)
++kiem_tra("địa chỉ được cắt khoảng trắng", chi_tiet(k2.id)["dia_chi"] == "12 Lê Lợi")
++kiem_tra("kho mới mặc định hoạt động, không phải kho mặc định",
++         chi_tiet(k2.id)["trang_thai"] == "hoat_dong" and not chi_tiet(k2.id)["la_mac_dinh"])
++k3 = Kho("Chi nhánh Quận 7", ma_kho="Q7")
++luu_kho_moi(k3)
++kiem_tra("tự đặt mã riêng được", chi_tiet(k3.id)["ma_kho"] == "Q7")
++phai_bao_loi("thiếu tên kho bị chặn", lambda: luu_kho_moi(Kho("   ")), "Chưa nhập tên kho")
++phai_bao_loi("trùng mã kho bị chặn", lambda: luu_kho_moi(Kho("Khác", ma_kho="Q7")), "đã được dùng cho kho")
++phai_bao_loi("trạng thái lạ bị chặn", lambda: luu_kho_moi(Kho("Khác", trang_thai="abc")), "Trạng thái kho")
++k3.ten_kho = "Chi nhánh Q7 (sửa)"
++k3.dia_chi = "Phú Mỹ Hưng"
++luu_sua_kho(k3)
++kiem_tra("sửa tên và địa chỉ kho", chi_tiet(k3.id)["ten_kho"] == "Chi nhánh Q7 (sửa)" and chi_tiet(k3.id)["dia_chi"] == "Phú Mỹ Hưng")
++phai_bao_loi("sửa trùng mã với kho khác bị chặn", lambda: luu_sua_kho(Kho("X", ma_kho="KHO0002", id=k3.id)), "đã được dùng")
++luu_sua_kho(Kho("Chi nhánh Q7 (sửa)", ma_kho="Q7", dia_chi="Phú Mỹ Hưng", id=k3.id))
++kiem_tra("giữ nguyên mã của chính mình khi sửa thì không báo trùng", True)
++phai_bao_loi("sửa kho không tồn tại", lambda: luu_sua_kho(Kho("X", id=999)), "Không tìm thấy kho")
++phai_bao_loi("kho mặc định không được ngừng hoạt động",
++             lambda: luu_sua_kho(Kho("Kho chính", ma_kho="KHO0001", trang_thai="ngung_hoat_dong", id=mac_dinh)),
++             "Kho mặc định không thể ngừng hoạt động")
++luu_sua_kho(Kho("Kho chính (đổi tên)", ma_kho="KHO0001", id=mac_dinh))
++kiem_tra("kho mặc định đổi tên được", chi_tiet(mac_dinh)["ten_kho"] == "Kho chính (đổi tên)")
++
++# ---------------------------------------------------------------- Tìm kiếm
++kiem_tra("tìm theo tên", [k["ma_kho"] for k in danh_sach(tu_khoa="quận 1")] == ["KHO0002"])
++kiem_tra("tìm theo địa chỉ", [k["ma_kho"] for k in danh_sach(tu_khoa="phú mỹ")] == ["Q7"])
++kiem_tra("tìm theo mã", [k["ten_kho"] for k in danh_sach(tu_khoa="q7")] == ["Chi nhánh Q7 (sửa)"])
++luu_sua_kho(Kho("Chi nhánh Quận 1", ma_kho="KHO0002", dia_chi="12 Lê Lợi", trang_thai="ngung_hoat_dong", id=k2.id))
++kiem_tra("chỉ hiện kho đang hoạt động", len(danh_sach()) == 3 and len(danh_sach(chi_hoat_dong=True)) == 2)
++luu_sua_kho(Kho("Chi nhánh Quận 1", ma_kho="KHO0002", dia_chi="12 Lê Lợi", id=k2.id))
++
++# ---------------------------------------------------------------- Tồn kho, giá trị tồn, giá vốn theo từng kho
++ncc = DoiTac("NCC thử", la_nha_cung_cap=True)
++luu_doi_tac_moi(ncc)
++sp1 = SanPham("Sản phẩm 1", "chai", ["SP0001"], [DonViChuyenDoi("SP1-T", "thùng", 12)])
++sp2 = SanPham("Sản phẩm 2", "túi", ["SP0002"])
++luu_san_pham_moi(sp1)
++luu_san_pham_moi(sp2)
++
++# Ví dụ trong yêu cầu: lô 1 10 x 10.000, lô 2 20 x 11.000 -> tồn 30, giá trị 320.000, giá vốn 10.666,67
++phieu_hoan_thanh(ncc, k2.id, [DongPhieuNhap(sp1.id, 10, "chai", 1, 10000)])
++phieu_hoan_thanh(ncc, k2.id, [DongPhieuNhap(sp1.id, 20, "chai", 1, 11000)])
++ct = chi_tiet(k2.id)
++d = ct["cac_san_pham"][0]
++kiem_tra("kho chỉ có 1 sản phẩm", len(ct["cac_san_pham"]) == 1)
++kiem_tra("thông tin sản phẩm: id, mã, tên, đơn vị tính chính",
++         d["san_pham_id"] == sp1.id and d["ma_san_pham"] == ["SP0001"] and d["ten_san_pham"] == "Sản phẩm 1"
++         and d["don_vi_tinh_chinh"] == "chai")
++kiem_tra("số lượng tồn = 30", d["so_luong_ton"] == 30)
++kiem_tra("giá trị tồn kho = 320.000", d["gia_tri_ton"] == 320000)
++kiem_tra("giá vốn bình quân = 320.000 / 30 = 10.666,67", d["gia_von_binh_quan"] == 10666.67)
++kiem_tra("tổng giá trị tồn của kho", ct["tong_gia_tri_ton"] == 320000)
++
++# Kho khác độc lập: nhập sản phẩm 1 theo thùng (1 thùng = 12 chai), giá khác, có chiết khấu
++phieu_hoan_thanh(ncc, k3.id, [DongPhieuNhap(sp1.id, 2, "thùng", 12, 120000)])
++phieu_hoan_thanh(ncc, k3.id, [DongPhieuNhap(sp2.id, 5, "túi", 1, 2000)], loai_chiet_khau="phan_tram", gia_tri_chiet_khau=10)
++ct3 = chi_tiet(k3.id)
++theo_id = {s["san_pham_id"]: s for s in ct3["cac_san_pham"]}
++kiem_tra("tồn tính theo đơn vị chính (2 thùng x 12 = 24 chai)", theo_id[sp1.id]["so_luong_ton"] == 24)
++kiem_tra("giá trị tồn của kho 2 độc lập kho kia", theo_id[sp1.id]["gia_tri_ton"] == 240000 and theo_id[sp1.id]["gia_von_binh_quan"] == 10000)
++kiem_tra("chiết khấu tổng được chia vào giá trị tồn (45% của 10.000 = 9.000)", theo_id[sp2.id]["gia_tri_ton"] == 9000 and theo_id[sp2.id]["gia_von_binh_quan"] == 1800)
++kiem_tra("kho 2 không lẫn hàng của kho 1", chi_tiet(k2.id)["cac_san_pham"][0]["so_luong_ton"] == 30)
++
++# Phiếu chưa hoàn thành và phiếu hủy không tính
++p_dat = PhieuNhap(ncc.id, [DongPhieuNhap(sp2.id, 100, "túi", 1, 1)], kho_id=k2.id)
++luu_phieu_moi(p_dat)
++kiem_tra("phiếu đặt hàng chưa tính vào kho", len(chi_tiet(k2.id)["cac_san_pham"]) == 1)
++doi_trang_thai_phieu(p_dat.id, "hoan_thanh")
++kiem_tra("hoàn thành rồi thì kho có thêm sản phẩm", len(chi_tiet(k2.id)["cac_san_pham"]) == 2)
++doi_trang_thai_phieu(p_dat.id, "dat_hang")
++kiem_tra("mở lại phiếu thì tồn kho trừ lại", len(chi_tiet(k2.id)["cac_san_pham"]) == 1)
++
++# Tái sử dụng ton_kho.py / gia_von.py: có hoặc không truyền kho_id
++ket_noi = mo_ket_noi()
++tong = tinh_ton_kho(ket_noi)
++rieng = tinh_ton_kho(ket_noi, k2.id)
++gv_tong = tinh_gia_von(ket_noi)
++gv_k2 = tinh_gia_von(ket_noi, k2.id)
++ket_noi.close()
++kiem_tra("tồn của mọi kho cộng lại (30 + 24 chai SP1, 5 túi SP2)", tong[sp1.id] == 54 and tong[sp2.id] == 5)
++kiem_tra("tồn của một kho", rieng == {sp1.id: 30})
++kiem_tra("giá vốn toàn bộ các kho vẫn như cũ (bình quân chung)", round(gv_tong[sp1.id], 2) == round((320000 + 240000) / 54, 2))
++kiem_tra("giá vốn riêng của kho", round(gv_k2[sp1.id], 2) == 10666.67)
++
++# ---------------------------------------------------------------- Phiếu nhập và kho
++p_mac_dinh = PhieuNhap(ncc.id, [DongPhieuNhap(sp1.id, 1, "chai", 1, 1)])
++luu_phieu_moi(p_mac_dinh)
++kiem_tra("phiếu không ghi kho thì vào kho mặc định", p_mac_dinh.kho_id == mac_dinh)
++ket_noi = mo_ket_noi()
++kiem_tra("đọc lại phiếu có kho", doc_phieu(ket_noi, p_mac_dinh.id).kho_id == mac_dinh
++         and doc_phieu(ket_noi, p_mac_dinh.id).thanh_dict()["kho_id"] == mac_dinh)
++ket_noi.close()
++phai_bao_loi("kho không tồn tại bị chặn khi lập phiếu",
++             lambda: luu_phieu_moi(PhieuNhap(ncc.id, [DongPhieuNhap(sp1.id, 1, "chai", 1, 1)], kho_id=999)), "Không tìm thấy kho")
++luu_sua_kho(Kho("Chi nhánh Q7 (sửa)", ma_kho="Q7", dia_chi="Phú Mỹ Hưng", trang_thai="ngung_hoat_dong", id=k3.id))
++phai_bao_loi("kho ngừng hoạt động không nhận phiếu mới",
++             lambda: luu_phieu_moi(PhieuNhap(ncc.id, [DongPhieuNhap(sp1.id, 1, "chai", 1, 1)], kho_id=k3.id)), "đã ngừng hoạt động")
++luu_sua_kho(Kho("Chi nhánh Q7 (sửa)", ma_kho="Q7", dia_chi="Phú Mỹ Hưng", id=k3.id))
++
++# Sửa phiếu: không gửi kho thì giữ kho cũ; gửi kho khác thì đổi
++p_sua = PhieuNhap(ncc.id, [DongPhieuNhap(sp1.id, 2, "chai", 1, 5)], id=p_mac_dinh.id)
++luu_sua_phieu(p_sua)
++kiem_tra("sửa phiếu không gửi kho thì giữ kho cũ", p_sua.kho_id == mac_dinh)
++p_sua = PhieuNhap(ncc.id, [DongPhieuNhap(sp1.id, 2, "chai", 1, 5)], kho_id=k2.id, id=p_mac_dinh.id)
++luu_sua_phieu(p_sua)
++ket_noi = mo_ket_noi()
++kiem_tra("sửa phiếu đổi được kho", doc_phieu(ket_noi, p_mac_dinh.id).kho_id == k2.id)
++ket_noi.close()
++
++# ---------------------------------------------------------------- Xóa kho
++k_trong = Kho("Kho chưa dùng")
++luu_kho_moi(k_trong)
++phai_bao_loi("xóa kho không tồn tại", lambda: xoa_kho(999), "Không tìm thấy kho cần xóa")
++phai_bao_loi("kho mặc định không xóa được", lambda: xoa_kho(mac_dinh), "Không thể xóa kho mặc định")
++phai_bao_loi("kho đã có phiếu nhập không xóa được", lambda: xoa_kho(k2.id), "Không thể xóa dữ liệu đã phát sinh.")
++k_huy = Kho("Kho chỉ có phiếu hủy")
++luu_kho_moi(k_huy)
++p_huy = PhieuNhap(ncc.id, [DongPhieuNhap(sp1.id, 1, "chai", 1, 1)], kho_id=k_huy.id)
++luu_phieu_moi(p_huy)
++doi_trang_thai_phieu(p_huy.id, "da_huy")
++phai_bao_loi("kho chỉ có phiếu đã hủy vẫn không xóa được", lambda: xoa_kho(k_huy.id), "Không thể xóa dữ liệu đã phát sinh.")
++xoa_kho(k_trong.id)
++kiem_tra("kho chưa phát sinh xóa được (xóa cứng)", chi_tiet(k_trong.id) is None)
++phai_bao_loi("xóa lần hai báo không tìm thấy", lambda: xoa_kho(k_trong.id), "Không tìm thấy kho cần xóa")
++
++# ---------------------------------------------------------------- Dữ liệu cũ: phiếu nhập chưa có kho
++import sqlite3
++duong_dan = Path(tempfile.mkdtemp()) / "cu.db"
++co_so_du_lieu.DUONG_DAN_CSDL = duong_dan
++ket = sqlite3.connect(duong_dan)
++ket.executescript("""
++CREATE TABLE doi_tac (id INTEGER PRIMARY KEY, ma_doi_tac TEXT, ten_doi_tac TEXT);
++CREATE TABLE phieu_nhap (id INTEGER PRIMARY KEY AUTOINCREMENT, ma_phieu TEXT NOT NULL UNIQUE, ngay_gio TEXT NOT NULL,
++  trang_thai TEXT NOT NULL DEFAULT 'dat_hang', nha_cung_cap_id INTEGER NOT NULL,
++  loai_chiet_khau TEXT NOT NULL DEFAULT 'phan_tram', gia_tri_chiet_khau REAL NOT NULL DEFAULT 0, ngay_gio_hoan_thanh TEXT);
++INSERT INTO phieu_nhap (ma_phieu, ngay_gio, nha_cung_cap_id) VALUES ('NK-CU-1', '2026-01-01 08:00:00', 1);
++""")
++ket.commit()
++ket.close()
++tao_bang()
++ket_noi = mo_ket_noi()
++kho_cua_phieu_cu = ket_noi.execute("SELECT kho_id FROM phieu_nhap").fetchone()["kho_id"]
++kho_mac_dinh_cu = ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
++ket_noi.close()
++kiem_tra("database cũ: phiếu cũ được gán kho mặc định", kho_cua_phieu_cu == kho_mac_dinh_cu)
++
++print("\nTất cả kiểm thử kho đều đạt.")
+diff --git a/main.py b/main.py
+index 9f0d9e2..873f001 100644
+--- a/main.py
++++ b/main.py
+@@ -12,7 +12,7 @@ from pathlib import Path
+ from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
+ 
+ # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
+-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban
++from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho
+ 
+ # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
+ app = FastAPI()
+@@ -300,6 +300,74 @@ def xoa_dt(dt_id: int):
+     return {"da_xoa": dt_id}
+ 
+ 
++# ---------------------------------------------------------------------------
++# Kho (chi nhánh)
++# ---------------------------------------------------------------------------
++
++# Hình dạng của một kho khi gửi lên. ma_kho để trống thì tự tạo KHOxxxx.
++# trang_thai: "hoat_dong" hoặc "ngung_hoat_dong"
++class KhoNhap(BaseModel):
++    ten_kho: str
++    ma_kho: str = ""
++    dia_chi: str = ""
++    trang_thai: str = "hoat_dong"
++
++
++# Danh sách kho: /kho?tu_khoa=abc&chi_hoat_dong=true (tìm theo mã, tên hoặc địa chỉ)
++@app.get("/kho")
++def tim_kiem_kho(tu_khoa: str = "", chi_hoat_dong: bool = False):
++    ket_noi = mo_ket_noi()
++    try:
++        return kho.tim_kiem_kho(ket_noi, tu_khoa, chi_hoat_dong)
++    finally:
++        ket_noi.close()
++
++
++# Xem một kho: thông tin kho kèm danh sách sản phẩm trong kho (số lượng tồn, giá trị tồn, giá vốn bình quân)
++@app.get("/kho/{kho_id}")
++def xem_kho(kho_id: int):
++    ket_noi = mo_ket_noi()
++    try:
++        chi_tiet = kho.doc_chi_tiet_kho(ket_noi, kho_id)
++    finally:
++        ket_noi.close()
++    if chi_tiet is None:
++        raise HTTPException(status_code=404, detail="Không tìm thấy kho.")
++    return chi_tiet
++
++
++@app.post("/kho", status_code=201)
++def them_kho(du_lieu: KhoNhap):
++    k = kho.Kho(ten_kho=du_lieu.ten_kho, ma_kho=du_lieu.ma_kho, dia_chi=du_lieu.dia_chi,
++                trang_thai=du_lieu.trang_thai)
++    try:
++        kho.luu_kho_moi(k)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    return k
++
++
++@app.put("/kho/{kho_id}")
++def sua_kho(kho_id: int, du_lieu: KhoNhap):
++    k = kho.Kho(ten_kho=du_lieu.ten_kho, ma_kho=du_lieu.ma_kho, dia_chi=du_lieu.dia_chi,
++                trang_thai=du_lieu.trang_thai, id=kho_id)
++    try:
++        kho.luu_sua_kho(k)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    return k
++
++
++# Xóa cứng kho. Kho mặc định, hoặc kho đã có phiếu nhập, thì trả lỗi 400.
++@app.delete("/kho/{kho_id}")
++def xoa_kho(kho_id: int):
++    try:
++        kho.xoa_kho(kho_id)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    return {"da_xoa": kho_id}
++
++
+ # ---------------------------------------------------------------------------
+ # Phiếu nhập và tồn kho
+ # ---------------------------------------------------------------------------
+@@ -318,6 +386,8 @@ class DongPhieuNhapNhap(BaseModel):
+ # Hình dạng của một phiếu nhập khi gửi lên
+ class PhieuNhapNhap(BaseModel):
+     nha_cung_cap_id: int | None = None
++    # Kho nhận hàng; để trống là kho mặc định (khi sửa: giữ kho cũ)
++    kho_id: int | None = None
+     cac_dong: list[DongPhieuNhapNhap] = []
+     loai_chiet_khau: str = "phan_tram"
+     gia_tri_chiet_khau: float = 0
+@@ -328,6 +398,7 @@ class PhieuNhapNhap(BaseModel):
+ def tao_phieu_tu_du_lieu(du_lieu, phieu_id=None):
+     return phieu_nhap.PhieuNhap(
+         nha_cung_cap_id=du_lieu.nha_cung_cap_id,
++        kho_id=du_lieu.kho_id,
+         cac_dong=[
+             phieu_nhap.DongPhieuNhap(
+                 san_pham_id=dong.san_pham_id,
+@@ -419,12 +490,13 @@ def huy_phieu_nhap(phieu_id: int):
+     return doi_trang_thai(phieu_id, "da_huy")
+ 
+ 
+-# Xem tồn kho: danh sách các sản phẩm đã có phiếu hoàn thành, tồn tính theo đơn vị chính
++# Xem tồn kho: danh sách các sản phẩm đã có phiếu hoàn thành, tồn tính theo đơn vị chính.
++# /ton-kho là tất cả các kho cộng lại; /ton-kho?kho_id=2 chỉ tính kho đó.
+ @app.get("/ton-kho")
+-def xem_ton_kho():
++def xem_ton_kho(kho_id: int | None = None):
+     ket_noi = mo_ket_noi()
+     try:
+-        ton = ton_kho.tinh_ton_kho(ket_noi)
++        ton = ton_kho.tinh_ton_kho(ket_noi, kho_id)
+     finally:
+         ket_noi.close()
+     return [{"san_pham_id": san_pham_id, "ton": so_luong} for san_pham_id, so_luong in ton.items()]
+diff --git a/nghiep_vu/co_so_du_lieu.py b/nghiep_vu/co_so_du_lieu.py
+index b47e8ee..80ff06c 100644
+--- a/nghiep_vu/co_so_du_lieu.py
++++ b/nghiep_vu/co_so_du_lieu.py
+@@ -113,6 +113,19 @@ def tao_bang():
+             CHECK (la_khach_hang = 1 OR la_nha_cung_cap = 1 OR la_noi_bo = 1)
+         );
+ 
++        -- Kho (chi nhánh). Mỗi phiếu nhập thuộc về một kho; tồn kho của từng kho được tính từ các phiếu nhập
++        -- hoàn thành của kho đó. Có một kho mặc định (la_mac_dinh = 1, "Kho chính") tự tạo sẵn,
++        -- không xóa và không ngừng hoạt động được; phiếu nhập không ghi kho thì vào kho này.
++        CREATE TABLE IF NOT EXISTS kho (
++            id INTEGER PRIMARY KEY AUTOINCREMENT,
++            ma_kho TEXT NOT NULL UNIQUE,
++            ten_kho TEXT NOT NULL,
++            dia_chi TEXT NOT NULL DEFAULT '',
++            trang_thai TEXT NOT NULL DEFAULT 'hoat_dong'
++                CHECK (trang_thai IN ('hoat_dong', 'ngung_hoat_dong')),
++            la_mac_dinh INTEGER NOT NULL DEFAULT 0 CHECK (la_mac_dinh IN (0, 1))
++        );
++
+         -- Phiếu nhập hàng (phần đầu phiếu). Các số tiền tổng (cộng tiền hàng, chiết khấu,
+         -- thành tiền) không lưu mà tính từ các dòng hàng, để không bao giờ bị lệch.
+         -- Phiếu nối với đối tác (đóng vai nhà cung cấp) bằng id nội bộ, nên đổi mã đối tác phiếu vẫn đúng.
+@@ -127,7 +140,9 @@ def tao_bang():
+                 CHECK (loai_chiet_khau IN ('phan_tram', 'so_tien')),
+             gia_tri_chiet_khau REAL NOT NULL DEFAULT 0 CHECK (gia_tri_chiet_khau >= 0),
+             -- Ngày giờ phiếu được hoàn thành (trống khi chưa hoàn thành hoặc đã mở lại)
+-            ngay_gio_hoan_thanh TEXT
++            ngay_gio_hoan_thanh TEXT,
++            -- Kho nhận hàng của phiếu
++            kho_id INTEGER REFERENCES kho(id)
+         );
+ 
+         -- Bảng giá. Hai bảng mặc định (niêm yết và bán lẻ, có ma_mac_dinh) không xóa được.
+@@ -261,6 +276,7 @@ def tao_bang():
+         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
+         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
+         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kh', 0);
++        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kho', 0);
+     """)
+ 
+     # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
+@@ -281,6 +297,26 @@ def tao_bang():
+         )
+ 
+ 
++    # Tạo sẵn kho mặc định nếu chưa có (đã có rồi thì bỏ qua)
++    if ket_noi.execute("SELECT 1 FROM kho WHERE la_mac_dinh = 1").fetchone() is None:
++        while True:
++            ket_noi.execute("UPDATE bo_dem SET gia_tri = gia_tri + 1 WHERE ten = 'ma_kho'")
++            so = ket_noi.execute("SELECT gia_tri FROM bo_dem WHERE ten = 'ma_kho'").fetchone()["gia_tri"]
++            ma = f"KHO{so:04d}"
++            if ket_noi.execute("SELECT 1 FROM kho WHERE ma_kho = ?", (ma,)).fetchone() is None:
++                break
++        ket_noi.execute(
++            "INSERT INTO kho (ma_kho, ten_kho, la_mac_dinh) VALUES (?, 'Kho chính', 1)", (ma,)
++        )
++
++    # Bảng phiếu nhập tạo từ trước chưa có cột kho thì thêm vào; phiếu cũ (chưa ghi kho) thuộc kho mặc định
++    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_nhap)")]
++    if "kho_id" not in cac_cot:
++        ket_noi.execute("ALTER TABLE phieu_nhap ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
++    ket_noi.execute(
++        "UPDATE phieu_nhap SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1) WHERE kho_id IS NULL"
++    )
++
+     # Bảng phiếu bán tạo từ trước chưa có cột loại hình thì thêm vào (dữ liệu cũ giữ nguyên).
+     # Phiếu cũ tự thành "bán cho người tiêu dùng".
+     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+diff --git a/nghiep_vu/gia_von.py b/nghiep_vu/gia_von.py
+index 9bdecd4..b2f8de6 100644
+--- a/nghiep_vu/gia_von.py
++++ b/nghiep_vu/gia_von.py
+@@ -6,26 +6,28 @@ nên mở lại hay sửa phiếu thì kết quả tự đúng, giống tồn kh
+ from nghiep_vu.phieu_nhap import doc_phieu
+ 
+ 
+-def doc_cac_phieu_hoan_thanh(ket_noi):
++def doc_cac_phieu_hoan_thanh(ket_noi, kho_id=None):
+     """Đọc đầy đủ các phiếu nhập đã hoàn thành, xếp theo thứ tự hoàn thành (cũ trước, mới sau).
++    kho_id: chỉ lấy phiếu của kho này (None là mọi kho).
+     Trả về list các cặp (phiếu, ngày giờ hoàn thành)."""
+     cac_dong = ket_noi.execute(
+         """SELECT id, ngay_gio_hoan_thanh FROM phieu_nhap
+-           WHERE trang_thai = 'hoan_thanh'
+-           ORDER BY ngay_gio_hoan_thanh, id"""
++           WHERE trang_thai = 'hoan_thanh' AND (? IS NULL OR kho_id = ?)
++           ORDER BY ngay_gio_hoan_thanh, id""",
++        (kho_id, kho_id),
+     ).fetchall()
+     return [(doc_phieu(ket_noi, dong["id"]), dong["ngay_gio_hoan_thanh"]) for dong in cac_dong]
+ 
+ 
+-def tinh_gia_von(ket_noi):
+-    """Trả về dict {id sản phẩm: giá vốn bình quân tính cho 1 đơn vị chính}.
+-    Giá vốn = tổng giá trị nhập / tổng số lượng nhập (theo đơn vị chính) của các phiếu hoàn thành.
+-    Hiện chưa có bán hàng nên tồn chỉ tăng; khi làm bán hàng sẽ tính theo thứ tự thời gian.
+-    Sản phẩm chưa có phiếu hoàn thành nào thì không có trong kết quả."""
++def tinh_gia_tri_nhap(ket_noi, kho_id=None):
++    """Trả về cặp dict (tổng giá trị nhập, tổng số lượng nhập theo đơn vị chính), mỗi dict theo id sản phẩm,
++    cộng từ các phiếu nhập hoàn thành (của kho kho_id, hoặc mọi kho nếu None).
++    Giá trị là giá sau chiết khấu dòng và sau khi chia chiết khấu tổng của phiếu vào từng dòng.
++    Dùng chung cho giá vốn bình quân và giá trị tồn kho."""
+     tong_gia_tri = {}
+     tong_so_luong = {}
+ 
+-    for phieu, _ in doc_cac_phieu_hoan_thanh(ket_noi):
++    for phieu, _ in doc_cac_phieu_hoan_thanh(ket_noi, kho_id):
+         # Chiết khấu tổng của phiếu chia theo tỷ lệ vào từng dòng: dòng nào chiếm bao nhiêu phần
+         # tiền hàng thì chịu bấy nhiêu phần chiết khấu. ti_le_con_lai là phần giá trị còn lại (0.9 = giảm 10%).
+         cong_tien_hang = phieu.cong_tien_hang()
+@@ -41,6 +43,16 @@ def tinh_gia_von(ket_noi):
+             tong_gia_tri[san_pham_id] = tong_gia_tri.get(san_pham_id, 0) + gia_tri
+             tong_so_luong[san_pham_id] = tong_so_luong.get(san_pham_id, 0) + so_luong
+ 
++    return tong_gia_tri, tong_so_luong
++
++
++def tinh_gia_von(ket_noi, kho_id=None):
++    """Trả về dict {id sản phẩm: giá vốn bình quân tính cho 1 đơn vị chính}.
++    Giá vốn = tổng giá trị nhập / tổng số lượng nhập (theo đơn vị chính) của các phiếu hoàn thành.
++    kho_id: chỉ tính trong kho này (None là mọi kho).
++    Hiện chưa có bán hàng nên tồn chỉ tăng; khi làm bán hàng sẽ tính theo thứ tự thời gian.
++    Sản phẩm chưa có phiếu hoàn thành nào thì không có trong kết quả."""
++    tong_gia_tri, tong_so_luong = tinh_gia_tri_nhap(ket_noi, kho_id)
+     return {
+         san_pham_id: tong_gia_tri[san_pham_id] / so_luong
+         for san_pham_id, so_luong in tong_so_luong.items()
+diff --git a/nghiep_vu/kho.py b/nghiep_vu/kho.py
+new file mode 100644
+index 0000000..c33027a
+--- /dev/null
++++ b/nghiep_vu/kho.py
+@@ -0,0 +1,205 @@
++"""Kho (chi nhánh). Mỗi kho là một dòng trong danh sách: mã kho, tên kho, địa chỉ, trạng thái.
++Chi tiết của kho (sản phẩm, số lượng tồn, giá trị tồn, giá vốn bình quân) KHÔNG lưu riêng mà được tính
++từ các phiếu nhập đã hoàn thành của kho đó, bằng cách dùng lại ton_kho.py và gia_von.py,
++nên không bao giờ lệch với phiếu."""
++from dataclasses import dataclass
++
++from nghiep_vu.co_so_du_lieu import mo_ket_noi
++from nghiep_vu.ton_kho import tinh_ton_kho
++from nghiep_vu.gia_von import tinh_gia_tri_nhap
++
++# Các trạng thái của kho: mã lưu trong cơ sở dữ liệu -> tên hiển thị
++TRANG_THAI_KHO = {"hoat_dong": "Hoạt động", "ngung_hoat_dong": "Ngừng hoạt động"}
++
++# Mã tự tạo là KHOxxxx, dùng bộ đếm "ma_kho" trong bảng bo_dem (chỉ tăng, không lùi)
++TIEN_TO_MA = "KHO"
++
++
++@dataclass
++class Kho:
++    """Một kho (chi nhánh). Chỉ tên là bắt buộc; mã để trống thì lúc lưu tự tạo KHOxxxx."""
++    ten_kho: str
++    ma_kho: str = ""
++    dia_chi: str = ""
++    trang_thai: str = "hoat_dong"
++    # Kho mặc định ("Kho chính") do hệ thống tạo sẵn; chỉ để hiển thị, không đặt được từ bên ngoài
++    la_mac_dinh: bool = False
++    # id nội bộ trong cơ sở dữ liệu; là None khi chưa được lưu
++    id: int = None
++
++    def kiem_tra(self):
++        """Làm sạch và kiểm tra. Sai thì báo lỗi."""
++        self.ten_kho = self.ten_kho.strip()
++        if not self.ten_kho:
++            raise ValueError("Chưa nhập tên kho.")
++        self.ma_kho = self.ma_kho.strip()
++        self.dia_chi = self.dia_chi.strip()
++        if self.trang_thai not in TRANG_THAI_KHO:
++            raise ValueError("Trạng thái kho phải là Hoạt động hoặc Ngừng hoạt động.")
++
++
++def tao_ma_kho_moi(ket_noi):
++    """Lấy số tiếp theo từ bộ đếm và tạo mã dạng KHO0001; mã đã có người dùng thì thử số kế tiếp."""
++    while True:
++        ket_noi.execute("UPDATE bo_dem SET gia_tri = gia_tri + 1 WHERE ten = 'ma_kho'")
++        so = ket_noi.execute("SELECT gia_tri FROM bo_dem WHERE ten = 'ma_kho'").fetchone()["gia_tri"]
++        ma = f"{TIEN_TO_MA}{so:04d}"
++        if ket_noi.execute("SELECT 1 FROM kho WHERE ma_kho = ?", (ma,)).fetchone() is None:
++            return ma
++
++
++def kiem_tra_khong_trung_ma(ket_noi, kho):
++    """Báo lỗi nếu mã kho đã được dùng cho kho khác (kho đang sửa thì bỏ qua chính nó)."""
++    if kho.ma_kho:
++        dong = ket_noi.execute(
++            "SELECT ten_kho FROM kho WHERE ma_kho = ? AND id IS NOT ?", (kho.ma_kho, kho.id)
++        ).fetchone()
++        if dong is not None:
++            raise ValueError(f'Mã {kho.ma_kho} đã được dùng cho kho "{dong["ten_kho"]}".')
++
++
++def luu_kho_moi(kho):
++    """Lưu một kho mới. Trả về id nội bộ."""
++    kho.kiem_tra()
++    tu_tao_ma = not kho.ma_kho
++    ket_noi = mo_ket_noi()
++    try:
++        kiem_tra_khong_trung_ma(ket_noi, kho)
++        if tu_tao_ma:
++            kho.ma_kho = tao_ma_kho_moi(ket_noi)
++        con_tro = ket_noi.execute(
++            "INSERT INTO kho (ma_kho, ten_kho, dia_chi, trang_thai) VALUES (?, ?, ?, ?)",
++            (kho.ma_kho, kho.ten_kho, kho.dia_chi, kho.trang_thai),
++        )
++        kho.id = con_tro.lastrowid
++        kho.la_mac_dinh = False
++        ket_noi.commit()
++        return kho.id
++    except Exception:
++        # Có lỗi thì hủy hết; trả id và mã tự tạo về như cũ vì chưa lưu thật
++        ket_noi.rollback()
++        kho.id = None
++        if tu_tao_ma:
++            kho.ma_kho = ""
++        raise
++    finally:
++        ket_noi.close()
++
++
++def luu_sua_kho(kho):
++    """Lưu thay đổi của một kho đã có (object phải có id). Kho mặc định không được ngừng hoạt động."""
++    if kho.id is None:
++        raise ValueError("Kho chưa được lưu nên không thể sửa.")
++    kho.kiem_tra()
++    tu_tao_ma = not kho.ma_kho
++    ket_noi = mo_ket_noi()
++    try:
++        cu = ket_noi.execute("SELECT la_mac_dinh FROM kho WHERE id = ?", (kho.id,)).fetchone()
++        if cu is None:
++            raise ValueError("Không tìm thấy kho cần sửa.")
++        if cu["la_mac_dinh"] and kho.trang_thai != "hoat_dong":
++            raise ValueError("Kho mặc định không thể ngừng hoạt động.")
++        kiem_tra_khong_trung_ma(ket_noi, kho)
++        if tu_tao_ma:
++            kho.ma_kho = tao_ma_kho_moi(ket_noi)
++        ket_noi.execute(
++            "UPDATE kho SET ma_kho = ?, ten_kho = ?, dia_chi = ?, trang_thai = ? WHERE id = ?",
++            (kho.ma_kho, kho.ten_kho, kho.dia_chi, kho.trang_thai, kho.id),
++        )
++        kho.la_mac_dinh = bool(cu["la_mac_dinh"])
++        ket_noi.commit()
++    except Exception:
++        ket_noi.rollback()
++        if tu_tao_ma:
++            kho.ma_kho = ""
++        raise
++    finally:
++        ket_noi.close()
++
++
++def xoa_kho(kho_id):
++    """Xóa cứng một kho. Kho mặc định không xóa được; kho đã có phiếu nhập (mọi trạng thái)
++    thì không cho xóa."""
++    ket_noi = mo_ket_noi()
++    try:
++        kho = ket_noi.execute("SELECT la_mac_dinh FROM kho WHERE id = ?", (kho_id,)).fetchone()
++        if kho is None:
++            raise ValueError("Không tìm thấy kho cần xóa.")
++        if kho["la_mac_dinh"]:
++            raise ValueError("Không thể xóa kho mặc định.")
++        if ket_noi.execute("SELECT 1 FROM phieu_nhap WHERE kho_id = ?", (kho_id,)).fetchone() is not None:
++            raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
++        ket_noi.execute("DELETE FROM kho WHERE id = ?", (kho_id,))
++        ket_noi.commit()
++    except Exception:
++        ket_noi.rollback()
++        raise
++    finally:
++        ket_noi.close()
++
++
++def dong_thanh_dict(dong):
++    """Đổi một dòng đọc từ cơ sở dữ liệu thành dict của kho (kèm tên trạng thái để hiển thị)."""
++    return {
++        "id": dong["id"],
++        "ma_kho": dong["ma_kho"],
++        "ten_kho": dong["ten_kho"],
++        "dia_chi": dong["dia_chi"],
++        "trang_thai": dong["trang_thai"],
++        "ten_trang_thai": TRANG_THAI_KHO[dong["trang_thai"]],
++        "la_mac_dinh": bool(dong["la_mac_dinh"]),
++    }
++
++
++def tim_kiem_kho(ket_noi, tu_khoa="", chi_hoat_dong=False):
++    """Danh sách kho, tìm theo mã, tên hoặc địa chỉ (từ khóa trống thì lấy tất cả).
++    chi_hoat_dong=True thì bỏ qua kho đã ngừng hoạt động. Xếp theo mã kho."""
++    tu_khoa = tu_khoa.strip().lower()
++    danh_sach = []
++    for dong in ket_noi.execute("SELECT * FROM kho ORDER BY ma_kho, id"):
++        if chi_hoat_dong and dong["trang_thai"] != "hoat_dong":
++            continue
++        van_ban = f"{dong['ma_kho']} {dong['ten_kho']} {dong['dia_chi']}".lower()
++        if tu_khoa in van_ban:
++            danh_sach.append(dong_thanh_dict(dong))
++    return danh_sach
++
++
++def doc_chi_tiet_kho(ket_noi, kho_id):
++    """Thông tin một kho kèm danh sách sản phẩm trong kho; không có kho thì trả về None.
++    Mỗi sản phẩm gồm: id, các mã, tên, đơn vị tính chính, số lượng tồn (theo đơn vị chính),
++    giá trị tồn kho và giá vốn bình quân = giá trị tồn / số lượng tồn.
++    Chỉ tính phiếu nhập đã hoàn thành của kho này. Ví dụ lô 10 x 10.000 và lô 20 x 11.000:
++    tồn 30, giá trị tồn 320.000, giá vốn bình quân 10.666,67."""
++    dong = ket_noi.execute("SELECT * FROM kho WHERE id = ?", (kho_id,)).fetchone()
++    if dong is None:
++        return None
++    chi_tiet = dong_thanh_dict(dong)
++
++    ton = tinh_ton_kho(ket_noi, kho_id)
++    gia_tri, _ = tinh_gia_tri_nhap(ket_noi, kho_id)
++
++    cac_san_pham = []
++    for san_pham_id, so_luong in ton.items():
++        sp = ket_noi.execute(
++            "SELECT ten_san_pham, don_vi_tinh_chinh FROM san_pham WHERE id = ?", (san_pham_id,)
++        ).fetchone()
++        cac_ma = [r["ma"] for r in ket_noi.execute(
++            "SELECT ma FROM ma_san_pham WHERE san_pham_id = ? ORDER BY rowid", (san_pham_id,)
++        )]
++        gia_tri_ton = gia_tri.get(san_pham_id, 0)
++        cac_san_pham.append({
++            "san_pham_id": san_pham_id,
++            "ma_san_pham": cac_ma,
++            "ten_san_pham": sp["ten_san_pham"],
++            "don_vi_tinh_chinh": sp["don_vi_tinh_chinh"],
++            "so_luong_ton": so_luong,
++            "gia_tri_ton": round(gia_tri_ton, 2),
++            # Tồn bằng 0 thì chưa có giá vốn (để trống)
++            "gia_von_binh_quan": round(gia_tri_ton / so_luong, 2) if so_luong > 0 else None,
++        })
++    cac_san_pham.sort(key=lambda s: s["ten_san_pham"].lower())
++
++    chi_tiet["cac_san_pham"] = cac_san_pham
++    chi_tiet["tong_gia_tri_ton"] = round(sum(s["gia_tri_ton"] for s in cac_san_pham), 2)
++    return chi_tiet
+diff --git a/nghiep_vu/phieu_nhap.py b/nghiep_vu/phieu_nhap.py
+index d5eaa84..60a634e 100644
+--- a/nghiep_vu/phieu_nhap.py
++++ b/nghiep_vu/phieu_nhap.py
+@@ -131,6 +131,8 @@ class PhieuNhap:
+     id: int = None
+     # Chỉ để hiển thị khi đọc phiếu, không lưu vào bảng phiếu
+     ten_nha_cung_cap: str = ""
++    # id nội bộ của kho nhận hàng. Để trống (None): phiếu mới vào kho mặc định, phiếu đang sửa giữ kho cũ
++    kho_id: int = None
+ 
+     def kiem_tra(self):
+         """Làm sạch và kiểm tra. Sai thì báo lỗi."""
+@@ -184,6 +186,7 @@ class PhieuNhap:
+             "trang_thai": self.trang_thai,
+             "nha_cung_cap_id": self.nha_cung_cap_id,
+             "ten_nha_cung_cap": self.ten_nha_cung_cap,
++            "kho_id": self.kho_id,
+             "loai_chiet_khau": self.loai_chiet_khau,
+             "gia_tri_chiet_khau": self.gia_tri_chiet_khau,
+             "cac_dong": [dong.thanh_dict() for dong in self.cac_dong],
+@@ -255,6 +258,19 @@ def ghi_cac_dong(ket_noi, phieu):
+         )
+ 
+ 
++def kiem_tra_kho_nhan_hang(ket_noi, kho_id):
++    """Trả về id kho nhận hàng hợp lệ: để trống (None) thì là kho mặc định;
++    có chọn thì kho phải tồn tại và đang hoạt động, nếu không thì báo lỗi."""
++    if kho_id is None:
++        return ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
++    kho = ket_noi.execute("SELECT ten_kho, trang_thai FROM kho WHERE id = ?", (kho_id,)).fetchone()
++    if kho is None:
++        raise ValueError("Không tìm thấy kho.")
++    if kho["trang_thai"] != "hoat_dong":
++        raise ValueError(f'Kho "{kho["ten_kho"]}" đã ngừng hoạt động.')
++    return kho_id
++
++
+ def luu_phieu_moi(phieu, thoi_diem=None):
+     """Lưu một phiếu nhập mới (luôn ở trạng thái đặt hàng). Trả về id nội bộ của phiếu.
+     thoi_diem: để trống thì lấy giờ hiện tại (truyền vào chỉ để kiểm thử)."""
+@@ -277,6 +293,9 @@ def luu_phieu_moi(phieu, thoi_diem=None):
+             raise ValueError(f'Nhà cung cấp "{ncc.ten_doi_tac}" đã ngừng giao dịch.')
+         phieu.ten_nha_cung_cap = ncc.ten_doi_tac
+ 
++        # Kho nhận hàng: để trống thì dùng kho mặc định; có chọn thì kho phải tồn tại và đang hoạt động
++        phieu.kho_id = kiem_tra_kho_nhan_hang(ket_noi, phieu.kho_id)
++
+         # Kiểm tra sản phẩm và đơn vị của từng dòng, lấy hệ số quy đổi từ sản phẩm
+         for dong in phieu.cac_dong:
+             chot_don_vi_dong(ket_noi, dong)
+@@ -288,10 +307,10 @@ def luu_phieu_moi(phieu, thoi_diem=None):
+         # Ghi phần đầu phiếu, rồi lấy id nội bộ vừa được tạo
+         con_tro = ket_noi.execute(
+             """INSERT INTO phieu_nhap
+-               (ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, loai_chiet_khau, gia_tri_chiet_khau)
+-               VALUES (?, ?, ?, ?, ?, ?)""",
++               (ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, loai_chiet_khau, gia_tri_chiet_khau, kho_id)
++               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+             (phieu.ma_phieu, phieu.ngay_gio, phieu.trang_thai, phieu.nha_cung_cap_id,
+-             phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau),
++             phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id),
+         )
+         phieu.id = con_tro.lastrowid
+ 
+@@ -346,6 +365,7 @@ def doc_phieu(ket_noi, phieu_id):
+         loai_chiet_khau=dong["loai_chiet_khau"],
+         gia_tri_chiet_khau=dong["gia_tri_chiet_khau"],
+         ten_nha_cung_cap=dong["ten_nha_cung_cap"],
++        kho_id=dong["kho_id"],
+         cac_dong=[
+             DongPhieuNhap(
+                 san_pham_id=r["san_pham_id"],
+@@ -463,7 +483,7 @@ def luu_sua_phieu(phieu):
+     try:
+         # Đọc phiếu hiện có trong cơ sở dữ liệu; phải còn tồn tại
+         cu = ket_noi.execute(
+-            "SELECT ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id FROM phieu_nhap WHERE id = ?",
++            "SELECT ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, kho_id FROM phieu_nhap WHERE id = ?",
+             (phieu.id,),
+         ).fetchone()
+         if cu is None:
+@@ -487,15 +507,21 @@ def luu_sua_phieu(phieu):
+                 raise ValueError(f'Nhà cung cấp "{ncc.ten_doi_tac}" đã ngừng giao dịch.')
+         phieu.ten_nha_cung_cap = ncc.ten_doi_tac
+ 
++        # Kho nhận hàng: để trống thì giữ kho cũ; ĐỔI sang kho khác thì kho đó phải đang hoạt động
++        if phieu.kho_id is None:
++            phieu.kho_id = cu["kho_id"]
++        elif phieu.kho_id != cu["kho_id"]:
++            phieu.kho_id = kiem_tra_kho_nhan_hang(ket_noi, phieu.kho_id)
++
+         # Kiểm tra sản phẩm và đơn vị của từng dòng, lấy hệ số quy đổi từ sản phẩm
+         for dong in phieu.cac_dong:
+             chot_don_vi_dong(ket_noi, dong)
+ 
+         # Cập nhật phần đầu phiếu
+         ket_noi.execute(
+-            """UPDATE phieu_nhap SET nha_cung_cap_id = ?, loai_chiet_khau = ?, gia_tri_chiet_khau = ?
++            """UPDATE phieu_nhap SET nha_cung_cap_id = ?, loai_chiet_khau = ?, gia_tri_chiet_khau = ?, kho_id = ?
+                WHERE id = ?""",
+-            (phieu.nha_cung_cap_id, phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.id),
++            (phieu.nha_cung_cap_id, phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id, phieu.id),
+         )
+ 
+         # Xóa các dòng hàng cũ rồi ghi lại đúng theo danh sách mới
+diff --git a/nghiep_vu/ton_kho.py b/nghiep_vu/ton_kho.py
+index 8902bec..fc960f0 100644
+--- a/nghiep_vu/ton_kho.py
++++ b/nghiep_vu/ton_kho.py
+@@ -1,10 +1,11 @@
+ """Tồn kho. Tồn không lưu thành một số riêng mà được tính từ các phiếu, nên không bao giờ lệch.
+-Hiện tại chỉ có phiếu nhập; khi làm bán hàng sẽ trừ thêm phần xuất ở file này."""
++Hiện tại chỉ có phiếu nhập; khi làm bán hàng sẽ trừ thêm phần xuất ở file này.
++Mỗi phiếu nhập thuộc một kho; truyền kho_id để chỉ tính tồn của kho đó, không truyền thì tính tất cả các kho."""
+ 
+ 
+-def tinh_ton_kho(ket_noi):
++def tinh_ton_kho(ket_noi, kho_id=None):
+     """Trả về dict {id sản phẩm: số lượng tồn tính theo đơn vị chính}.
+-    Chỉ tính các phiếu nhập đang ở trạng thái hoàn thành.
++    Chỉ tính các phiếu nhập đang ở trạng thái hoàn thành. kho_id: chỉ tính phiếu của kho này (None là mọi kho).
+     Sản phẩm chưa có phiếu hoàn thành nào thì không có trong dict."""
+     cac_dong = ket_noi.execute(
+         """SELECT chi_tiet_phieu_nhap.san_pham_id,
+@@ -12,12 +13,14 @@ def tinh_ton_kho(ket_noi):
+            FROM chi_tiet_phieu_nhap
+            JOIN phieu_nhap ON phieu_nhap.id = chi_tiet_phieu_nhap.phieu_nhap_id
+            WHERE phieu_nhap.trang_thai = 'hoan_thanh'
+-           GROUP BY chi_tiet_phieu_nhap.san_pham_id"""
++             AND (? IS NULL OR phieu_nhap.kho_id = ?)
++           GROUP BY chi_tiet_phieu_nhap.san_pham_id""",
++        (kho_id, kho_id),
+     ).fetchall()
+     # round(..., 6) bỏ sai số rất nhỏ của số thập phân
+     return {dong["san_pham_id"]: round(dong["ton"], 6) for dong in cac_dong}
+ 
+ 
+-def ton_cua_san_pham(ket_noi, san_pham_id):
++def ton_cua_san_pham(ket_noi, san_pham_id, kho_id=None):
+     """Số lượng tồn (theo đơn vị chính) của một sản phẩm; chưa có phiếu hoàn thành thì là 0."""
+-    return tinh_ton_kho(ket_noi).get(san_pham_id, 0)
+\ No newline at end of file
++    return tinh_ton_kho(ket_noi, kho_id).get(san_pham_id, 0)
+-- 
+2.43.0
+
+
+From 8ad43903390d61b8aa416c8de28f0d565fcb9cd7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 15:04:48 +0700
+Subject: [PATCH 2/2] Kho cua phieu ban: ban le chon kho chung, ban si chon kho
+ theo dong; xoa kho kiem tra ca phieu ban
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FPvz5JNtVLWi9Vks5ngKRv
+---
+ kiem_thu_kho_phieu_ban.py  | 201 +++++++++++++++++++++++++++++++++++++
+ main.py                    |  12 ++-
+ nghiep_vu/co_so_du_lieu.py |  17 ++++
+ nghiep_vu/kho.py           |  13 ++-
+ nghiep_vu/phieu_ban.py     | 104 ++++++++++++++++---
+ 5 files changed, 327 insertions(+), 20 deletions(-)
+ create mode 100644 kiem_thu_kho_phieu_ban.py
+
+diff --git a/kiem_thu_kho_phieu_ban.py b/kiem_thu_kho_phieu_ban.py
+new file mode 100644
+index 0000000..f42122a
+--- /dev/null
++++ b/kiem_thu_kho_phieu_ban.py
+@@ -0,0 +1,201 @@
++"""Kiểm thử kho của phiếu bán: phiếu bán cho người tiêu dùng (bán lẻ) chọn MỘT kho chung cho cả phiếu,
++phiếu bán sỉ chọn kho THEO TỪNG DÒNG hàng. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
++Chạy:  python kiem_thu_kho_phieu_ban.py"""
++import sqlite3
++import tempfile
++from pathlib import Path
++
++# Trỏ cơ sở dữ liệu sang file tạm TRƯỚC khi dùng bất kỳ hàm nào khác
++from nghiep_vu import co_so_du_lieu
++co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
++
++from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
++from nghiep_vu.kho import Kho, luu_kho_moi, luu_sua_kho
++from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
++from nghiep_vu.bang_gia import dat_gia_don_vi
++from nghiep_vu.phieu_ban import (PhieuBan, DongPhieuBan, luu_phieu_ban_moi, luu_sua_phieu_ban, doc_phieu_ban,
++                                 xem_truoc_dong_hang)
++
++
++def kiem_tra(mo_ta, dieu_kien):
++    print(("ĐẠT   " if dieu_kien else "LỖI   ") + mo_ta)
++    assert dieu_kien, mo_ta
++
++
++def phai_bao_loi(mo_ta, ham, noi_dung_loi):
++    try:
++        ham()
++    except ValueError as loi:
++        kiem_tra(mo_ta, noi_dung_loi in str(loi))
++    else:
++        kiem_tra(mo_ta + " (đáng lẽ phải báo lỗi)", False)
++
++
++def doc(phieu_id):
++    ket_noi = mo_ket_noi()
++    try:
++        return doc_phieu_ban(ket_noi, phieu_id)
++    finally:
++        ket_noi.close()
++
++
++def kho_cac_dong(phieu_id):
++    """{id sản phẩm: id kho} của các dòng hàng trong phiếu."""
++    return {d["san_pham_id"]: d["kho_id"] for d in doc(phieu_id)["cac_dong"]}
++
++
++def so_phieu():
++    ket_noi = mo_ket_noi()
++    try:
++        return ket_noi.execute("SELECT COUNT(*) FROM phieu_ban").fetchone()[0]
++    finally:
++        ket_noi.close()
++
++
++tao_bang()
++ket_noi = mo_ket_noi()
++KHO_MAC_DINH = ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
++BAN_LE = ket_noi.execute("SELECT id FROM bang_gia WHERE ma_mac_dinh = 'ban_le'").fetchone()["id"]
++ket_noi.close()
++
++k_q1 = Kho("Chi nhánh Q1")
++k_q7 = Kho("Chi nhánh Q7")
++luu_kho_moi(k_q1)
++luu_kho_moi(k_q7)
++sp_a = SanPham("Hàng A", "cái", ["A01"])
++sp_b = SanPham("Hàng B", "cái", ["B01"])
++sp_c = SanPham("Hàng C", "cái", ["C01"])
++for sp in (sp_a, sp_b, sp_c):
++    luu_san_pham_moi(sp)
++    dat_gia_don_vi(BAN_LE, sp.id, "", 1000)
++
++# ================================================================ BÁN LẺ: một kho chung cho cả phiếu
++le1 = PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1), DongPhieuBan(sp_b.id, 2)])
++luu_phieu_ban_moi(le1)
++d = doc(le1.id)
++kiem_tra("phiếu lẻ không chọn kho thì vào kho mặc định", d["kho_id"] == KHO_MAC_DINH and le1.kho_id == KHO_MAC_DINH)
++kiem_tra("mọi dòng của phiếu lẻ có kho của phiếu", set(kho_cac_dong(le1.id).values()) == {KHO_MAC_DINH})
++kiem_tra("đọc phiếu có tên kho", d["ten_kho"] == "Kho chính" and d["cac_dong"][0]["ten_kho"] == "Kho chính")
++
++le2 = PhieuBan(kho_id=k_q1.id, cac_dong=[DongPhieuBan(sp_a.id, 1), DongPhieuBan(sp_b.id, 2)])
++luu_phieu_ban_moi(le2)
++kiem_tra("phiếu lẻ chọn kho Q1: phiếu và mọi dòng đều ở Q1",
++         doc(le2.id)["kho_id"] == k_q1.id and set(kho_cac_dong(le2.id).values()) == {k_q1.id})
++le_rong = PhieuBan(kho_id=k_q7.id)
++luu_phieu_ban_moi(le_rong)
++kiem_tra("phiếu lẻ chưa có dòng hàng vẫn ghi kho", doc(le_rong.id)["kho_id"] == k_q7.id)
++
++phai_bao_loi("phiếu lẻ: dòng tự chọn kho bị chặn",
++             lambda: luu_phieu_ban_moi(PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=k_q1.id)])),
++             "chọn một kho chung cho cả phiếu")
++phai_bao_loi("phiếu lẻ: kho không tồn tại bị chặn",
++             lambda: luu_phieu_ban_moi(PhieuBan(kho_id=999, cac_dong=[DongPhieuBan(sp_a.id, 1)])), "Không tìm thấy kho")
++
++# Sửa phiếu lẻ
++luu_sua_phieu_ban(PhieuBan(id=le2.id, cac_dong=[DongPhieuBan(sp_a.id, 3)]))
++kiem_tra("sửa phiếu lẻ không gửi kho thì giữ kho cũ", doc(le2.id)["kho_id"] == k_q1.id and kho_cac_dong(le2.id) == {sp_a.id: k_q1.id})
++luu_sua_phieu_ban(PhieuBan(id=le2.id, kho_id=k_q7.id, cac_dong=[DongPhieuBan(sp_a.id, 3), DongPhieuBan(sp_c.id, 1)]))
++kiem_tra("sửa phiếu lẻ đổi kho (gửi lại dòng): phiếu và mọi dòng sang Q7",
++         doc(le2.id)["kho_id"] == k_q7.id and kho_cac_dong(le2.id) == {sp_a.id: k_q7.id, sp_c.id: k_q7.id})
++luu_sua_phieu_ban(PhieuBan(id=le2.id, kho_id=k_q1.id))
++kiem_tra("đổi kho mà không gửi dòng hàng: các dòng đã lưu cũng chuyển kho",
++         doc(le2.id)["kho_id"] == k_q1.id and set(kho_cac_dong(le2.id).values()) == {k_q1.id})
++luu_sua_phieu_ban(PhieuBan(id=le2.id, ghi_chu="chỉ đổi ghi chú"))
++kiem_tra("sửa ghi chú không đụng đến kho", doc(le2.id)["kho_id"] == k_q1.id and doc(le2.id)["ghi_chu"] == "chỉ đổi ghi chú")
++phai_bao_loi("sửa phiếu lẻ: dòng tự chọn kho bị chặn",
++             lambda: luu_sua_phieu_ban(PhieuBan(id=le2.id, cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=k_q7.id)])),
++             "chọn một kho chung cho cả phiếu")
++kiem_tra("lỗi thì phiếu giữ nguyên", doc(le2.id)["kho_id"] == k_q1.id and set(kho_cac_dong(le2.id).values()) == {k_q1.id})
++
++# ================================================================ BÁN SỈ: kho theo từng dòng
++si1 = PhieuBan(loai_hinh="ban_si", cac_dong=[
++    DongPhieuBan(sp_a.id, 5, kho_id=k_q1.id), DongPhieuBan(sp_b.id, 5, kho_id=k_q7.id), DongPhieuBan(sp_c.id, 5)])
++luu_phieu_ban_moi(si1)
++d = doc(si1.id)
++kiem_tra("phiếu sỉ: mỗi dòng một kho (dòng không chọn là kho mặc định)",
++         kho_cac_dong(si1.id) == {sp_a.id: k_q1.id, sp_b.id: k_q7.id, sp_c.id: KHO_MAC_DINH})
++kiem_tra("phiếu sỉ không có kho chung (kho_id của phiếu để trống)", d["kho_id"] is None and d["ten_kho"] == "")
++kiem_tra("đọc dòng hàng sỉ có tên kho",
++         [x["ten_kho"] for x in d["cac_dong"]] == ["Chi nhánh Q1", "Chi nhánh Q7", "Kho chính"])
++phai_bao_loi("phiếu sỉ: điền kho chung cho cả phiếu bị chặn",
++             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", kho_id=k_q1.id)),
++             "chọn kho theo từng dòng hàng")
++phai_bao_loi("phiếu sỉ: kho không tồn tại ở dòng bị chặn",
++             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=999)])),
++             "Không tìm thấy kho")
++so_truoc = so_phieu()
++phai_bao_loi("phiếu sỉ: một dòng lỗi thì không lưu gì",
++             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[
++                 DongPhieuBan(sp_a.id, 1, kho_id=k_q1.id), DongPhieuBan(sp_b.id, 1, kho_id=999)])), "Không tìm thấy kho")
++kiem_tra("không có phiếu nào bị lưu dở", so_phieu() == so_truoc)
++
++# Sửa phiếu sỉ: đổi kho từng dòng
++luu_sua_phieu_ban(PhieuBan(id=si1.id, cac_dong=[
++    DongPhieuBan(sp_a.id, 5, kho_id=k_q7.id), DongPhieuBan(sp_b.id, 5, kho_id=k_q7.id)]))
++kiem_tra("sửa phiếu sỉ: đổi kho từng dòng, bỏ dòng C", kho_cac_dong(si1.id) == {sp_a.id: k_q7.id, sp_b.id: k_q7.id})
++phai_bao_loi("sửa phiếu sỉ: điền kho chung bị chặn",
++             lambda: luu_sua_phieu_ban(PhieuBan(id=si1.id, kho_id=k_q1.id)), "chọn kho theo từng dòng hàng")
++luu_sua_phieu_ban(PhieuBan(id=si1.id, ghi_chu="đổi ghi chú"))
++kiem_tra("sửa phiếu sỉ không gửi dòng: kho các dòng giữ nguyên", kho_cac_dong(si1.id) == {sp_a.id: k_q7.id, sp_b.id: k_q7.id})
++
++# ================================================================ Kho ngừng hoạt động
++luu_sua_kho(Kho("Chi nhánh Q7", ma_kho=k_q7.ma_kho, trang_thai="ngung_hoat_dong", id=k_q7.id))
++phai_bao_loi("kho ngừng hoạt động không nhận phiếu lẻ mới",
++             lambda: luu_phieu_ban_moi(PhieuBan(kho_id=k_q7.id)), "đã ngừng hoạt động")
++phai_bao_loi("kho ngừng hoạt động không nhận dòng sỉ mới",
++             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=k_q7.id)])),
++             "đã ngừng hoạt động")
++luu_sua_phieu_ban(PhieuBan(id=si1.id, cac_dong=[
++    DongPhieuBan(sp_a.id, 7, kho_id=k_q7.id), DongPhieuBan(sp_b.id, 5, kho_id=k_q7.id)]))
++kiem_tra("phiếu sỉ cũ giữ nguyên kho đã ngừng vẫn sửa được", kho_cac_dong(si1.id) == {sp_a.id: k_q7.id, sp_b.id: k_q7.id})
++luu_sua_phieu_ban(PhieuBan(id=le2.id, kho_id=k_q1.id, ghi_chu="x"))
++luu_sua_kho(Kho("Chi nhánh Q1", ma_kho=k_q1.ma_kho, trang_thai="ngung_hoat_dong", id=k_q1.id))
++luu_sua_phieu_ban(PhieuBan(id=le2.id, ghi_chu="giữ Q1 đã ngừng"))
++kiem_tra("phiếu lẻ cũ giữ nguyên kho đã ngừng vẫn sửa được", doc(le2.id)["kho_id"] == k_q1.id)
++phai_bao_loi("nhưng đổi sang kho đã ngừng thì bị chặn",
++             lambda: luu_sua_phieu_ban(PhieuBan(id=le1.id, kho_id=k_q7.id)), "đã ngừng hoạt động")
++
++# ================================================================ Tính thử dòng hàng không bị ảnh hưởng
++ket_noi = mo_ket_noi()
++kq = xem_truoc_dong_hang(ket_noi, None, [DongPhieuBan(sp_a.id, 2)])
++ket_noi.close()
++kiem_tra("tính thử giá vẫn chạy như cũ (không cần kho)", kq["tong_thanh_toan"] == 2000 and kq["cac_dong"][0]["kho_id"] is None)
++
++# ================================================================ Xóa kho đã có phiếu bán
++from nghiep_vu.kho import xoa_kho
++phai_bao_loi("kho đã có phiếu bán sỉ không xóa được",
++             lambda: xoa_kho(k_q7.id), "Không thể xóa dữ liệu đã phát sinh.")
++phai_bao_loi("kho đã có phiếu bán lẻ không xóa được",
++             lambda: xoa_kho(k_q1.id), "Không thể xóa dữ liệu đã phát sinh.")
++
++# ================================================================ Dữ liệu cũ: phiếu bán chưa có kho
++duong_dan = Path(tempfile.mkdtemp()) / "cu.db"
++co_so_du_lieu.DUONG_DAN_CSDL = duong_dan
++ket = sqlite3.connect(duong_dan)
++ket.executescript("""
++CREATE TABLE phieu_ban (id INTEGER PRIMARY KEY AUTOINCREMENT, ma_phieu TEXT NOT NULL UNIQUE, ngay_gio TEXT NOT NULL,
++  trang_thai TEXT NOT NULL DEFAULT 'dat_hang', khach_hang_id INTEGER, ghi_chu TEXT NOT NULL DEFAULT '',
++  ngay_gio_hoan_thanh TEXT);
++CREATE TABLE chi_tiet_phieu_ban (id INTEGER PRIMARY KEY AUTOINCREMENT, phieu_ban_id INTEGER NOT NULL, thu_tu INTEGER NOT NULL,
++  san_pham_id INTEGER NOT NULL, ma_san_pham TEXT NOT NULL, ten_san_pham TEXT NOT NULL, ten_don_vi_chinh TEXT NOT NULL,
++  ten_don_vi TEXT NOT NULL, la_don_vi_chinh INTEGER NOT NULL, he_so_quy_doi REAL NOT NULL, so_luong REAL NOT NULL,
++  don_gia_bang_gia REAL, don_gia REAL NOT NULL, thanh_tien REAL NOT NULL);
++INSERT INTO phieu_ban (ma_phieu, ngay_gio) VALUES ('BH-CU-1', '2026-01-01 08:00:00');
++INSERT INTO chi_tiet_phieu_ban (phieu_ban_id, thu_tu, san_pham_id, ma_san_pham, ten_san_pham, ten_don_vi_chinh, ten_don_vi,
++  la_don_vi_chinh, he_so_quy_doi, so_luong, don_gia_bang_gia, don_gia, thanh_tien)
++  VALUES (1, 1, 1, 'A', 'A', 'cái', 'cái', 1, 1, 1, 100, 100, 100);
++""")
++ket.commit()
++ket.close()
++tao_bang()
++ket_noi = mo_ket_noi()
++mac_dinh_cu = ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
++phieu_cu = ket_noi.execute("SELECT loai_hinh, kho_id FROM phieu_ban").fetchone()
++dong_cu = ket_noi.execute("SELECT kho_id FROM chi_tiet_phieu_ban").fetchone()
++ket_noi.close()
++kiem_tra("database cũ: phiếu bán cũ (người tiêu dùng) và dòng hàng được gán kho mặc định",
++         phieu_cu["loai_hinh"] == "nguoi_tieu_dung" and phieu_cu["kho_id"] == mac_dinh_cu and dong_cu["kho_id"] == mac_dinh_cu)
++tao_bang()
++kiem_tra("chạy tao_bang lần nữa không đổi gì", True)
++
++print("\nTất cả kiểm thử kho của phiếu bán đều đạt.")
+diff --git a/main.py b/main.py
+index 873f001..15515d0 100644
+--- a/main.py
++++ b/main.py
+@@ -815,6 +815,8 @@ class DongPhieuBanNhap(BaseModel):
+     don_gia: float | None = None
+     # true là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
+     lam_moi_gia: bool = False
++    # Kho xuất của dòng: chỉ dùng cho phiếu bán sỉ (null là kho mặc định). Phiếu bán lẻ không gửi kho ở dòng.
++    kho_id: int | None = None
+ 
+ # Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
+ # Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
+@@ -822,6 +824,10 @@ class PhieuBanNhap(BaseModel):
+     khach_hang_id: int | None = None
+     ghi_chu: str = ""
+ 
++    # Kho chung của phiếu: chỉ dùng cho phiếu bán cho người tiêu dùng (null là kho mặc định; khi sửa là giữ kho cũ).
++    # Phiếu bán sỉ chọn kho theo từng dòng hàng nên không gửi kho ở đây.
++    kho_id: int | None = None
++
+     # Loại hình chọn lúc tạo phiếu: "nguoi_tieu_dung" hoặc "ban_si". Khi sửa phiếu, loại hình được bỏ qua (không đổi).
+     loai_hinh: str = "nguoi_tieu_dung"
+ 
+@@ -847,7 +853,7 @@ def tao_cac_dong_tu_du_lieu(du_lieu):
+     if du_lieu.cac_dong is None:
+         return None
+     return [
+-        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
++        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia, d.kho_id)
+         for d in du_lieu.cac_dong
+     ]
+ 
+@@ -878,7 +884,7 @@ def xem_phieu_ban(phieu_id: int):
+ def them_phieu_ban(du_lieu: PhieuBanNhap):
+     phieu = phieu_ban.PhieuBan(
+         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
+-        cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
++        kho_id=du_lieu.kho_id, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
+     )
+     try:
+@@ -893,7 +899,7 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
+ def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
+     phieu = phieu_ban.PhieuBan(
+         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
+-        cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
++        kho_id=du_lieu.kho_id, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
+     )
+     try:
+diff --git a/nghiep_vu/co_so_du_lieu.py b/nghiep_vu/co_so_du_lieu.py
+index 80ff06c..8171701 100644
+--- a/nghiep_vu/co_so_du_lieu.py
++++ b/nghiep_vu/co_so_du_lieu.py
+@@ -327,6 +327,23 @@ def tao_bang():
+         )
+ 
+ 
++    # Kho của phiếu bán. Phiếu bán cho người tiêu dùng chọn MỘT kho chung cho cả phiếu (phieu_ban.kho_id);
++    # phiếu bán sỉ chọn kho theo từng dòng hàng (phieu_ban.kho_id để trống). Mỗi dòng hàng luôn lưu kho của nó
++    # (chi_tiet_phieu_ban.kho_id), với phiếu lẻ là kho chung của phiếu. Dữ liệu cũ thuộc kho mặc định.
++    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
++    if "kho_id" not in cac_cot:
++        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
++    ket_noi.execute(
++        """UPDATE phieu_ban SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1)
++           WHERE kho_id IS NULL AND loai_hinh = 'nguoi_tieu_dung'"""
++    )
++    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(chi_tiet_phieu_ban)")]
++    if "kho_id" not in cac_cot:
++        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
++    ket_noi.execute(
++        "UPDATE chi_tiet_phieu_ban SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1) WHERE kho_id IS NULL"
++    )
++
+     # Bảng dòng hàng phiếu bán tạo từ trước chưa có hai cột này thì thêm vào (dữ liệu cũ giữ nguyên).
+     # gia_sua_tay: 1 là giá do người dùng gõ tay (dòng không bị định mức đụng tới).
+     # bang_dinh_muc_id: bảng định mức mà dòng thuộc về lúc lưu (để trống nếu không thuộc bảng nào).
+diff --git a/nghiep_vu/kho.py b/nghiep_vu/kho.py
+index c33027a..fcddecb 100644
+--- a/nghiep_vu/kho.py
++++ b/nghiep_vu/kho.py
+@@ -118,8 +118,8 @@ def luu_sua_kho(kho):
+ 
+ 
+ def xoa_kho(kho_id):
+-    """Xóa cứng một kho. Kho mặc định không xóa được; kho đã có phiếu nhập (mọi trạng thái)
+-    thì không cho xóa."""
++    """Xóa cứng một kho. Kho mặc định không xóa được; kho đã có phiếu nhập hoặc phiếu bán
++    (mọi trạng thái) thì không cho xóa."""
+     ket_noi = mo_ket_noi()
+     try:
+         kho = ket_noi.execute("SELECT la_mac_dinh FROM kho WHERE id = ?", (kho_id,)).fetchone()
+@@ -127,7 +127,14 @@ def xoa_kho(kho_id):
+             raise ValueError("Không tìm thấy kho cần xóa.")
+         if kho["la_mac_dinh"]:
+             raise ValueError("Không thể xóa kho mặc định.")
+-        if ket_noi.execute("SELECT 1 FROM phieu_nhap WHERE kho_id = ?", (kho_id,)).fetchone() is not None:
++        # Đã có phiếu nhập, phiếu bán lẻ (kho chung của phiếu) hoặc dòng phiếu bán sỉ thì không xóa
++        da_phat_sinh = ket_noi.execute(
++            """SELECT 1 FROM phieu_nhap WHERE kho_id = ?
++               UNION ALL SELECT 1 FROM phieu_ban WHERE kho_id = ?
++               UNION ALL SELECT 1 FROM chi_tiet_phieu_ban WHERE kho_id = ?""",
++            (kho_id, kho_id, kho_id),
++        ).fetchone()
++        if da_phat_sinh is not None:
+             raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
+         ket_noi.execute("DELETE FROM kho WHERE id = ?", (kho_id,))
+         ket_noi.commit()
+diff --git a/nghiep_vu/phieu_ban.py b/nghiep_vu/phieu_ban.py
+index 050d704..ea3ff41 100644
+--- a/nghiep_vu/phieu_ban.py
++++ b/nghiep_vu/phieu_ban.py
+@@ -13,6 +13,8 @@ from nghiep_vu.gia_von import tinh_gia_von, goi_y_nhap_gan_nhat
+ # Công thức tính giá (cộng, trừ, nhân theo % hoặc giá trị) và cách chọn mức định mức theo số lượng
+ from nghiep_vu.bang_gia import tinh_mot_gia
+ from nghiep_vu.dinh_muc_gia import chon_cong_thuc
++# Kiểm tra kho được chọn (tồn tại, đang hoạt động; để trống là kho mặc định) dùng chung với phiếu nhập
++from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
+ 
+ # Tên hiện ra của từng trạng thái
+ TEN_TRANG_THAI_PHIEU = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
+@@ -41,6 +43,9 @@ class DongPhieuBan:
+     don_gia: float = None
+     # True là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
+     lam_moi_gia: bool = False
++    # Kho xuất hàng của dòng: CHỈ dùng cho phiếu bán sỉ (để trống là kho mặc định).
++    # Phiếu bán cho người tiêu dùng chọn kho chung cho cả phiếu (PhieuBan.kho_id), dòng không được tự chọn kho.
++    kho_id: int = None
+ 
+ 
+ @dataclass
+@@ -52,6 +57,9 @@ class PhieuBan:
+     ghi_chu: str = ""
+     # Loại hình chọn lúc tạo phiếu ("nguoi_tieu_dung" hoặc "ban_si"), không đổi được sau đó
+     loai_hinh: str = "nguoi_tieu_dung"
++    # Kho chung cho cả phiếu: CHỈ dùng cho phiếu bán cho người tiêu dùng (để trống là kho mặc định;
++    # khi sửa để trống là giữ kho cũ). Phiếu bán sỉ chọn kho theo từng dòng nên không được điền ở đây.
++    kho_id: int = None
+     # Các trường dưới đây do chương trình tự điền khi lưu
+     id: int = None
+     ma_phieu: str = ""
+@@ -82,6 +90,23 @@ class PhieuBan:
+             raise ValueError("Loại hình phải là bán cho người tiêu dùng hoặc bán sỉ.")
+ 
+ 
++def chot_kho_phieu(ket_noi, loai_hinh, kho_id, kho_cu=None, dang_sua=False):
++    """Kho chung của phiếu để lưu vào phieu_ban.kho_id.
++    Phiếu bán cho người tiêu dùng: để trống là kho mặc định (khi sửa: giữ kho cũ kho_cu); có chọn thì kho phải
++    tồn tại và đang hoạt động (khi sửa mà giữ nguyên kho cũ thì không kiểm tra lại, kho ngừng hoạt động
++    sau này không làm phiếu cũ hết sửa được).
++    Phiếu bán sỉ: không có kho chung (None); điền kho ở đây thì báo lỗi vì phiếu sỉ chọn kho theo từng dòng."""
++    if loai_hinh == "ban_si":
++        if kho_id is not None:
++            raise ValueError("Phiếu bán sỉ chọn kho theo từng dòng hàng, không chọn kho chung cho cả phiếu.")
++        return None
++    if dang_sua and kho_id is None:
++        return kho_cu
++    if dang_sua and kho_id == kho_cu:
++        return kho_cu
++    return kiem_tra_kho_nhan_hang(ket_noi, kho_id)
++
++
+ def kiem_tra_khach_hang(ket_noi, khach_hang_id):
+     """Khách hàng được chọn phải là đối tác có tick khách hàng và đang giao dịch. Để trống thì không kiểm tra."""
+     if khach_hang_id is None:
+@@ -378,6 +403,9 @@ def dinh_dang_dong(thu_tu, d):
+         "gia_sua_tay": bool(d["gia_sua_tay"]),
+         "bang_dinh_muc_id": d["bang_dinh_muc_id"],
+         "trong_khoi": bool(d["trong_khoi"]),
++        # Kho xuất của dòng (dòng tính thử chưa có thì để trống)
++        "kho_id": d.get("kho_id"),
++        "ten_kho": d.get("ten_kho", ""),
+     }
+ 
+ 
+@@ -404,9 +432,41 @@ def xem_truoc_dong_hang(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None
+     }
+ 
+ 
+-def ghi_cac_dong(ket_noi, phieu_id, loai_hinh, cac_dong, cac_khoi_khong_ap_dung=None, lam_moi_dinh_muc=False):
+-    """Thay toàn bộ dòng hàng và khối định mức của phiếu (đã tính và kiểm tra trước khi ghi nên báo lỗi thì chưa ghi gì)."""
++def chot_kho_cac_dong(ket_noi, phieu_id, loai_hinh, cac_dong, kho_phieu_id):
++    """Kho của từng dòng hàng (theo đúng thứ tự cac_dong), để ghi vào chi_tiet_phieu_ban.kho_id.
++    - Phiếu bán cho người tiêu dùng: mọi dòng lấy kho chung của phiếu; dòng tự chọn kho thì báo lỗi.
++    - Phiếu bán sỉ: mỗi dòng chọn kho riêng (để trống là kho mặc định); kho phải tồn tại và đang hoạt động
++      (dòng đã lưu mà giữ nguyên kho cũ thì không kiểm tra lại)."""
++    if loai_hinh != "ban_si":
++        for vi_tri, dong in enumerate(cac_dong, start=1):
++            if dong.kho_id is not None:
++                raise ValueError(
++                    f"Dòng {vi_tri}: phiếu bán cho người tiêu dùng chọn một kho chung cho cả phiếu, "
++                    f"không chọn kho theo từng dòng."
++                )
++        return [kho_phieu_id] * len(cac_dong)
++
++    kho_cu_theo_san_pham = {}
++    if phieu_id is not None:
++        for d in ket_noi.execute("SELECT san_pham_id, kho_id FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,)):
++            kho_cu_theo_san_pham[d["san_pham_id"]] = d["kho_id"]
++    cac_kho = []
++    for dong in cac_dong:
++        if dong.kho_id is not None and dong.kho_id == kho_cu_theo_san_pham.get(dong.san_pham_id):
++            cac_kho.append(dong.kho_id)
++        else:
++            cac_kho.append(kiem_tra_kho_nhan_hang(ket_noi, dong.kho_id))
++    return cac_kho
++
++
++def ghi_cac_dong(ket_noi, phieu_id, loai_hinh, cac_dong, cac_khoi_khong_ap_dung=None, lam_moi_dinh_muc=False,
++                 kho_phieu_id=None):
++    """Thay toàn bộ dòng hàng và khối định mức của phiếu (đã tính và kiểm tra trước khi ghi nên báo lỗi thì chưa ghi gì).
++    kho_phieu_id: kho chung của phiếu (chỉ phiếu bán cho người tiêu dùng)."""
++    # Nhận cả dict (từ giao diện) lẫn object
++    cac_dong = [d if isinstance(d, DongPhieuBan) else DongPhieuBan(**d) for d in cac_dong]
+     cac_dong_tinh, cac_khoi = chuan_bi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung, lam_moi_dinh_muc)
++    cac_kho = chot_kho_cac_dong(ket_noi, phieu_id, loai_hinh, cac_dong, kho_phieu_id)
+     ket_noi.execute("DELETE FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
+     ket_noi.execute("DELETE FROM khoi_dinh_muc_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
+     for thu_tu, d in enumerate(cac_dong_tinh, start=1):
+@@ -414,11 +474,11 @@ def ghi_cac_dong(ket_noi, phieu_id, loai_hinh, cac_dong, cac_khoi_khong_ap_dung=
+             """INSERT INTO chi_tiet_phieu_ban
+                (phieu_ban_id, thu_tu, san_pham_id, ma_san_pham, ten_san_pham, ten_don_vi_chinh, ten_don_vi,
+                 la_don_vi_chinh, he_so_quy_doi, so_luong, don_gia_bang_gia, don_gia, thanh_tien,
+-                gia_sua_tay, bang_dinh_muc_id)
+-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
++                gia_sua_tay, bang_dinh_muc_id, kho_id)
++               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             (phieu_id, thu_tu, d["san_pham_id"], d["ma_san_pham"], d["ten_san_pham"], d["ten_don_vi_chinh"],
+              d["ten_don_vi"], d["la_don_vi_chinh"], d["he_so_quy_doi"], d["so_luong"], d["don_gia_bang_gia"],
+-             d["don_gia"], d["thanh_tien"], d["gia_sua_tay"], d["bang_dinh_muc_id"]),
++             d["don_gia"], d["thanh_tien"], d["gia_sua_tay"], d["bang_dinh_muc_id"], cac_kho[thu_tu - 1]),
+         )
+     for k in cac_khoi:
+         ket_noi.execute(
+@@ -442,7 +502,8 @@ def doc_cac_dong(ket_noi, phieu_id):
+     }
+     cac_dong = []
+     for dong in ket_noi.execute(
+-        "SELECT * FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ? ORDER BY thu_tu", (phieu_id,)
++        """SELECT c.*, k.ten_kho FROM chi_tiet_phieu_ban c LEFT JOIN kho k ON k.id = c.kho_id
++           WHERE c.phieu_ban_id = ? ORDER BY c.thu_tu""", (phieu_id,)
+     ):
+         trong_khoi = (
+             bool(dong["la_don_vi_chinh"]) and not dong["gia_sua_tay"] and dong["bang_dinh_muc_id"] in cac_bang_co_khoi
+@@ -455,6 +516,7 @@ def doc_cac_dong(ket_noi, phieu_id):
+             "don_gia_bang_gia": dong["don_gia_bang_gia"], "don_gia": dong["don_gia"],
+             "thanh_tien": dong["thanh_tien"], "gia_sua_tay": dong["gia_sua_tay"],
+             "bang_dinh_muc_id": dong["bang_dinh_muc_id"], "trong_khoi": trong_khoi,
++            "kho_id": dong["kho_id"], "ten_kho": dong["ten_kho"] or "",
+         }))
+     return cac_dong
+ 
+@@ -476,11 +538,12 @@ def doc_cac_khoi(ket_noi, phieu_id, cac_dong):
+ # Câu lệnh đọc phiếu kèm mã và tên khách hàng, số dòng và tổng thanh toán
+ CAU_LENH_DOC_PHIEU = """
+     SELECT p.id, p.ma_phieu, p.ngay_gio, p.trang_thai, p.loai_hinh, p.khach_hang_id, p.ghi_chu,
++           p.kho_id, k.ten_kho,
+            d.ma_doi_tac, d.ten_doi_tac,
+            (SELECT COUNT(*) FROM chi_tiet_phieu_ban c WHERE c.phieu_ban_id = p.id) AS so_dong,
+            (SELECT COALESCE(SUM(c.thanh_tien), 0) FROM chi_tiet_phieu_ban c WHERE c.phieu_ban_id = p.id)
+                AS tong_thanh_toan
+-    FROM phieu_ban p LEFT JOIN doi_tac d ON d.id = p.khach_hang_id
++    FROM phieu_ban p LEFT JOIN doi_tac d ON d.id = p.khach_hang_id LEFT JOIN kho k ON k.id = p.kho_id
+ """
+ 
+ 
+@@ -499,6 +562,9 @@ def dong_thanh_phieu(dong):
+         "ma_khach_hang": dong["ma_doi_tac"] if co_khach else "",
+         "ten_khach_hang": dong["ten_doi_tac"] if co_khach else "",
+         "ghi_chu": dong["ghi_chu"],
++        # Kho chung của phiếu: chỉ phiếu bán cho người tiêu dùng có (phiếu sỉ chọn kho theo từng dòng nên để trống)
++        "kho_id": dong["kho_id"],
++        "ten_kho": dong["ten_kho"] or "",
+         "so_dong": dong["so_dong"],
+         "tong_thanh_toan": int(round(dong["tong_thanh_toan"])),
+     }
+@@ -550,19 +616,22 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
+     ket_noi = mo_ket_noi()
+     try:
+         kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
++        kho_phieu_id = chot_kho_phieu(ket_noi, phieu.loai_hinh, phieu.kho_id)
+         ma_phieu = tao_ma_phieu_ban(ket_noi, thoi_diem)
+         ngay_gio = thoi_diem.strftime("%Y-%m-%d %H:%M:%S")
+         con_tro = ket_noi.execute(
+-            """INSERT INTO phieu_ban (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu)
+-               VALUES (?, ?, 'dat_hang', ?, ?, ?)""",
+-            (ma_phieu, ngay_gio, phieu.loai_hinh, phieu.khach_hang_id, phieu.ghi_chu),
++            """INSERT INTO phieu_ban (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu, kho_id)
++               VALUES (?, ?, 'dat_hang', ?, ?, ?, ?)""",
++            (ma_phieu, ngay_gio, phieu.loai_hinh, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id),
+         )
+         phieu_id = con_tro.lastrowid
+         if phieu.cac_dong:
+             ghi_cac_dong(
+-                ket_noi, phieu_id, phieu.loai_hinh, phieu.cac_dong, phieu.cac_khoi_khong_ap_dung, phieu.lam_moi_dinh_muc
++                ket_noi, phieu_id, phieu.loai_hinh, phieu.cac_dong, phieu.cac_khoi_khong_ap_dung, phieu.lam_moi_dinh_muc,
++                kho_phieu_id,
+             )
+         ket_noi.commit()
++        phieu.kho_id = kho_phieu_id
+         phieu.id = phieu_id
+         phieu.ma_phieu = ma_phieu
+         phieu.ngay_gio = ngay_gio
+@@ -595,17 +664,24 @@ def luu_sua_phieu_ban(phieu):
+         # Giữ nguyên khách cũ thì không kiểm tra lại (khách ngừng giao dịch sau này không làm phiếu cũ hết sửa được)
+         if phieu.khach_hang_id != cu["khach_hang_id"]:
+             kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
++        # Kho chung của phiếu (chỉ phiếu bán cho người tiêu dùng): không gửi thì giữ kho cũ
++        kho_phieu_id = chot_kho_phieu(ket_noi, cu["loai_hinh"], phieu.kho_id, cu["kho_id"], dang_sua=True)
+         # Loại hình không đổi: bỏ qua loại hình trong dữ liệu gửi lên, giữ loại hình đã lưu
+         ket_noi.execute(
+-            "UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ? WHERE id = ?",
+-            (phieu.khach_hang_id, phieu.ghi_chu, phieu.id),
++            "UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ? WHERE id = ?",
++            (phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, phieu.id),
+         )
++        # Đổi kho chung mà không gửi lại dòng hàng thì các dòng đã lưu cũng chuyển sang kho mới
++        if cu["loai_hinh"] != "ban_si" and phieu.cac_dong is None and kho_phieu_id != cu["kho_id"]:
++            ket_noi.execute("UPDATE chi_tiet_phieu_ban SET kho_id = ? WHERE phieu_ban_id = ?", (kho_phieu_id, phieu.id))
+         # Có gửi danh sách dòng hàng thì thay toàn bộ dòng hàng; không gửi (None) thì giữ nguyên
+         if phieu.cac_dong is not None:
+             ghi_cac_dong(
+-                ket_noi, phieu.id, cu["loai_hinh"], phieu.cac_dong, phieu.cac_khoi_khong_ap_dung, phieu.lam_moi_dinh_muc
++                ket_noi, phieu.id, cu["loai_hinh"], phieu.cac_dong, phieu.cac_khoi_khong_ap_dung, phieu.lam_moi_dinh_muc,
++                kho_phieu_id,
+             )
+         ket_noi.commit()
++        phieu.kho_id = kho_phieu_id
+         phieu.ma_phieu = cu["ma_phieu"]
+         phieu.ngay_gio = cu["ngay_gio"]
+         phieu.trang_thai = cu["trang_thai"]
+-- 
+2.43.0
+
