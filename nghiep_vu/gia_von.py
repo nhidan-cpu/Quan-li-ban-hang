@@ -60,6 +60,27 @@ def tinh_gia_von(ket_noi, kho_id=None):
     }
 
 
+def tinh_gia_von_kho(ket_noi, kho_id):
+    """Giá vốn của các sản phẩm TRONG MỘT KHO (tính cho 1 đơn vị chính): {id sản phẩm: giá vốn}.
+    Còn tồn thì là giá vốn bình quân = giá trị tồn / số lượng tồn của kho đó (đúng số ở form chi tiết kho).
+    Hết tồn (số lượng tồn = 0) thì giữ giá vốn của lần nhập gần nhất vào kho đó.
+    Sản phẩm chưa từng nhập vào kho này thì không có trong kết quả."""
+    # Import ở đây để tránh vòng lặp import giữa các file
+    from nghiep_vu.ton_kho import tinh_ton_kho
+    ton = tinh_ton_kho(ket_noi, kho_id)
+    gia_tri, so_luong_nhap = tinh_gia_tri_nhap(ket_noi, kho_id)
+    gan_nhat = goi_y_nhap_gan_nhat(ket_noi, kho_id)
+
+    ket_qua = {}
+    for san_pham_id in so_luong_nhap:
+        so_luong_ton = ton.get(san_pham_id, 0)
+        if so_luong_ton > 0:
+            ket_qua[san_pham_id] = gia_tri[san_pham_id] / so_luong_ton
+        elif san_pham_id in gan_nhat:
+            ket_qua[san_pham_id] = gan_nhat[san_pham_id]["gia_sau_chiet_khau"]
+    return ket_qua
+
+
 def dinh_dang_so(so):
     """Số kiểu Việt Nam: dấu chấm ngăn cách hàng nghìn, dấu phẩy ngăn phần thập phân, tối đa 2 số lẻ."""
     if abs(so - round(so)) < 0.005:
@@ -70,10 +91,11 @@ def dinh_dang_so(so):
     return chuoi.replace(",", "#").replace(".", ",").replace("#", ".")
 
 
-def goi_y_nhap_gan_nhat(ket_noi):
+def goi_y_nhap_gan_nhat(ket_noi, kho_id=None):
     """Trả về dict {id sản phẩm: thông tin lần nhập gần nhất}, lấy từ phiếu hoàn thành mới nhất có sản phẩm đó.
     Mỗi thông tin gồm: nhà cung cấp, ngày hoàn thành, kiểu (chiết khấu hoặc chia thẳng),
-    giá trước và sau chiết khấu tính cho 1 đơn vị chính, và một câu mô tả sẵn (mo_ta) để hiện lên màn hình."""
+    giá trước và sau chiết khấu tính cho 1 đơn vị chính, và một câu mô tả sẵn (mo_ta) để hiện lên màn hình.
+    kho_id: chỉ xét các phiếu nhập vào kho này (None là mọi kho)."""
     don_vi_chinh = {
         dong["id"]: dong["don_vi_tinh_chinh"]
         for dong in ket_noi.execute("SELECT id, don_vi_tinh_chinh FROM san_pham")
@@ -81,7 +103,7 @@ def goi_y_nhap_gan_nhat(ket_noi):
 
     goi_y = {}
     # Duyệt từ phiếu cũ đến phiếu mới: phiếu mới ghi đè phiếu cũ, nên cuối cùng còn lại lần gần nhất
-    for phieu, ngay_gio in doc_cac_phieu_hoan_thanh(ket_noi):
+    for phieu, ngay_gio in doc_cac_phieu_hoan_thanh(ket_noi, kho_id):
         # Đổi "2026-12-02 09:00:00" thành "02/12/2026"
         nam, thang, ngay = ngay_gio.split(" ")[0].split("-")
         ngay_hien_thi = f"{ngay}/{thang}/{nam}"

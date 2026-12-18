@@ -169,6 +169,7 @@
       </details>
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho">Kho</a>
+      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
       <details class="menu-con">
       <summary>Bán hàng ▾</summary>
         <div class="menu-xo">
@@ -196,10 +197,10 @@
         <ul class="ds-bang" id="ds-bang"></ul>
         <!-- Đổi tên và xóa: chỉ hiện khi đang chọn một bảng tự tạo -->
         <div class="hanh-dong-bang" id="hanh-dong-bang" hidden>
-          <button type="button" class="nho" id="nut-doi-ten">Đổi tên</button>
+          <button type="button" class="nho" id="nut-doi-ten">Đổi tên / kho</button>
           <button type="button" class="nho nguy" id="nut-xoa-bang">Xóa</button>
         </div>
-        <p class="ghi-chu" id="ghi-chu-mac-dinh" hidden>Bảng giá mặc định không đổi tên và không xóa được.</p>
+        <p class="ghi-chu" id="ghi-chu-mac-dinh" hidden>Bảng giá mặc định không đổi tên, không xóa được và luôn tính theo kho mặc định.</p>
       </aside>
 
       <!-- Bên phải: bảng sản phẩm của bảng giá đang chọn -->
@@ -241,6 +242,9 @@
     <div class="than-hop">
       <label for="f-ten-bang">Tên bảng giá</label>
       <input type="text" id="f-ten-bang">
+      <label for="f-kho-bang" style="margin-top: 12px">Tính theo kho</label>
+      <select id="f-kho-bang"></select>
+      <p class="ghi-chu" id="ghi-chu-kho-bang">Giá vốn trong bảng giá lấy từ giá vốn bình quân của kho này.</p>
     </div>
     <div class="chan-hop">
       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
@@ -724,7 +728,8 @@
     // Vẽ lại bảng sản phẩm theo ô tìm kiếm và lựa chọn "chỉ xem dòng lỗ"
     function veBang() {
       dongKhungGoiY();
-      $("tieu-de-bang").textContent = noiDung.bang_gia.ten_bang_gia;
+      $("tieu-de-bang").textContent = noiDung.bang_gia.ten_bang_gia
+        + (noiDung.bang_gia.ten_kho ? " · Tính theo kho: " + noiDung.bang_gia.ten_kho : "");
       // Nút thêm sản phẩm chỉ có ở bảng giá tự tạo; bảng mặc định chứa mọi sản phẩm
       $("nut-them-sp").hidden = noiDung.bang_gia.la_mac_dinh;
       $("chu-mac-dinh-sp").hidden = !noiDung.bang_gia.la_mac_dinh;
@@ -758,19 +763,46 @@
     // ---------------------------------------------------------------- Thêm, đổi tên, xóa bảng giá
 
     // Mở hộp thoại nhập tên: che do "them" hoặc "doi_ten"
-    function moHopTen(cheDo) {
+    async function moHopTen(cheDo) {
       cheDoHopTen = cheDo;
       const bangHienTai = cacBangGia.find((b) => b.id === bangDangChon);
-      $("tieu-de-hop-ten").textContent = cheDo === "them" ? "Thêm bảng giá" : "Đổi tên bảng giá";
+      $("tieu-de-hop-ten").textContent = cheDo === "them" ? "Thêm bảng giá" : "Sửa bảng giá";
       $("f-ten-bang").value = cheDo === "them" ? "" : bangHienTai.ten_bang_gia;
       thongBaoLoi.textContent = "";
+      await taiKhoChoBang(cheDo === "them" ? null : bangHienTai.kho_id);
       hopTen.showModal();
       $("f-ten-bang").focus();
     }
 
+    // Danh sách kho cho ô "Tính theo kho": kho đang hoạt động, mặc định chọn kho mặc định
+    // (kho cũ của bảng đã ngừng hoạt động thì vẫn hiện để giữ nguyên)
+    async function taiKhoChoBang(khoHienTai) {
+      const oKho = $("f-kho-bang");
+      const danhSach = await (await fetch("/kho?chi_hoat_dong=true")).json();
+      oKho.innerHTML = "";
+      for (const kho of danhSach) {
+        const o = document.createElement("option");
+        o.value = kho.id;
+        o.textContent = kho.la_mac_dinh ? `${kho.ten_kho} (mặc định)` : kho.ten_kho;
+        oKho.appendChild(o);
+      }
+      if (khoHienTai && !danhSach.some((kho) => kho.id === khoHienTai)) {
+        const kho = await (await fetch("/kho/" + khoHienTai)).json();
+        const o = document.createElement("option");
+        o.value = khoHienTai;
+        o.textContent = `${kho.ten_kho} (đã ngừng hoạt động)`;
+        oKho.appendChild(o);
+      }
+      const macDinh = danhSach.find((kho) => kho.la_mac_dinh);
+      oKho.value = String(khoHienTai || (macDinh ? macDinh.id : ""));
+    }
+
     // Gửi tên lên máy chủ. Mọi kiểm tra (thiếu tên, trùng tên) do máy chủ làm.
     async function luuTenBang() {
-      const duLieu = { ten_bang_gia: $("f-ten-bang").value };
+      const duLieu = {
+        ten_bang_gia: $("f-ten-bang").value,
+        kho_id: $("f-kho-bang").value ? Number($("f-kho-bang").value) : null,
+      };
       const dangThem = cheDoHopTen === "them";
       const phanHoi = await fetch(dangThem ? "/bang-gia" : "/bang-gia/" + bangDangChon, {
         method: dangThem ? "POST" : "PUT",

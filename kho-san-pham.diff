@@ -1,0 +1,546 @@
+diff --git a/giao_dien/kho.html b/giao_dien/kho.html
+index 7f198f4..60266d6 100644
+--- a/giao_dien/kho.html
++++ b/giao_dien/kho.html
+@@ -68,7 +68,13 @@
+     .tong .nhan { color: #5d6a64; }
+     .tong .gia-tri { font-weight: 650; }
+     .thong-tin-kho { color: #5d6a64; font-size: 14px; margin-bottom: 12px; }
+-    .bang-ct { min-width: 640px; }
++    .bang-ct { min-width: 720px; }
++    .thanh-sp { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
++    .thanh-sp .goi-y { margin: 0; flex: 1; }
++    .danh-sach-chon { max-height: 45vh; overflow-y: auto; border: 1px solid #d6dad3; border-radius: 6px; margin-top: 10px; }
++    .danh-sach-chon label.tick { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; margin: 0; font-size: 14px;
++      color: #1d2723; border-bottom: 1px solid #ecefe9; cursor: pointer; }
++    .danh-sach-chon label.tick:hover { background: #f0f5f2; }
+   </style>
+ </head>
+ <body>
+@@ -159,12 +165,18 @@
+         <span class="nhan">Số lượng tồn kho:</span><span class="gia-tri" id="ct-so-luong"></span>
+         <span class="nhan">Giá trị tồn kho:</span><span class="gia-tri" id="ct-gia-tri"></span>
+       </div>
++      <!-- Thêm sản phẩm vào kho: chỉ kho do người dùng thêm. Kho mặc định luôn có đầy đủ sản phẩm -->
++      <div class="thanh-sp">
++        <p class="goi-y" id="ct-goi-y"></p>
++        <button type="button" class="chinh" id="nut-them-sp">Thêm sản phẩm</button>
++      </div>
+       <div class="bang-boc">
+         <table class="bang-ct">
+           <thead>
+             <tr>
+               <th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Đơn vị tính chính</th>
+               <th class="so">Số lượng tồn</th><th class="so">Giá trị tồn</th><th class="so">Giá vốn bình quân</th>
++              <th id="ct-cot-xoa" style="width:70px"></th>
+             </tr>
+           </thead>
+           <tbody id="ct-than-bang"></tbody>
+@@ -176,6 +188,20 @@
+     </div>
+   </dialog>
+ 
++  <!-- Chọn sản phẩm để thêm vào kho -->
++  <dialog id="hop-chon-sp">
++    <div class="dau-hop">Thêm sản phẩm vào kho</div>
++    <div class="than-hop">
++      <input type="search" id="o-tim-sp" placeholder="Tìm theo mã hoặc tên sản phẩm">
++      <div class="danh-sach-chon" id="danh-sach-chon"></div>
++    </div>
++    <div class="chan-hop">
++      <span class="thong-bao-loi" id="loi-chon-sp" role="alert"></span>
++      <button type="button" id="nut-huy-chon">Hủy</button>
++      <button type="button" class="chinh" id="nut-them-da-chon">Thêm vào kho</button>
++    </div>
++  </dialog>
++
+   <script>
+     const $ = (id) => document.getElementById(id);
+     const thanBang = $("than-bang");
+@@ -185,6 +211,8 @@
+ 
+     // id của kho đang sửa; null là đang thêm kho mới
+     let khoDangSua = null;
++    // Kho đang xem chi tiết (để thêm / xóa sản phẩm xong thì tải lại đúng kho đó)
++    let khoDangXem = null;
+     // Danh sách kho đang hiện (để mở form sửa không phải hỏi lại máy chủ)
+     let cacKho = [];
+ 
+@@ -358,8 +386,15 @@
+         return;
+       }
+       const kho = await phanHoi.json();
++      khoDangXem = kho;
+       thanhLoi.textContent = "";
+       $("ct-ten-kho").textContent = kho.ten_kho;
++      // Kho mặc định luôn có đầy đủ sản phẩm: không thêm / xóa. Kho người dùng thêm thì chọn sản phẩm của kho.
++      $("nut-them-sp").hidden = kho.la_mac_dinh;
++      $("ct-cot-xoa").hidden = kho.la_mac_dinh;
++      $("ct-goi-y").textContent = kho.la_mac_dinh
++        ? "Kho mặc định luôn có đầy đủ sản phẩm của danh sách hàng hóa."
++        : "Số lượng và giá trị tồn tính từ các phiếu đã hoàn thành, không nhập tay.";
+       $("ct-thong-tin").textContent = kho.ma_kho + (kho.dia_chi ? " · " + kho.dia_chi : "") + " · " + kho.ten_trang_thai;
+ 
+       // Số lượng tồn kho: cộng số lượng của các sản phẩm (đều tính theo đơn vị tính chính của từng sản phẩm)
+@@ -371,8 +406,8 @@
+       thanCt.replaceChildren();
+       if (kho.cac_san_pham.length === 0) {
+         const dong = document.createElement("tr");
+-        const o = oChu("Kho chưa có hàng (chỉ tính các phiếu nhập đã hoàn thành).", "trong");
+-        o.colSpan = 6;
++        const o = oChu(kho.la_mac_dinh ? "Chưa có sản phẩm nào trong danh sách hàng hóa." : "Kho chưa có sản phẩm. Bấm \"Thêm sản phẩm\" để chọn sản phẩm cho kho này.", "trong");
++        o.colSpan = 7;
+         dong.appendChild(o);
+         thanCt.appendChild(dong);
+       }
+@@ -387,11 +422,100 @@
+           // Tồn bằng 0 thì chưa có giá vốn (máy chủ trả null)
+           oChu(sp.gia_von_binh_quan === null ? "" : dinhDangTien(sp.gia_von_binh_quan), "so"),
+         );
++        // Cột xóa (chỉ kho người dùng thêm); sản phẩm đã có phát sinh trong kho thì không xóa được
++        if (!kho.la_mac_dinh) {
++          const oXoa = document.createElement("td");
++          const nutXoa = taoNut("Xóa", () => xoaSanPhamKhoiKho(sp));
++          nutXoa.classList.add("xoa");
++          if (sp.da_phat_sinh) {
++            nutXoa.disabled = true;
++            nutXoa.title = "Không thể xóa dữ liệu đã phát sinh";
++          }
++          oXoa.appendChild(nutXoa);
++          dong.appendChild(oXoa);
++        }
+         thanCt.appendChild(dong);
+       }
+-      hopChiTiet.showModal();
++      if (!hopChiTiet.open) hopChiTiet.showModal();
++    }
++
++    // Bỏ một sản phẩm khỏi kho (không xóa sản phẩm ở hàng hóa)
++    async function xoaSanPhamKhoiKho(sp) {
++      if (!confirm('Bỏ "' + sp.ten_san_pham + '" khỏi kho này?')) return;
++      const phanHoi = await fetch("/kho/" + khoDangXem.id + "/san-pham/" + sp.san_pham_id, { method: "DELETE" });
++      if (!phanHoi.ok) {
++        $("ct-goi-y").textContent = await layLoi(phanHoi, "Không xóa được sản phẩm khỏi kho.");
++        return;
++      }
++      moChiTiet(khoDangXem.id);
++    }
++
++    // ------------------------------------------------------------ Thêm sản phẩm vào kho
++    const hopChonSp = $("hop-chon-sp");
++    let cacSpCoTheThem = [];
++
++    function veDanhSachChon() {
++      const tuKhoa = $("o-tim-sp").value.trim().toLowerCase();
++      const khung = $("danh-sach-chon");
++      // Giữ các ô đã tick khi tìm kiếm
++      const daTick = new Set([...khung.querySelectorAll("input:checked")].map((o) => o.value));
++      khung.replaceChildren();
++      const khop = cacSpCoTheThem.filter((sp) => (sp.ten_san_pham + " " + sp.ma_san_pham.join(" ")).toLowerCase().includes(tuKhoa) || daTick.has(String(sp.san_pham_id)));
++      if (khop.length === 0) {
++        const p = document.createElement("p");
++        p.className = "trong";
++        p.textContent = cacSpCoTheThem.length === 0 ? "Mọi sản phẩm đã có trong kho." : "Không có sản phẩm nào khớp.";
++        khung.appendChild(p);
++        return;
++      }
++      for (const sp of khop) {
++        const nhan = document.createElement("label");
++        nhan.className = "tick";
++        const o = document.createElement("input");
++        o.type = "checkbox";
++        o.value = sp.san_pham_id;
++        o.checked = daTick.has(String(sp.san_pham_id));
++        const chu = document.createElement("span");
++        chu.textContent = sp.ten_san_pham + " (" + sp.ma_san_pham.join(", ") + ") · " + sp.don_vi_tinh_chinh;
++        nhan.append(o, chu);
++        khung.appendChild(nhan);
++      }
+     }
+ 
++    $("nut-them-sp").addEventListener("click", async () => {
++      const phanHoi = await fetch("/kho/" + khoDangXem.id + "/san-pham-co-the-them");
++      if (!phanHoi.ok) {
++        $("ct-goi-y").textContent = await layLoi(phanHoi, "Không tải được danh sách sản phẩm.");
++        return;
++      }
++      cacSpCoTheThem = await phanHoi.json();
++      $("o-tim-sp").value = "";
++      $("loi-chon-sp").textContent = "";
++      veDanhSachChon();
++      hopChonSp.showModal();
++    });
++    $("o-tim-sp").addEventListener("input", veDanhSachChon);
++    $("nut-huy-chon").addEventListener("click", () => hopChonSp.close());
++
++    $("nut-them-da-chon").addEventListener("click", async () => {
++      const cacId = [...$("danh-sach-chon").querySelectorAll("input:checked")].map((o) => Number(o.value));
++      if (cacId.length === 0) {
++        $("loi-chon-sp").textContent = "Chưa chọn sản phẩm nào.";
++        return;
++      }
++      const phanHoi = await fetch("/kho/" + khoDangXem.id + "/san-pham", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ san_pham_ids: cacId }),
++      });
++      if (!phanHoi.ok) {
++        $("loi-chon-sp").textContent = await layLoi(phanHoi, "Không thêm được sản phẩm.");
++        return;
++      }
++      hopChonSp.close();
++      moChiTiet(khoDangXem.id);
++    });
++
+     $("nut-dong-ct").addEventListener("click", () => hopChiTiet.close());
+ 
+     taiDanhSach();
+diff --git a/kiem_thu_kho.py b/kiem_thu_kho.py
+index 7e0beea..6400523 100644
+--- a/kiem_thu_kho.py
++++ b/kiem_thu_kho.py
+@@ -8,7 +8,8 @@ from nghiep_vu import co_so_du_lieu
+ co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
+ 
+ from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
+-from nghiep_vu.kho import Kho, luu_kho_moi, luu_sua_kho, xoa_kho, tim_kiem_kho, doc_chi_tiet_kho
++from nghiep_vu.kho import (Kho, luu_kho_moi, luu_sua_kho, xoa_kho, tim_kiem_kho, doc_chi_tiet_kho,
++                           them_san_pham_vao_kho, xoa_san_pham_khoi_kho, cac_san_pham_co_the_them)
+ from nghiep_vu.ton_kho import tinh_ton_kho
+ from nghiep_vu.gia_von import tinh_gia_von
+ from nghiep_vu.hang_hoa import SanPham, DonViChuyenDoi, luu_san_pham_moi
+@@ -114,10 +115,14 @@ def sp_trong(chi_tiet_kho, san_pham_id):
+ 
+ 
+ d = sp_trong(ct, sp1.id)
+-kiem_tra("danh sách sản phẩm của kho đồng bộ với danh sách hàng hóa (đủ 2 sản phẩm)",
+-         sorted(s["san_pham_id"] for s in ct["cac_san_pham"]) == sorted([sp1.id, sp2.id]))
++kiem_tra("kho do người dùng thêm: chỉ có sản phẩm đã nhập (phát sinh), chưa có sản phẩm khác",
++         [s["san_pham_id"] for s in ct["cac_san_pham"]] == [sp1.id])
++kiem_tra("kho mặc định luôn có đầy đủ sản phẩm của hàng hóa (đồng bộ)",
++         sorted(s["san_pham_id"] for s in chi_tiet(mac_dinh)["cac_san_pham"]) == sorted([sp1.id, sp2.id]))
++them_san_pham_vao_kho(k2.id, [sp2.id])
++ct = chi_tiet(k2.id)
+ d2 = sp_trong(ct, sp2.id)
+-kiem_tra("sản phẩm chưa nhập vào kho: tồn 0, giá trị tồn 0, giá vốn để trống",
++kiem_tra("sản phẩm đã thêm vào kho nhưng chưa nhập: tồn 0, giá trị tồn 0, giá vốn để trống",
+          d2["so_luong_ton"] == 0 and d2["gia_tri_ton"] == 0 and d2["gia_von_binh_quan"] is None
+          and d2["ma_san_pham"] == ["SP0002"] and d2["don_vi_tinh_chinh"] == "túi")
+ kiem_tra("thông tin sản phẩm: id, mã, tên, đơn vị tính chính",
+@@ -128,11 +133,61 @@ kiem_tra("giá trị tồn kho = 320.000", d["gia_tri_ton"] == 320000)
+ kiem_tra("giá vốn bình quân = 320.000 / 30 = 10.666,67", d["gia_von_binh_quan"] == 10666.67)
+ kiem_tra("tổng giá trị tồn của kho", ct["tong_gia_tri_ton"] == 320000)
+ 
+-# Sản phẩm thêm mới sau đó tự có mặt trong chi tiết mọi kho (tồn 0)
++# Sản phẩm thêm mới vào hàng hóa: kho mặc định tự có (tồn 0), kho người dùng thêm thì không tự có
+ sp_moi = SanPham("Sản phẩm mới", "gói", ["SP0003"])
+ luu_san_pham_moi(sp_moi)
+-kiem_tra("sản phẩm mới thêm vào hàng hóa tự xuất hiện trong kho với tồn 0",
+-         sp_trong(chi_tiet(k2.id), sp_moi.id)["so_luong_ton"] == 0 and sp_trong(chi_tiet(mac_dinh), sp_moi.id)["so_luong_ton"] == 0)
++kiem_tra("sản phẩm mới tự xuất hiện trong kho mặc định với tồn 0", sp_trong(chi_tiet(mac_dinh), sp_moi.id)["so_luong_ton"] == 0)
++kiem_tra("nhưng không tự xuất hiện trong kho do người dùng thêm",
++         all(s["san_pham_id"] != sp_moi.id for s in chi_tiet(k2.id)["cac_san_pham"]))
++
++# ---------------------------------------------------------------- Thêm / xóa sản phẩm trong kho do người dùng thêm
++kiem_tra("danh sách có thể thêm vào kho: sản phẩm chưa có trong kho",
++         [x["san_pham_id"] for x in (lambda k: (cac_san_pham_co_the_them(k, k2.id), k.close())[0])(mo_ket_noi())] == [sp_moi.id])
++them_san_pham_vao_kho(k2.id, [sp_moi.id, sp_moi.id])
++kiem_tra("thêm sản phẩm vào kho (thêm trùng thì bỏ qua)",
++         sorted(s["san_pham_id"] for s in chi_tiet(k2.id)["cac_san_pham"]) == sorted([sp1.id, sp2.id, sp_moi.id]))
++them_san_pham_vao_kho(k2.id, [sp_moi.id])
++kiem_tra("thêm lại sản phẩm đã có không báo lỗi và không nhân đôi", len(chi_tiet(k2.id)["cac_san_pham"]) == 3)
++phai_bao_loi("thêm sản phẩm không tồn tại bị chặn", lambda: them_san_pham_vao_kho(k2.id, [sp_moi.id, 9999]), "Không tìm thấy sản phẩm")
++phai_bao_loi("thêm mà không chọn sản phẩm nào bị chặn", lambda: them_san_pham_vao_kho(k2.id, []), "Chưa chọn sản phẩm nào")
++phai_bao_loi("thêm vào kho không tồn tại", lambda: them_san_pham_vao_kho(999, [sp1.id]), "Không tìm thấy kho")
++phai_bao_loi("kho mặc định không cần thêm sản phẩm", lambda: them_san_pham_vao_kho(mac_dinh, [sp1.id]),
++             "Kho mặc định luôn có đầy đủ sản phẩm")
++
++kiem_tra("sản phẩm chưa phát sinh được đánh dấu da_phat_sinh = False",
++         sp_trong(chi_tiet(k2.id), sp_moi.id)["da_phat_sinh"] is False and sp_trong(chi_tiet(k2.id), sp1.id)["da_phat_sinh"] is True)
++xoa_san_pham_khoi_kho(k2.id, sp_moi.id)
++kiem_tra("xóa sản phẩm chưa phát sinh khỏi kho", all(s["san_pham_id"] != sp_moi.id for s in chi_tiet(k2.id)["cac_san_pham"]))
++kiem_tra("xóa khỏi kho không xóa sản phẩm ở hàng hóa", sp_trong(chi_tiet(mac_dinh), sp_moi.id) is not None)
++phai_bao_loi("xóa lần hai: sản phẩm không có trong kho", lambda: xoa_san_pham_khoi_kho(k2.id, sp_moi.id), "không có trong kho này")
++phai_bao_loi("xóa sản phẩm đã phát sinh nhập khỏi kho bị chặn", lambda: xoa_san_pham_khoi_kho(k2.id, sp1.id),
++             "Không thể xóa dữ liệu đã phát sinh.")
++kiem_tra("sản phẩm đã phát sinh vẫn còn trong kho", sp_trong(chi_tiet(k2.id), sp1.id)["so_luong_ton"] == 30)
++phai_bao_loi("kho mặc định không xóa được sản phẩm", lambda: xoa_san_pham_khoi_kho(mac_dinh, sp1.id),
++             "Kho mặc định luôn có đầy đủ sản phẩm")
++phai_bao_loi("xóa khỏi kho không tồn tại", lambda: xoa_san_pham_khoi_kho(999, sp1.id), "Không tìm thấy kho")
++
++# Sản phẩm của kho cùng có số liệu từ phiếu: danh sách không giấu hàng đã phát sinh dù chưa được "thêm vào kho"
++k_ps = Kho("Kho có phát sinh")
++luu_kho_moi(k_ps)
++phieu_hoan_thanh(ncc, k_ps.id, [DongPhieuNhap(sp2.id, 3, "túi", 1, 1000)])
++kiem_tra("sản phẩm đã nhập vào kho tự có trong danh sách của kho dù chưa được thêm tay",
++         [s["san_pham_id"] for s in chi_tiet(k_ps.id)["cac_san_pham"]] == [sp2.id])
++kiem_tra("nên cũng không nằm trong danh sách có thể thêm",
++         all(x["san_pham_id"] != sp2.id for x in (lambda k: (cac_san_pham_co_the_them(k, k_ps.id), k.close())[0])(mo_ket_noi())))
++
++# Xóa kho dọn luôn danh sách sản phẩm đã chọn; xóa sản phẩm ở hàng hóa dọn khỏi mọi kho
++from nghiep_vu.hang_hoa import xoa_san_pham
++k_x = Kho("Kho tạm")
++luu_kho_moi(k_x)
++sp_tam = SanPham("SP tạm", "cái", ["SP9999"])
++luu_san_pham_moi(sp_tam)
++them_san_pham_vao_kho(k_x.id, [sp_tam.id])
++xoa_san_pham(sp_tam.id)
++kiem_tra("xóa sản phẩm ở hàng hóa thì cũng bỏ khỏi danh sách của kho", chi_tiet(k_x.id)["cac_san_pham"] == [])
++them_san_pham_vao_kho(k_x.id, [sp_moi.id])
++xoa_kho(k_x.id)
++kiem_tra("xóa kho (chưa phát sinh) dọn luôn danh sách sản phẩm của kho", chi_tiet(k_x.id) is None)
+ 
+ # Kho khác độc lập: nhập sản phẩm 1 theo thùng (1 thùng = 12 chai), giá khác, có chiết khấu
+ phieu_hoan_thanh(ncc, k3.id, [DongPhieuNhap(sp1.id, 2, "thùng", 12, 120000)])
+@@ -160,7 +215,7 @@ rieng = tinh_ton_kho(ket_noi, k2.id)
+ gv_tong = tinh_gia_von(ket_noi)
+ gv_k2 = tinh_gia_von(ket_noi, k2.id)
+ ket_noi.close()
+-kiem_tra("tồn của mọi kho cộng lại (30 + 24 chai SP1, 5 túi SP2)", tong[sp1.id] == 54 and tong[sp2.id] == 5)
++kiem_tra("tồn của mọi kho cộng lại (30 + 24 chai SP1; 5 + 3 túi SP2)", tong[sp1.id] == 54 and tong[sp2.id] == 8)
+ kiem_tra("tồn của một kho", rieng == {sp1.id: 30})
+ kiem_tra("giá vốn toàn bộ các kho vẫn như cũ (bình quân chung)", round(gv_tong[sp1.id], 2) == round((320000 + 240000) / 54, 2))
+ kiem_tra("giá vốn riêng của kho", round(gv_k2[sp1.id], 2) == 10666.67)
+diff --git a/main.py b/main.py
+index eaebcc2..cdf0ec0 100644
+--- a/main.py
++++ b/main.py
+@@ -364,7 +364,46 @@ def sua_kho(kho_id: int, du_lieu: KhoNhap):
+     return k
+ 
+ 
+-# Xóa cứng kho. Kho mặc định, hoặc kho đã có phiếu nhập, thì trả lỗi 400.
++# Thêm sản phẩm vào danh sách sản phẩm của kho (kho do người dùng thêm). Gửi {"san_pham_ids": [1, 2]}.
++# Kho mặc định luôn có đầy đủ sản phẩm nên trả lỗi 400. Trả về chi tiết kho sau khi thêm.
++class KhoThemSanPhamNhap(BaseModel):
++    san_pham_ids: list[int]
++
++
++@app.post("/kho/{kho_id}/san-pham")
++def them_san_pham_vao_kho(kho_id: int, du_lieu: KhoThemSanPhamNhap):
++    try:
++        kho.them_san_pham_vao_kho(kho_id, du_lieu.san_pham_ids)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    return xem_kho(kho_id)
++
++
++# Các sản phẩm của hàng hóa chưa có trong kho (để chọn thêm)
++@app.get("/kho/{kho_id}/san-pham-co-the-them")
++def xem_san_pham_co_the_them(kho_id: int):
++    ket_noi = mo_ket_noi()
++    try:
++        ket_qua = kho.cac_san_pham_co_the_them(ket_noi, kho_id)
++    finally:
++        ket_noi.close()
++    if ket_qua is None:
++        raise HTTPException(status_code=404, detail="Không tìm thấy kho.")
++    return ket_qua
++
++
++# Bỏ một sản phẩm khỏi kho (không xóa sản phẩm ở hàng hóa). Kho mặc định, hoặc sản phẩm đã có phát sinh
++# trong kho (phiếu nhập, phiếu bán), thì trả lỗi 400.
++@app.delete("/kho/{kho_id}/san-pham/{san_pham_id}")
++def xoa_san_pham_khoi_kho(kho_id: int, san_pham_id: int):
++    try:
++        kho.xoa_san_pham_khoi_kho(kho_id, san_pham_id)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    return {"da_xoa": san_pham_id}
++
++
++# Xóa cứng kho. Kho mặc định, hoặc kho đã có phiếu nhập hoặc phiếu bán, thì trả lỗi 400.
+ @app.delete("/kho/{kho_id}")
+ def xoa_kho(kho_id: int):
+     try:
+diff --git a/nghiep_vu/co_so_du_lieu.py b/nghiep_vu/co_so_du_lieu.py
+index 8171701..8667100 100644
+--- a/nghiep_vu/co_so_du_lieu.py
++++ b/nghiep_vu/co_so_du_lieu.py
+@@ -126,6 +126,14 @@ def tao_bang():
+             la_mac_dinh INTEGER NOT NULL DEFAULT 0 CHECK (la_mac_dinh IN (0, 1))
+         );
+ 
++        -- Sản phẩm mà một kho (không phải kho mặc định) có bán / lưu trữ. Kho mặc định luôn có đầy đủ mọi sản phẩm
++        -- nên không lưu dòng nào ở đây. Số lượng và giá trị tồn KHÔNG lưu ở đây mà tính từ các phiếu.
++        CREATE TABLE IF NOT EXISTS kho_san_pham (
++            kho_id INTEGER NOT NULL REFERENCES kho(id),
++            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
++            PRIMARY KEY (kho_id, san_pham_id)
++        );
++
+         -- Phiếu nhập hàng (phần đầu phiếu). Các số tiền tổng (cộng tiền hàng, chiết khấu,
+         -- thành tiền) không lưu mà tính từ các dòng hàng, để không bao giờ bị lệch.
+         -- Phiếu nối với đối tác (đóng vai nhà cung cấp) bằng id nội bộ, nên đổi mã đối tác phiếu vẫn đúng.
+diff --git a/nghiep_vu/hang_hoa.py b/nghiep_vu/hang_hoa.py
+index 3f00708..863c218 100644
+--- a/nghiep_vu/hang_hoa.py
++++ b/nghiep_vu/hang_hoa.py
+@@ -444,7 +444,7 @@ def xoa_san_pham(san_pham_id):
+                 raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
+ 
+         # Xóa các dòng phụ thuộc trước, rồi xóa sản phẩm (thiếu một bước thì hủy hết)
+-        for bang in ("ma_san_pham", "don_vi_chuyen_doi", "bang_gia_dong", "bang_dinh_muc_san_pham"):
++        for bang in ("ma_san_pham", "don_vi_chuyen_doi", "bang_gia_dong", "bang_dinh_muc_san_pham", "kho_san_pham"):
+             ket_noi.execute(f"DELETE FROM {bang} WHERE san_pham_id = ?", (san_pham_id,))
+         ket_noi.execute("DELETE FROM san_pham WHERE id = ?", (san_pham_id,))
+         ket_noi.commit()
+diff --git a/nghiep_vu/kho.py b/nghiep_vu/kho.py
+index 51fd084..d7a68d0 100644
+--- a/nghiep_vu/kho.py
++++ b/nghiep_vu/kho.py
+@@ -136,6 +136,8 @@ def xoa_kho(kho_id):
+         ).fetchone()
+         if da_phat_sinh is not None:
+             raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
++        # Kho chưa phát sinh gì: bỏ luôn danh sách sản phẩm đã chọn của kho rồi xóa kho
++        ket_noi.execute("DELETE FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
+         ket_noi.execute("DELETE FROM kho WHERE id = ?", (kho_id,))
+         ket_noi.commit()
+     except Exception:
+@@ -172,12 +174,36 @@ def tim_kiem_kho(ket_noi, tu_khoa="", chi_hoat_dong=False):
+     return danh_sach
+ 
+ 
++def cac_san_pham_da_phat_sinh(ket_noi, kho_id):
++    """Tập id các sản phẩm đã có phát sinh trong kho này: có dòng trong phiếu nhập của kho
++    hoặc dòng trong phiếu bán xuất từ kho (mọi trạng thái, kể cả phiếu đã hủy)."""
++    return {
++        dong["san_pham_id"]
++        for dong in ket_noi.execute(
++            """SELECT c.san_pham_id FROM chi_tiet_phieu_nhap c JOIN phieu_nhap p ON p.id = c.phieu_nhap_id
++                   WHERE p.kho_id = ?
++               UNION SELECT san_pham_id FROM chi_tiet_phieu_ban WHERE kho_id = ?""",
++            (kho_id, kho_id),
++        )
++    }
++
++
++def doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
++    """Trả về True nếu là kho mặc định, False nếu không; kho không tồn tại thì báo lỗi."""
++    dong = ket_noi.execute("SELECT la_mac_dinh FROM kho WHERE id = ?", (kho_id,)).fetchone()
++    if dong is None:
++        raise ValueError("Không tìm thấy kho.")
++    return bool(dong["la_mac_dinh"])
++
++
+ def doc_chi_tiet_kho(ket_noi, kho_id):
+-    """Thông tin một kho kèm danh sách sản phẩm; không có kho thì trả về None.
+-    Danh sách sản phẩm ĐỒNG BỘ VỚI DANH SÁCH HÀNG HÓA: có đủ mọi sản phẩm đang có trong hàng hóa (sản phẩm mới
+-    thêm hoặc chưa nhập vào kho này thì số lượng, giá trị tồn bằng 0). Mỗi sản phẩm gồm: id, các mã, tên,
+-    đơn vị tính chính, số lượng tồn (theo đơn vị chính), giá trị tồn kho và giá vốn bình quân.
+-    Số lượng và giá trị tính từ các phiếu nhập ĐÃ HOÀN THÀNH của kho này;
++    """Thông tin một kho kèm danh sách sản phẩm của kho; không có kho thì trả về None.
++    - Kho mặc định luôn có ĐẦY ĐỦ mọi sản phẩm của danh sách hàng hóa (đồng bộ tự động).
++    - Kho do người dùng thêm chỉ có các sản phẩm đã được thêm vào kho (them_san_pham_vao_kho), cộng thêm
++      mọi sản phẩm đã có phát sinh trong kho (phiếu nhập, phiếu bán) để số liệu không bao giờ bị mất.
++    Mỗi sản phẩm gồm: id, các mã, tên, đơn vị tính chính, số lượng tồn (theo đơn vị chính), giá trị tồn kho,
++    giá vốn bình quân và da_phat_sinh (True thì không xóa khỏi kho được).
++    Số lượng và giá trị luôn tính từ các phiếu nhập ĐÃ HOÀN THÀNH của kho này, không nhập tay được;
+     giá vốn bình quân = giá trị tồn / số lượng tồn (tồn bằng 0 thì để trống).
+     Ví dụ lô 10 x 10.000 và lô 20 x 11.000: tồn 30, giá trị tồn 320.000, giá vốn bình quân 10.666,67."""
+     dong = ket_noi.execute("SELECT * FROM kho WHERE id = ?", (kho_id,)).fetchone()
+@@ -187,14 +213,25 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
+ 
+     ton = tinh_ton_kho(ket_noi, kho_id)
+     gia_tri, _ = tinh_gia_tri_nhap(ket_noi, kho_id)
++    da_phat_sinh = cac_san_pham_da_phat_sinh(ket_noi, kho_id)
+ 
+     # Mã của các sản phẩm, gom một lần cho cả danh sách
+     cac_ma = {}
+     for r in ket_noi.execute("SELECT san_pham_id, ma FROM ma_san_pham ORDER BY rowid"):
+         cac_ma.setdefault(r["san_pham_id"], []).append(r["ma"])
+ 
++    # Các sản phẩm của kho
++    if dong["la_mac_dinh"]:
++        id_trong_kho = None  # mọi sản phẩm
++    else:
++        id_trong_kho = {
++            r["san_pham_id"] for r in ket_noi.execute("SELECT san_pham_id FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
++        } | da_phat_sinh
++
+     cac_san_pham = []
+     for sp in ket_noi.execute("SELECT id, ten_san_pham, don_vi_tinh_chinh FROM san_pham"):
++        if id_trong_kho is not None and sp["id"] not in id_trong_kho:
++            continue
+         so_luong = ton.get(sp["id"], 0)
+         gia_tri_ton = gia_tri.get(sp["id"], 0)
+         cac_san_pham.append({
+@@ -206,9 +243,77 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
+             "gia_tri_ton": round(gia_tri_ton, 2),
+             # Tồn bằng 0 thì chưa có giá vốn (để trống)
+             "gia_von_binh_quan": round(gia_tri_ton / so_luong, 2) if so_luong > 0 else None,
++            "da_phat_sinh": sp["id"] in da_phat_sinh,
+         })
+     cac_san_pham.sort(key=lambda s: s["ten_san_pham"].lower())
+ 
+     chi_tiet["cac_san_pham"] = cac_san_pham
+     chi_tiet["tong_gia_tri_ton"] = round(sum(s["gia_tri_ton"] for s in cac_san_pham), 2)
+     return chi_tiet
++
++
++def them_san_pham_vao_kho(kho_id, cac_san_pham_id):
++    """Thêm một hoặc nhiều sản phẩm vào danh sách sản phẩm của một kho do người dùng thêm.
++    Kho mặc định luôn có đầy đủ sản phẩm nên không cần (và không được) thêm. Sản phẩm đã có trong kho
++    thì bỏ qua. Có sản phẩm không tồn tại thì báo lỗi và không thêm gì."""
++    ket_noi = mo_ket_noi()
++    try:
++        if doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
++            raise ValueError("Kho mặc định luôn có đầy đủ sản phẩm, không cần thêm.")
++        if not cac_san_pham_id:
++            raise ValueError("Chưa chọn sản phẩm nào.")
++        for san_pham_id in cac_san_pham_id:
++            if ket_noi.execute("SELECT 1 FROM san_pham WHERE id = ?", (san_pham_id,)).fetchone() is None:
++                raise ValueError("Không tìm thấy sản phẩm.")
++        for san_pham_id in cac_san_pham_id:
++            ket_noi.execute(
++                "INSERT OR IGNORE INTO kho_san_pham (kho_id, san_pham_id) VALUES (?, ?)", (kho_id, san_pham_id)
++            )
++        ket_noi.commit()
++    except Exception:
++        ket_noi.rollback()
++        raise
++    finally:
++        ket_noi.close()
++
++
++def xoa_san_pham_khoi_kho(kho_id, san_pham_id):
++    """Bỏ một sản phẩm khỏi danh sách sản phẩm của kho do người dùng thêm (không xóa sản phẩm ở hàng hóa).
++    Kho mặc định không bỏ được. Sản phẩm đã có phát sinh trong kho (phiếu nhập, phiếu bán) thì không cho bỏ."""
++    ket_noi = mo_ket_noi()
++    try:
++        if doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
++            raise ValueError("Kho mặc định luôn có đầy đủ sản phẩm, không thể xóa sản phẩm khỏi kho.")
++        if ket_noi.execute(
++            "SELECT 1 FROM kho_san_pham WHERE kho_id = ? AND san_pham_id = ?", (kho_id, san_pham_id)
++        ).fetchone() is None and san_pham_id not in cac_san_pham_da_phat_sinh(ket_noi, kho_id):
++            raise ValueError("Sản phẩm không có trong kho này.")
++        if san_pham_id in cac_san_pham_da_phat_sinh(ket_noi, kho_id):
++            raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
++        ket_noi.execute("DELETE FROM kho_san_pham WHERE kho_id = ? AND san_pham_id = ?", (kho_id, san_pham_id))
++        ket_noi.commit()
++    except Exception:
++        ket_noi.rollback()
++        raise
++    finally:
++        ket_noi.close()
++
++
++def cac_san_pham_co_the_them(ket_noi, kho_id):
++    """Các sản phẩm của hàng hóa CHƯA có trong kho (để chọn thêm vào kho). Kho không tồn tại trả về None;
++    kho mặc định đã có đủ sản phẩm nên trả về danh sách rỗng."""
++    chi_tiet = doc_chi_tiet_kho(ket_noi, kho_id)
++    if chi_tiet is None:
++        return None
++    da_co = {s["san_pham_id"] for s in chi_tiet["cac_san_pham"]}
++    cac_ma = {}
++    for r in ket_noi.execute("SELECT san_pham_id, ma FROM ma_san_pham ORDER BY rowid"):
++        cac_ma.setdefault(r["san_pham_id"], []).append(r["ma"])
++    ket_qua = [
++        {"san_pham_id": sp["id"], "ma_san_pham": cac_ma.get(sp["id"], []), "ten_san_pham": sp["ten_san_pham"],
++         "don_vi_tinh_chinh": sp["don_vi_tinh_chinh"]}
++        for sp in ket_noi.execute("SELECT id, ten_san_pham, don_vi_tinh_chinh FROM san_pham")
++        if sp["id"] not in da_co
++    ]
++    ket_qua.sort(key=lambda s: s["ten_san_pham"].lower())
++    return ket_qua

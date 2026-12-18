@@ -68,7 +68,13 @@
     .tong .nhan { color: #5d6a64; }
     .tong .gia-tri { font-weight: 650; }
     .thong-tin-kho { color: #5d6a64; font-size: 14px; margin-bottom: 12px; }
-    .bang-ct { min-width: 640px; }
+    .bang-ct { min-width: 720px; }
+    .thanh-sp { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+    .thanh-sp .goi-y { margin: 0; flex: 1; }
+    .danh-sach-chon { max-height: 45vh; overflow-y: auto; border: 1px solid #d6dad3; border-radius: 6px; margin-top: 10px; }
+    .danh-sach-chon label.tick { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; margin: 0; font-size: 14px;
+      color: #1d2723; border-bottom: 1px solid #ecefe9; cursor: pointer; }
+    .danh-sach-chon label.tick:hover { background: #f0f5f2; }
   </style>
 </head>
 <body>
@@ -85,6 +91,7 @@
       </details>
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho" class="hien-tai">Kho</a>
+      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
       <details class="menu-con">
         <summary>Bán hàng ▾</summary>
         <div class="menu-xo">
@@ -159,12 +166,18 @@
         <span class="nhan">Số lượng tồn kho:</span><span class="gia-tri" id="ct-so-luong"></span>
         <span class="nhan">Giá trị tồn kho:</span><span class="gia-tri" id="ct-gia-tri"></span>
       </div>
+      <!-- Thêm sản phẩm vào kho: chỉ kho do người dùng thêm. Kho mặc định luôn có đầy đủ sản phẩm -->
+      <div class="thanh-sp">
+        <p class="goi-y" id="ct-goi-y"></p>
+        <button type="button" class="chinh" id="nut-them-sp">Thêm sản phẩm</button>
+      </div>
       <div class="bang-boc">
         <table class="bang-ct">
           <thead>
             <tr>
               <th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Đơn vị tính chính</th>
               <th class="so">Số lượng tồn</th><th class="so">Giá trị tồn</th><th class="so">Giá vốn bình quân</th>
+              <th id="ct-cot-xoa" style="width:70px"></th>
             </tr>
           </thead>
           <tbody id="ct-than-bang"></tbody>
@@ -173,6 +186,20 @@
     </div>
     <div class="chan-hop">
       <button type="button" id="nut-dong-ct">Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- Chọn sản phẩm để thêm vào kho -->
+  <dialog id="hop-chon-sp">
+    <div class="dau-hop">Thêm sản phẩm vào kho</div>
+    <div class="than-hop">
+      <input type="search" id="o-tim-sp" placeholder="Tìm theo mã hoặc tên sản phẩm">
+      <div class="danh-sach-chon" id="danh-sach-chon"></div>
+    </div>
+    <div class="chan-hop">
+      <span class="thong-bao-loi" id="loi-chon-sp" role="alert"></span>
+      <button type="button" id="nut-huy-chon">Hủy</button>
+      <button type="button" class="chinh" id="nut-them-da-chon">Thêm vào kho</button>
     </div>
   </dialog>
 
@@ -185,6 +212,8 @@
 
     // id của kho đang sửa; null là đang thêm kho mới
     let khoDangSua = null;
+    // Kho đang xem chi tiết (để thêm / xóa sản phẩm xong thì tải lại đúng kho đó)
+    let khoDangXem = null;
     // Danh sách kho đang hiện (để mở form sửa không phải hỏi lại máy chủ)
     let cacKho = [];
 
@@ -358,8 +387,15 @@
         return;
       }
       const kho = await phanHoi.json();
+      khoDangXem = kho;
       thanhLoi.textContent = "";
       $("ct-ten-kho").textContent = kho.ten_kho;
+      // Kho mặc định luôn có đầy đủ sản phẩm: không thêm / xóa. Kho người dùng thêm thì chọn sản phẩm của kho.
+      $("nut-them-sp").hidden = kho.la_mac_dinh;
+      $("ct-cot-xoa").hidden = kho.la_mac_dinh;
+      $("ct-goi-y").textContent = kho.la_mac_dinh
+        ? "Kho mặc định luôn có đầy đủ sản phẩm của danh sách hàng hóa."
+        : "Số lượng và giá trị tồn tính từ các phiếu đã hoàn thành, không nhập tay.";
       $("ct-thong-tin").textContent = kho.ma_kho + (kho.dia_chi ? " · " + kho.dia_chi : "") + " · " + kho.ten_trang_thai;
 
       // Số lượng tồn kho: cộng số lượng của các sản phẩm (đều tính theo đơn vị tính chính của từng sản phẩm)
@@ -371,8 +407,8 @@
       thanCt.replaceChildren();
       if (kho.cac_san_pham.length === 0) {
         const dong = document.createElement("tr");
-        const o = oChu("Kho chưa có hàng (chỉ tính các phiếu nhập đã hoàn thành).", "trong");
-        o.colSpan = 6;
+        const o = oChu(kho.la_mac_dinh ? "Chưa có sản phẩm nào trong danh sách hàng hóa." : "Kho chưa có sản phẩm. Bấm \"Thêm sản phẩm\" để chọn sản phẩm cho kho này.", "trong");
+        o.colSpan = 7;
         dong.appendChild(o);
         thanCt.appendChild(dong);
       }
@@ -387,10 +423,99 @@
           // Tồn bằng 0 thì chưa có giá vốn (máy chủ trả null)
           oChu(sp.gia_von_binh_quan === null ? "" : dinhDangTien(sp.gia_von_binh_quan), "so"),
         );
+        // Cột xóa (chỉ kho người dùng thêm); sản phẩm đã có phát sinh trong kho thì không xóa được
+        if (!kho.la_mac_dinh) {
+          const oXoa = document.createElement("td");
+          const nutXoa = taoNut("Xóa", () => xoaSanPhamKhoiKho(sp));
+          nutXoa.classList.add("xoa");
+          if (sp.da_phat_sinh) {
+            nutXoa.disabled = true;
+            nutXoa.title = "Không thể xóa dữ liệu đã phát sinh";
+          }
+          oXoa.appendChild(nutXoa);
+          dong.appendChild(oXoa);
+        }
         thanCt.appendChild(dong);
       }
-      hopChiTiet.showModal();
+      if (!hopChiTiet.open) hopChiTiet.showModal();
     }
+
+    // Bỏ một sản phẩm khỏi kho (không xóa sản phẩm ở hàng hóa)
+    async function xoaSanPhamKhoiKho(sp) {
+      if (!confirm('Bỏ "' + sp.ten_san_pham + '" khỏi kho này?')) return;
+      const phanHoi = await fetch("/kho/" + khoDangXem.id + "/san-pham/" + sp.san_pham_id, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        $("ct-goi-y").textContent = await layLoi(phanHoi, "Không xóa được sản phẩm khỏi kho.");
+        return;
+      }
+      moChiTiet(khoDangXem.id);
+    }
+
+    // ------------------------------------------------------------ Thêm sản phẩm vào kho
+    const hopChonSp = $("hop-chon-sp");
+    let cacSpCoTheThem = [];
+
+    function veDanhSachChon() {
+      const tuKhoa = $("o-tim-sp").value.trim().toLowerCase();
+      const khung = $("danh-sach-chon");
+      // Giữ các ô đã tick khi tìm kiếm
+      const daTick = new Set([...khung.querySelectorAll("input:checked")].map((o) => o.value));
+      khung.replaceChildren();
+      const khop = cacSpCoTheThem.filter((sp) => (sp.ten_san_pham + " " + sp.ma_san_pham.join(" ")).toLowerCase().includes(tuKhoa) || daTick.has(String(sp.san_pham_id)));
+      if (khop.length === 0) {
+        const p = document.createElement("p");
+        p.className = "trong";
+        p.textContent = cacSpCoTheThem.length === 0 ? "Mọi sản phẩm đã có trong kho." : "Không có sản phẩm nào khớp.";
+        khung.appendChild(p);
+        return;
+      }
+      for (const sp of khop) {
+        const nhan = document.createElement("label");
+        nhan.className = "tick";
+        const o = document.createElement("input");
+        o.type = "checkbox";
+        o.value = sp.san_pham_id;
+        o.checked = daTick.has(String(sp.san_pham_id));
+        const chu = document.createElement("span");
+        chu.textContent = sp.ten_san_pham + " (" + sp.ma_san_pham.join(", ") + ") · " + sp.don_vi_tinh_chinh;
+        nhan.append(o, chu);
+        khung.appendChild(nhan);
+      }
+    }
+
+    $("nut-them-sp").addEventListener("click", async () => {
+      const phanHoi = await fetch("/kho/" + khoDangXem.id + "/san-pham-co-the-them");
+      if (!phanHoi.ok) {
+        $("ct-goi-y").textContent = await layLoi(phanHoi, "Không tải được danh sách sản phẩm.");
+        return;
+      }
+      cacSpCoTheThem = await phanHoi.json();
+      $("o-tim-sp").value = "";
+      $("loi-chon-sp").textContent = "";
+      veDanhSachChon();
+      hopChonSp.showModal();
+    });
+    $("o-tim-sp").addEventListener("input", veDanhSachChon);
+    $("nut-huy-chon").addEventListener("click", () => hopChonSp.close());
+
+    $("nut-them-da-chon").addEventListener("click", async () => {
+      const cacId = [...$("danh-sach-chon").querySelectorAll("input:checked")].map((o) => Number(o.value));
+      if (cacId.length === 0) {
+        $("loi-chon-sp").textContent = "Chưa chọn sản phẩm nào.";
+        return;
+      }
+      const phanHoi = await fetch("/kho/" + khoDangXem.id + "/san-pham", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ san_pham_ids: cacId }),
+      });
+      if (!phanHoi.ok) {
+        $("loi-chon-sp").textContent = await layLoi(phanHoi, "Không thêm được sản phẩm.");
+        return;
+      }
+      hopChonSp.close();
+      moChiTiet(khoDangXem.id);
+    });
 
     $("nut-dong-ct").addEventListener("click", () => hopChiTiet.close());
 

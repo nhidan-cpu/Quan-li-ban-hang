@@ -1,0 +1,690 @@
+diff --git a/giao_dien/bang_gia.html b/giao_dien/bang_gia.html
+index 2971bb0..e54cd22 100644
+--- a/giao_dien/bang_gia.html
++++ b/giao_dien/bang_gia.html
+@@ -169,6 +169,7 @@
+       </details>
+       <a href="/trang/phieu-nhap">Nhập hàng</a>
+       <a href="/trang/kho">Kho</a>
++      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+       <details class="menu-con">
+       <summary>Bán hàng ▾</summary>
+         <div class="menu-xo">
+diff --git a/giao_dien/danh_sach_phieu.html b/giao_dien/danh_sach_phieu.html
+new file mode 100644
+index 0000000..1297a7f
+--- /dev/null
++++ b/giao_dien/danh_sach_phieu.html
+@@ -0,0 +1,188 @@
++<!DOCTYPE html>
++<html lang="vi">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>Quản lý bán hàng - Danh sách phiếu</title>
++  <style>
++    /* Chữ và màu nền cơ bản của cả trang (giống các trang Hàng hóa, Đối tác) */
++    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
++    .trang { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
++    h1 { font-size: 22px; margin: 0 0 12px; }
++
++    /* Thanh chuyển giữa các trang ở đầu trang */
++    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
++    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
++    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
++    .menu-con { position: relative; }
++    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
++    .menu-con summary::-webkit-details-marker { display: none; }
++    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
++      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
++    .menu-xo a { display: block; padding: 8px 14px; }
++    .menu-xo a:hover { background: #f0f5f2; }
++
++    /* Ô nhập chữ và nút bấm dùng chung kiểu */
++    input[type=text], input[type=search], select {
++      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
++      border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
++    }
++    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
++    button:disabled { opacity: .5; cursor: not-allowed; }
++    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
++    button.nho { padding: 4px 10px; font-size: 13px; }
++    button.xoa { color: #b23a2b; }
++
++    /* Thanh phía trên: ô tìm kiếm và nút thêm kho */
++    .thanh-tim { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
++    .thanh-tim input[type=search] { flex: 1 1 260px; width: auto; }
++
++    /* Bảng danh sách kho */
++    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
++    table { width: 100%; border-collapse: collapse; }
++    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
++    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
++    td.so, th.so { text-align: right; }
++    .ten-kho { font-weight: 650; }
++    .phu { font-size: 13px; color: #5d6a64; margin-top: 2px; }
++    .ngung { color: #b23a2b; }
++    .mac-dinh { font-size: 12px; color: #0e6655; border: 1px solid #0e6655; border-radius: 10px; padding: 0 7px; margin-left: 6px; font-weight: 500; }
++    .trong { text-align: center; color: #5d6a64; padding: 24px; }
++    .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
++    .thanh-loi { color: #b23a2b; margin: 0 0 12px; font-size: 14px; min-height: 0; }
++
++    /* Nhãn trạng thái: mỗi trạng thái một màu (giống trang Nhập hàng) */
++    .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
++    .nhan.dat_hang { background: #fdf3d8; color: #8a6100; }
++    .nhan.hoan_thanh { background: #e0f1e6; color: #1e7a3c; }
++    .nhan.da_huy { background: #f6e0dc; color: #b23a2b; }
++    .thanh-tim select { width: auto; }
++  </style>
++</head>
++<body>
++  <div class="trang">
++    <nav class="menu">
++      <a href="/">Hàng hóa</a>
++      <details class="menu-con">
++        <summary>Đối tác ▾</summary>
++        <div class="menu-xo">
++          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
++          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
++        </div>
++      </details>
++      <a href="/trang/phieu-nhap">Nhập hàng</a>
++      <a href="/trang/kho">Kho</a>
++      <a href="/trang/danh-sach-phieu" class="hien-tai">Danh sách phiếu</a>
++      <details class="menu-con">
++        <summary>Bán hàng ▾</summary>
++        <div class="menu-xo">
++          <a href="/trang/phieu-ban">Bán lẻ</a>
++          <a href="/trang/phieu-ban-si">Phiếu bán</a>
++        </div>
++      </details>
++    </nav>
++
++    <h1>Danh sách phiếu</h1>
++    <p class="thanh-loi" id="thanh-loi" role="alert"></p>
++
++    <!-- Tìm theo mã phiếu hoặc đối tác; lọc theo loại phiếu và trạng thái -->
++    <div class="thanh-tim">
++      <input type="search" id="o-tim" placeholder="Tìm theo mã phiếu hoặc đối tác" autofocus>
++      <select id="o-loai" aria-label="Lọc theo loại phiếu">
++        <option value="">Tất cả loại phiếu</option>
++        <option value="nhap_hang">Nhập hàng</option>
++        <option value="ban_le">Bán lẻ</option>
++        <option value="ban_si">Bán sỉ</option>
++      </select>
++      <select id="o-trang-thai" aria-label="Lọc theo trạng thái">
++        <option value="">Tất cả trạng thái</option>
++        <option value="dat_hang">Đặt hàng</option>
++        <option value="hoan_thanh">Hoàn thành</option>
++        <option value="da_huy">Đã hủy</option>
++      </select>
++    </div>
++
++    <!-- Bấm vào một dòng để mở trang của phiếu đó. Phần thân bảng do JavaScript điền vào -->
++    <div class="bang-boc">
++      <table>
++        <thead>
++          <tr>
++            <th>Mã phiếu</th><th>Loại phiếu</th><th>Ngày giờ</th><th>Đối tác</th>
++            <th class="so">Số dòng</th><th class="so">Thành tiền</th><th>Trạng thái</th>
++          </tr>
++        </thead>
++        <tbody id="than-bang"></tbody>
++      </table>
++    </div>
++  </div>
++
++  <script>
++    const $ = (id) => document.getElementById(id);
++    const thanBang = $("than-bang");
++    const thanhLoi = $("thanh-loi");
++
++    // Trang để xem / sửa từng loại phiếu
++    const TRANG_CUA_LOAI = { nhap_hang: "/trang/phieu-nhap", ban_le: "/trang/phieu-ban", ban_si: "/trang/phieu-ban-si" };
++
++    // Đổi "2026-11-25 16:28:16" thành "25/11/2026 16:28"
++    function dinhDangNgayGio(chuoi) {
++      const [ngay, gio] = chuoi.split(" ");
++      const [nam, thang, ngayTrongThang] = ngay.split("-");
++      return `${ngayTrongThang}/${thang}/${nam} ${(gio || "").slice(0, 5)}`;
++    }
++
++    function oChu(chu, lop) {
++      const o = document.createElement("td");
++      o.textContent = chu;
++      if (lop) o.className = lop;
++      return o;
++    }
++
++    async function taiDanhSach() {
++      const tham = new URLSearchParams({
++        tu_khoa: $("o-tim").value.trim(), loai: $("o-loai").value, trang_thai: $("o-trang-thai").value,
++      });
++      const phanHoi = await fetch("/danh-sach-phieu?" + tham);
++      if (!phanHoi.ok) { thanhLoi.textContent = "Không tải được danh sách phiếu."; return; }
++      thanhLoi.textContent = "";
++      const danhSach = await phanHoi.json();
++
++      thanBang.innerHTML = "";
++      if (danhSach.length === 0) {
++        const dong = document.createElement("tr");
++        const o = oChu("Chưa có phiếu nào.", "trong");
++        o.colSpan = 7;
++        dong.appendChild(o);
++        thanBang.appendChild(dong);
++        return;
++      }
++      for (const phieu of danhSach) {
++        const dong = document.createElement("tr");
++        dong.style.cursor = "pointer";
++        dong.title = "Mở trang " + phieu.ten_loai.toLowerCase();
++        dong.appendChild(oChu(phieu.ma_phieu));
++        dong.appendChild(oChu(phieu.ten_loai));
++        dong.appendChild(oChu(dinhDangNgayGio(phieu.ngay_gio)));
++        dong.appendChild(oChu(phieu.doi_tac || ""));
++        dong.appendChild(oChu(phieu.so_dong, "so"));
++        dong.appendChild(oChu(Number(phieu.thanh_tien).toLocaleString("vi-VN"), "so"));
++        const oTt = document.createElement("td");
++        const nhan = document.createElement("span");
++        nhan.className = "nhan " + phieu.trang_thai;
++        nhan.textContent = phieu.ten_trang_thai;
++        oTt.appendChild(nhan);
++        dong.appendChild(oTt);
++        // Mở trang của loại phiếu đó để xem / sửa
++        dong.addEventListener("click", () => { location.href = TRANG_CUA_LOAI[phieu.loai]; });
++        thanBang.appendChild(dong);
++      }
++    }
++
++    let henGio = null;
++    $("o-tim").addEventListener("input", () => { clearTimeout(henGio); henGio = setTimeout(taiDanhSach, 250); });
++    $("o-loai").addEventListener("change", taiDanhSach);
++    $("o-trang-thai").addEventListener("change", taiDanhSach);
++    taiDanhSach();
++  </script>
++</body>
++</html>
+diff --git a/giao_dien/dashboard.html b/giao_dien/dashboard.html
+index 74e8f0c..596b026 100644
+--- a/giao_dien/dashboard.html
++++ b/giao_dien/dashboard.html
+@@ -246,6 +246,7 @@
+         { ten: "Khách hàng", href: "/trang/doi-tac?tab=khach-hang" }, { ten: "Nhà cung cấp", href: "/trang/doi-tac?tab=nha-cung-cap" } ] },
+     { ten: "Thu chi", icon: "vi", href: sapRaMat("Thu chi") },
+     { ten: "Kho", icon: "kho", href: "/trang/kho" },
++    { ten: "Danh sách phiếu", icon: "bao-cao", href: "/trang/danh-sach-phieu" },
+     { ten: "Báo cáo", icon: "bao-cao", href: sapRaMat("Báo cáo") },
+     { ten: "Cài đặt", icon: "cai-dat", href: sapRaMat("Cài đặt") },
+   ];
+diff --git a/giao_dien/dinh_muc_gia.html b/giao_dien/dinh_muc_gia.html
+index 00dd44c..2b38c62 100644
+--- a/giao_dien/dinh_muc_gia.html
++++ b/giao_dien/dinh_muc_gia.html
+@@ -121,6 +121,7 @@
+       </details>
+       <a href="/trang/phieu-nhap">Nhập hàng</a>
+       <a href="/trang/kho">Kho</a>
++      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+       <details class="menu-con">
+       <summary>Bán hàng ▾</summary>
+         <div class="menu-xo">
+diff --git a/giao_dien/doi_tac.html b/giao_dien/doi_tac.html
+index 5832285..b766304 100644
+--- a/giao_dien/doi_tac.html
++++ b/giao_dien/doi_tac.html
+@@ -88,6 +88,7 @@
+       </details>
+       <a href="/trang/phieu-nhap">Nhập hàng</a>
+       <a href="/trang/kho">Kho</a>
++      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+       <details class="menu-con">
+       <summary>Bán hàng ▾</summary>
+       <div class="menu-xo">
+diff --git a/giao_dien/hang_hoa.html b/giao_dien/hang_hoa.html
+index 8d44328..3ad72d9 100644
+--- a/giao_dien/hang_hoa.html
++++ b/giao_dien/hang_hoa.html
+@@ -93,6 +93,7 @@
+       </details>
+       <a href="/trang/phieu-nhap">Nhập hàng</a>
+       <a href="/trang/kho">Kho</a>
++      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+       <details class="menu-con">
+       <summary>Bán hàng ▾</summary>
+         <div class="menu-xo">
+diff --git a/giao_dien/kho.html b/giao_dien/kho.html
+index 7f198f4..29555c5 100644
+--- a/giao_dien/kho.html
++++ b/giao_dien/kho.html
+@@ -85,6 +85,7 @@
+       </details>
+       <a href="/trang/phieu-nhap">Nhập hàng</a>
+       <a href="/trang/kho" class="hien-tai">Kho</a>
++      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+       <details class="menu-con">
+         <summary>Bán hàng ▾</summary>
+         <div class="menu-xo">
+diff --git a/giao_dien/phieu_nhap.html b/giao_dien/phieu_nhap.html
+index d2b2b12..8d6ed83 100644
+--- a/giao_dien/phieu_nhap.html
++++ b/giao_dien/phieu_nhap.html
+@@ -96,6 +96,13 @@
+     .ck-nhap input { width: 110px; }
+     .lo { color: #b23a2b; }
+ 
++    /* Ô chọn / ô tìm kèm nút "+" thêm nhanh */
++    .co-nut-cong { display: flex; gap: 6px; align-items: stretch; }
++    .co-nut-cong > input, .co-nut-cong > select { flex: 1; min-width: 0; }
++    .nut-cong { padding: 0 10px; font-weight: 700; font-size: 16px; color: #0e6655; border-color: #0e6655; }
++    .luoi-nho { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
++    dialog.hop-nho { width: min(560px, 94vw); }
++
+     /* Dòng báo lỗi ở chân form */
+     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+ 
+@@ -131,6 +138,7 @@
+       </details>
+       <a href="/trang/phieu-nhap" class="hien-tai">Nhập hàng</a>
+       <a href="/trang/kho">Kho</a>
++      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+       <details class="menu-con">
+         <summary>Bán hàng ▾</summary>
+         <div class="menu-xo">
+@@ -176,7 +184,10 @@
+       <div class="luoi-dau">
+         <div>
+           <label for="f-ncc">Nhà cung cấp *</label>
+-          <select id="f-ncc"></select>
++          <div class="co-nut-cong">
++            <select id="f-ncc"></select>
++            <button type="button" class="nut-cong" id="nut-them-ncc" title="Thêm nhà cung cấp mới" aria-label="Thêm nhà cung cấp mới">+</button>
++          </div>
+           <p class="ghi-chu" id="ghi-chu-ncc"></p>
+         </div>
+         <div>
+@@ -237,6 +248,74 @@
+     <div class="goi-y-sp" id="goi-y-sp"></div>
+   </dialog>
+ 
++  <!-- Thêm nhanh nhà cung cấp ngay trong phiếu nhập: lưu vào danh sách Đối tác (tab Nhà cung cấp) -->
++  <dialog id="hop-ncc" class="hop-nho">
++    <div class="dau-hop">Thêm nhà cung cấp</div>
++    <div class="than-hop">
++      <div class="luoi-nho">
++        <div><label for="n-ten">Tên nhà cung cấp *</label><input type="text" id="n-ten"></div>
++        <div><label for="n-mst">Mã số thuế</label><input type="text" id="n-mst" inputmode="numeric"></div>
++        <div><label for="n-sdt">Số điện thoại</label><input type="text" id="n-sdt" inputmode="numeric"></div>
++        <div><label for="n-email">Email</label><input type="text" id="n-email"></div>
++        <div style="grid-column: 1 / -1"><label for="n-dia-chi">Địa chỉ</label><input type="text" id="n-dia-chi"></div>
++        <div style="grid-column: 1 / -1"><label for="n-ghi-chu">Ghi chú</label><input type="text" id="n-ghi-chu"></div>
++      </div>
++      <p class="ghi-chu">Mã nhà cung cấp tự tạo khi lưu.</p>
++    </div>
++    <div class="chan-hop">
++      <span class="thong-bao-loi" id="loi-ncc" role="alert"></span>
++      <button type="button" id="nut-dong-ncc">Đóng</button>
++      <button type="button" class="chinh" id="nut-luu-ncc">Lưu</button>
++    </div>
++  </dialog>
++
++  <!-- Thêm nhanh hàng hóa ngay trong phiếu nhập: lưu vào danh sách Hàng hóa (và hiện trong kho mặc định) -->
++  <dialog id="hop-sp" class="hop-nho">
++    <div class="dau-hop">Thêm hàng hóa</div>
++    <div class="than-hop">
++      <div class="luoi-nho">
++        <div style="grid-column: 1 / -1"><label for="s-ten">Tên sản phẩm *</label><input type="text" id="s-ten"></div>
++        <div><label for="s-dvt">Đơn vị tính chính *</label><input type="text" id="s-dvt" placeholder="chai, gói, kg..."></div>
++        <div><label for="s-ma">Mã sản phẩm</label><input type="text" id="s-ma" placeholder="để trống thì tự tạo"></div>
++        <div>
++          <label for="s-thue">Thuế suất</label>
++          <select id="s-thue">
++            <option value="">— Chưa chọn —</option><option>5%</option><option>8%</option><option>10%</option>
++            <option>KCT</option><option>KKKNT</option><option>Khác</option>
++          </select>
++        </div>
++        <div>
++          <label for="s-tinh-chat">Tính chất</label>
++          <select id="s-tinh-chat">
++            <option value="hang_hoa">Hàng hóa</option><option value="dich_vu">Dịch vụ</option><option value="combo">Combo</option>
++          </select>
++        </div>
++        <div>
++          <label for="s-kl">Khối lượng một đơn vị chính</label>
++          <div class="co-nut-cong">
++            <input type="number" id="s-kl" min="0" step="any">
++            <select id="s-kl-dv" style="width: 90px; flex: none">
++              <option>g</option><option>kg</option><option>mg</option><option>lạng</option><option>yến</option><option>tạ</option><option>tấn</option>
++            </select>
++          </div>
++        </div>
++        <div>
++          <label for="s-qd-ten">Đơn vị quy đổi (thùng, lốc...)</label>
++          <input type="text" id="s-qd-ten" placeholder="không bắt buộc">
++        </div>
++        <div>
++          <label for="s-qd-he-so">1 đơn vị quy đổi bằng bao nhiêu đơn vị chính</label>
++          <input type="number" id="s-qd-he-so" min="0" step="any">
++        </div>
++      </div>
++    </div>
++    <div class="chan-hop">
++      <span class="thong-bao-loi" id="loi-sp" role="alert"></span>
++      <button type="button" id="nut-dong-sp">Đóng</button>
++      <button type="button" class="chinh" id="nut-luu-sp">Lưu</button>
++    </div>
++  </dialog>
++
+   <script>
+     // Viết tắt cho document.getElementById
+     const $ = (id) => document.getElementById(id);
+@@ -405,6 +484,107 @@
+         : "";
+     }
+ 
++
++    // ---------------------------------------------------------------- Thêm nhanh nhà cung cấp / hàng hóa
++
++    async function layLoiMayChu(phanHoi, macDinh) {
++      try {
++        const loi = await phanHoi.json();
++        if (typeof loi.detail === "string") return loi.detail;
++      } catch (e) { /* dùng câu mặc định */ }
++      return macDinh;
++    }
++
++    // Nút + cạnh Nhà cung cấp: mở form thêm, lưu xong chọn luôn nhà cung cấp mới cho phiếu
++    $("nut-them-ncc").addEventListener("click", () => {
++      for (const id of ["n-ten", "n-mst", "n-sdt", "n-email", "n-dia-chi", "n-ghi-chu"]) $(id).value = "";
++      $("loi-ncc").textContent = "";
++      $("hop-ncc").showModal();
++      $("n-ten").focus();
++    });
++    $("nut-dong-ncc").addEventListener("click", () => $("hop-ncc").close());
++    $("nut-luu-ncc").addEventListener("click", async () => {
++      const nut = $("nut-luu-ncc");
++      nut.disabled = true;
++      try {
++        const phanHoi = await fetch("/doi-tac", {
++          method: "POST",
++          headers: { "Content-Type": "application/json" },
++          body: JSON.stringify({
++            ten_doi_tac: $("n-ten").value.trim(),
++            ma_so_thue: $("n-mst").value.trim(),
++            so_dien_thoai: $("n-sdt").value.trim(),
++            email: $("n-email").value.trim(),
++            dia_chi: $("n-dia-chi").value.trim(),
++            ghi_chu: $("n-ghi-chu").value.trim(),
++            la_nha_cung_cap: true,
++            tab: "nha_cung_cap",
++          }),
++        });
++        if (!phanHoi.ok) { $("loi-ncc").textContent = await layLoiMayChu(phanHoi, "Không lưu được nhà cung cấp."); return; }
++        const moi = await phanHoi.json();
++        // Tải lại danh sách (giữ nhà cung cấp đã chọn nếu là phiếu cũ), rồi chọn nhà cung cấp vừa thêm
++        await taiNhaCungCap(moi.id, moi.ten_doi_tac);
++        oNcc.value = String(moi.id);
++        $("hop-ncc").close();
++      } finally {
++        nut.disabled = false;
++      }
++    });
++
++    // Nút + cạnh ô tìm sản phẩm của một dòng: mở form thêm hàng hóa, lưu xong chọn luôn vào dòng đó
++    let dongThemSp = null;
++    function moFormThemSanPham(dong) {
++      dongThemSp = dong;
++      for (const id of ["s-ten", "s-dvt", "s-ma", "s-kl", "s-qd-ten", "s-qd-he-so"]) $(id).value = "";
++      $("s-thue").value = "";
++      $("s-tinh-chat").value = "hang_hoa";
++      $("s-kl-dv").value = "g";
++      $("loi-sp").textContent = "";
++      // Gõ dở trong ô tìm thì dùng làm tên gợi ý
++      const dangGo = dong.oTim.value.trim();
++      if (dangGo && !dong.sanPham) $("s-ten").value = dangGo;
++      anGoiY();
++      $("hop-sp").showModal();
++      $("s-ten").focus();
++    }
++    $("nut-dong-sp").addEventListener("click", () => $("hop-sp").close());
++    $("nut-luu-sp").addEventListener("click", async () => {
++      const nut = $("nut-luu-sp");
++      const thongBao = $("loi-sp");
++      nut.disabled = true;
++      try {
++        const ma = $("s-ma").value.trim();
++        const du_lieu = {
++          ten_san_pham: $("s-ten").value.trim(),
++          don_vi_tinh_chinh: $("s-dvt").value.trim(),
++          ma_san_pham: ma ? [ma] : [],
++          thue_suat: $("s-thue").value,
++          tinh_chat: $("s-tinh-chat").value,
++        };
++        if ($("s-kl").value !== "") {
++          du_lieu.khoi_luong_gia_tri = Number($("s-kl").value);
++          du_lieu.khoi_luong_don_vi = $("s-kl-dv").value;
++        }
++        const tenQd = $("s-qd-ten").value.trim();
++        if (tenQd || $("s-qd-he-so").value !== "") {
++          du_lieu.don_vi_chuyen_doi = [{ ten_don_vi: tenQd, he_so_quy_doi: Number($("s-qd-he-so").value) }];
++        }
++        const phanHoi = await fetch("/hang-hoa", {
++          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu),
++        });
++        if (!phanHoi.ok) { thongBao.textContent = await layLoiMayChu(phanHoi, "Không lưu được hàng hóa."); return; }
++        const moi = await phanHoi.json();
++        // Đọc lại từ danh sách hàng hóa để có đúng dạng dữ liệu như khi tìm kiếm
++        const ketQua = await layDanhSachSanPham(moi.ma_san_pham[0] || moi.ten_san_pham);
++        const sp = ketQua.find((x) => x.id === moi.id) || moi;
++        $("hop-sp").close();
++        if (dongThemSp) chonSanPham(dongThemSp, sp);
++      } finally {
++        nut.disabled = false;
++      }
++    });
++
+     // ---------------------------------------------------------------- Tìm và chọn sản phẩm
+ 
+     // Lấy danh sách sản phẩm có tên hoặc mã chứa từ khóa
+@@ -654,7 +834,10 @@
+       phanTu.className = "luoi-dong dong-hang";
+       phanTu.innerHTML = `
+         <div class="o-stt"></div>
+-        <div><input type="text" class="d-tim" placeholder="Mã, tên hoặc quét" autocomplete="off" aria-label="Mã sản phẩm"></div>
++        <div class="co-nut-cong">
++          <input type="text" class="d-tim" placeholder="Mã, tên hoặc quét" autocomplete="off" aria-label="Mã sản phẩm">
++          <button type="button" class="nut-cong d-them-sp" title="Thêm hàng hóa mới" aria-label="Thêm hàng hóa mới">+</button>
++        </div>
+         <div class="o-ten"></div>
+         <div><select class="d-don-vi" aria-label="Đơn vị tính"></select></div>
+         <div>
+@@ -697,6 +880,9 @@
+         oThanhTien: phanTu.querySelector(".d-thanh-tien"),
+       };
+ 
++      // Nút + cạnh ô mã: thêm nhanh hàng hóa mới
++      phanTu.querySelector(".d-them-sp").addEventListener("click", () => moFormThemSanPham(dong));
++
+       // Gõ vào ô mã: bỏ sản phẩm đã chọn trước đó, rồi chờ 0,2 giây sau khi ngừng gõ mới tìm
+       dong.oTim.addEventListener("input", () => {
+         if (dong.sanPham) boChonSanPham(dong);
+diff --git a/kiem_thu_danh_sach_phieu.py b/kiem_thu_danh_sach_phieu.py
+new file mode 100644
+index 0000000..48c5480
+--- /dev/null
++++ b/kiem_thu_danh_sach_phieu.py
+@@ -0,0 +1,62 @@
++"""Kiểm thử danh sách phiếu (gom phiếu nhập và phiếu bán). Dùng file dữ liệu tạm.
++Chạy:  python kiem_thu_danh_sach_phieu.py"""
++import tempfile
++from pathlib import Path
++
++from nghiep_vu import co_so_du_lieu
++co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
++
++from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
++from nghiep_vu.danh_sach_phieu import liet_ke_phieu
++from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
++from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
++from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu
++from nghiep_vu.phieu_ban import PhieuBan, luu_phieu_ban_moi
++
++
++def kiem_tra(mo_ta, dieu_kien):
++    print(("ĐẠT   " if dieu_kien else "LỖI   ") + mo_ta)
++    assert dieu_kien, mo_ta
++
++
++def ds(**kw):
++    ket_noi = mo_ket_noi()
++    try:
++        return liet_ke_phieu(ket_noi, **kw)
++    finally:
++        ket_noi.close()
++
++
++tao_bang()
++kiem_tra("chưa có phiếu nào thì danh sách trống", ds() == [])
++
++ncc = DoiTac("Công ty ABC", la_nha_cung_cap=True, tab="nha_cung_cap")
++luu_doi_tac_moi(ncc)
++sp = SanPham("Nước suối", "chai", ma_san_pham=["NS1"])
++luu_san_pham_moi(sp)
++pn = PhieuNhap(ncc.id, [DongPhieuNhap(sp.id, 10, "chai", don_gia=5000)])
++luu_phieu_moi(pn)
++luu_phieu_ban_moi(PhieuBan())
++luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si"))
++
++tat_ca = ds()
++kiem_tra("gom đủ 3 phiếu (1 nhập, 1 bán lẻ, 1 bán sỉ)",
++         sorted(p["loai"] for p in tat_ca) == ["ban_le", "ban_si", "nhap_hang"])
++nhap = ds(loai="nhap_hang")
++kiem_tra("lọc loại nhập hàng", len(nhap) == 1 and nhap[0]["doi_tac"] == "Công ty ABC"
++         and nhap[0]["thanh_tien"] == 50000 and nhap[0]["so_dong"] == 1 and nhap[0]["ten_loai"] == "Nhập hàng")
++kiem_tra("lọc bán lẻ và bán sỉ riêng", len(ds(loai="ban_le")) == 1 and len(ds(loai="ban_si")) == 1)
++kiem_tra("tìm theo tên nhà cung cấp", len(ds(tu_khoa="abc")) == 1)
++kiem_tra("tìm theo mã phiếu", len(ds(tu_khoa=pn.ma_phieu)) == 1)
++kiem_tra("lọc theo trạng thái đặt hàng: cả 3", len(ds(trang_thai="dat_hang")) == 3)
++doi_trang_thai_phieu(pn.id, "hoan_thanh")
++kiem_tra("lọc hoàn thành: chỉ phiếu nhập", [p["loai"] for p in ds(trang_thai="hoan_thanh")] == ["nhap_hang"])
++kiem_tra("mỗi phiếu có tên trạng thái", all(p["ten_trang_thai"] for p in ds()))
++
++for tham_so in ({"loai": "xyz"}, {"trang_thai": "xyz"}):
++    try:
++        ds(**tham_so)
++        kiem_tra("tham số lạ phải báo lỗi", False)
++    except ValueError:
++        kiem_tra(f"tham số lạ {tham_so} bị chặn", True)
++print("\nTất cả kiểm thử danh sách phiếu đã đạt.")
+diff --git a/main.py b/main.py
+index eaebcc2..0d1706a 100644
+--- a/main.py
++++ b/main.py
+@@ -12,7 +12,7 @@ from pathlib import Path
+ from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
+ 
+ # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
+-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho
++from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu
+ 
+ # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
+ app = FastAPI()
+@@ -70,6 +70,12 @@ def trang_kho():
+     return FileResponse(THU_MUC_GIAO_DIEN / "kho.html")
+ 
+ 
++# Trang danh sách phiếu ("/trang/danh-sach-phieu"): mọi phiếu phát sinh của hệ thống
++@app.get("/trang/danh-sach-phieu")
++def trang_danh_sach_phieu():
++    return FileResponse(THU_MUC_GIAO_DIEN / "danh_sach_phieu.html")
++
++
+ # Trang nhập hàng ("/trang/phieu-nhap"): hiển thị trang danh sách phiếu nhập
+ @app.get("/trang/phieu-nhap")
+ def trang_phieu_nhap():
+@@ -975,4 +981,20 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+     finally:
+-        ket_noi.close()
+\ No newline at end of file
++        ket_noi.close()
++
++
++# ---------------------------------------------------------------------------
++# Danh sách phiếu (chỉ đọc: gom phiếu nhập và phiếu bán)
++# ---------------------------------------------------------------------------
++
++# /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|ban_si&trang_thai=dat_hang|hoan_thanh|da_huy
++@app.get("/danh-sach-phieu")
++def liet_ke_danh_sach_phieu(tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
++    ket_noi = mo_ket_noi()
++    try:
++        return danh_sach_phieu.liet_ke_phieu(ket_noi, tu_khoa, loai, trang_thai)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++    finally:
++        ket_noi.close()
+diff --git a/nghiep_vu/danh_sach_phieu.py b/nghiep_vu/danh_sach_phieu.py
+new file mode 100644
+index 0000000..b1e016f
+--- /dev/null
++++ b/nghiep_vu/danh_sach_phieu.py
+@@ -0,0 +1,58 @@
++"""Danh sách phiếu: một nơi xem mọi phiếu phát sinh của toàn hệ thống (hiện gồm phiếu nhập và phiếu bán).
++Module này chỉ ĐỌC, không lưu thêm dữ liệu: mỗi phiếu vẫn nằm ở bảng của nó (phieu_nhap, phieu_ban), nên
++không bao giờ lệch với trang Nhập hàng và trang Bán hàng. Chưa có phiếu nào thì danh sách trống.
++Sau này có thêm loại phiếu mới (thu chi, chuyển kho...) thì thêm một hàm đọc rồi đưa vào LOAI_PHIEU."""
++from nghiep_vu import phieu_nhap, phieu_ban
++
++# Tên hiển thị của các loại phiếu
++TEN_LOAI_PHIEU = {"nhap_hang": "Nhập hàng", "ban_le": "Bán lẻ", "ban_si": "Bán sỉ"}
++TEN_TRANG_THAI = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
++
++
++def doc_phieu_nhap(ket_noi, tu_khoa, trang_thai):
++    """Các phiếu nhập, đổi về dạng chung của danh sách."""
++    ket_qua = []
++    for phieu in phieu_nhap.tim_kiem_phieu(ket_noi, tu_khoa, trang_thai):
++        d = phieu.thanh_dict()
++        ket_qua.append({
++            "loai": "nhap_hang", "id": d["id"], "ma_phieu": d["ma_phieu"], "ngay_gio": d["ngay_gio"],
++            "trang_thai": d["trang_thai"], "doi_tac": d["ten_nha_cung_cap"],
++            "so_dong": len(d["cac_dong"]), "thanh_tien": d["thanh_tien"],
++        })
++    return ket_qua
++
++
++def doc_phieu_ban(ket_noi, tu_khoa, trang_thai):
++    """Các phiếu bán (lẻ và sỉ), đổi về dạng chung của danh sách."""
++    ket_qua = []
++    for p in phieu_ban.tim_kiem_phieu_ban(ket_noi, tu_khoa, trang_thai):
++        ket_qua.append({
++            "loai": "ban_si" if p["loai_hinh"] == "ban_si" else "ban_le",
++            "id": p["id"], "ma_phieu": p["ma_phieu"], "ngay_gio": p["ngay_gio"],
++            "trang_thai": p["trang_thai"], "doi_tac": p["ten_khach_hang"],
++            "so_dong": p["so_dong"], "thanh_tien": p["tong_thanh_toan"],
++        })
++    return ket_qua
++
++
++def liet_ke_phieu(ket_noi, tu_khoa="", loai="", trang_thai=""):
++    """Mọi phiếu của hệ thống, mới nhất lên trước. loai: nhap_hang, ban_le, ban_si hoặc trống (tất cả).
++    tu_khoa tìm theo mã phiếu và tên đối tác; trang_thai trống là lấy mọi trạng thái."""
++    if loai and loai not in TEN_LOAI_PHIEU:
++        raise ValueError("Loại phiếu không hợp lệ.")
++    if trang_thai and trang_thai not in TEN_TRANG_THAI:
++        raise ValueError("Trạng thái phiếu không hợp lệ.")
++
++    danh_sach = []
++    if loai in ("", "nhap_hang"):
++        danh_sach += doc_phieu_nhap(ket_noi, tu_khoa, trang_thai)
++    if loai in ("", "ban_le", "ban_si"):
++        danh_sach += [p for p in doc_phieu_ban(ket_noi, tu_khoa, trang_thai) if loai in ("", p["loai"])]
++
++    # Thêm tên loại và tên trạng thái để giao diện hiển thị luôn
++    for p in danh_sach:
++        p["ten_loai"] = TEN_LOAI_PHIEU[p["loai"]]
++        p["ten_trang_thai"] = TEN_TRANG_THAI[p["trang_thai"]]
++    # Mới nhất trước (ngay_gio có dạng chữ sắp xếp được)
++    danh_sach.sort(key=lambda p: (p["ngay_gio"], p["id"]), reverse=True)
++    return danh_sach

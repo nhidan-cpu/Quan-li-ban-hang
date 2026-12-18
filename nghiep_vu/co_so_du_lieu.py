@@ -126,6 +126,14 @@ def tao_bang():
             la_mac_dinh INTEGER NOT NULL DEFAULT 0 CHECK (la_mac_dinh IN (0, 1))
         );
 
+        -- Sản phẩm mà một kho (không phải kho mặc định) có bán / lưu trữ. Kho mặc định luôn có đầy đủ mọi sản phẩm
+        -- nên không lưu dòng nào ở đây. Số lượng và giá trị tồn KHÔNG lưu ở đây mà tính từ các phiếu.
+        CREATE TABLE IF NOT EXISTS kho_san_pham (
+            kho_id INTEGER NOT NULL REFERENCES kho(id),
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            PRIMARY KEY (kho_id, san_pham_id)
+        );
+
         -- Phiếu nhập hàng (phần đầu phiếu). Các số tiền tổng (cộng tiền hàng, chiết khấu,
         -- thành tiền) không lưu mà tính từ các dòng hàng, để không bao giờ bị lệch.
         -- Phiếu nối với đối tác (đóng vai nhà cung cấp) bằng id nội bộ, nên đổi mã đối tác phiếu vẫn đúng.
@@ -315,6 +323,15 @@ def tao_bang():
         ket_noi.execute("ALTER TABLE phieu_nhap ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
     ket_noi.execute(
         "UPDATE phieu_nhap SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1) WHERE kho_id IS NULL"
+    )
+
+    # Bảng giá "tính theo kho": giá vốn trong bảng giá lấy từ giá vốn bình quân của kho này.
+    # Bảng giá cũ (chưa chọn kho) và hai bảng mặc định thuộc kho mặc định.
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(bang_gia)")]
+    if "kho_id" not in cac_cot:
+        ket_noi.execute("ALTER TABLE bang_gia ADD COLUMN kho_id INTEGER REFERENCES kho(id)")
+    ket_noi.execute(
+        "UPDATE bang_gia SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1) WHERE kho_id IS NULL"
     )
 
     # Bảng phiếu bán tạo từ trước chưa có cột loại hình thì thêm vào (dữ liệu cũ giữ nguyên).

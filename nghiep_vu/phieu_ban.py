@@ -9,7 +9,7 @@ from datetime import datetime
 # Hàm mở kết nối cơ sở dữ liệu (viết ở file co_so_du_lieu.py)
 from nghiep_vu.co_so_du_lieu import mo_ket_noi
 # Giá vốn bình quân và gợi ý nhập gần nhất (viết ở file gia_von.py)
-from nghiep_vu.gia_von import tinh_gia_von, goi_y_nhap_gan_nhat
+from nghiep_vu.gia_von import tinh_gia_von, tinh_gia_von_kho, goi_y_nhap_gan_nhat
 # Công thức tính giá (cộng, trừ, nhân theo % hoặc giá trị) và cách chọn mức định mức theo số lượng
 from nghiep_vu.bang_gia import tinh_mot_gia
 from nghiep_vu.dinh_muc_gia import chon_cong_thuc
@@ -801,12 +801,15 @@ def tim_san_pham_de_ban(ket_noi, tu_khoa, so_ket_qua_toi_da=20):
 
 # ---------------------------------------------------------------- Giá vốn cho dòng hàng
 
-def doc_gia_von_cac_san_pham(ket_noi, cac_san_pham_id):
+def doc_gia_von_cac_san_pham(ket_noi, cac_san_pham_id, kho_id=None):
     """Giá vốn bình quân (tính cho 1 đơn vị chính) và gợi ý nhập gần nhất của các sản phẩm đã cho, để trang
     phiếu bán hiện gợi ý khi di chuột và cảnh báo giá bán thấp hơn giá vốn. Sản phẩm chưa nhập hàng hoặc không
     có thì cả hai để trống (None). Trả về {id sản phẩm: {"gia_von": ..., "goi_y": ...}}."""
-    gia_von = tinh_gia_von(ket_noi)
-    goi_y = goi_y_nhap_gan_nhat(ket_noi)
+    # Giá vốn lấy từ kho (kho_id để trống là kho mặc định): bình quân khi còn tồn, hết tồn thì giá nhập gần nhất
+    if kho_id is None:
+        kho_id = ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
+    gia_von = tinh_gia_von_kho(ket_noi, kho_id)
+    goi_y = goi_y_nhap_gan_nhat(ket_noi, kho_id)
     return {
         san_pham_id: {"gia_von": gia_von.get(san_pham_id), "goi_y": goi_y.get(san_pham_id)}
         for san_pham_id in cac_san_pham_id

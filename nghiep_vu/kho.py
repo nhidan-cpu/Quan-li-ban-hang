@@ -131,11 +131,14 @@ def xoa_kho(kho_id):
         da_phat_sinh = ket_noi.execute(
             """SELECT 1 FROM phieu_nhap WHERE kho_id = ?
                UNION ALL SELECT 1 FROM phieu_ban WHERE kho_id = ?
-               UNION ALL SELECT 1 FROM chi_tiet_phieu_ban WHERE kho_id = ?""",
-            (kho_id, kho_id, kho_id),
+               UNION ALL SELECT 1 FROM chi_tiet_phieu_ban WHERE kho_id = ?
+               UNION ALL SELECT 1 FROM bang_gia WHERE kho_id = ?""",
+            (kho_id, kho_id, kho_id, kho_id),
         ).fetchone()
         if da_phat_sinh is not None:
             raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
+        # Kho chưa phát sinh gì: bỏ luôn danh sách sản phẩm đã chọn của kho rồi xóa kho
+        ket_noi.execute("DELETE FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
         ket_noi.execute("DELETE FROM kho WHERE id = ?", (kho_id,))
         ket_noi.commit()
     except Exception:
@@ -172,12 +175,36 @@ def tim_kiem_kho(ket_noi, tu_khoa="", chi_hoat_dong=False):
     return danh_sach
 
 
+def cac_san_pham_da_phat_sinh(ket_noi, kho_id):
+    """Tập id các sản phẩm đã có phát sinh trong kho này: có dòng trong phiếu nhập của kho
+    hoặc dòng trong phiếu bán xuất từ kho (mọi trạng thái, kể cả phiếu đã hủy)."""
+    return {
+        dong["san_pham_id"]
+        for dong in ket_noi.execute(
+            """SELECT c.san_pham_id FROM chi_tiet_phieu_nhap c JOIN phieu_nhap p ON p.id = c.phieu_nhap_id
+                   WHERE p.kho_id = ?
+               UNION SELECT san_pham_id FROM chi_tiet_phieu_ban WHERE kho_id = ?""",
+            (kho_id, kho_id),
+        )
+    }
+
+
+def doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
+    """Trả về True nếu là kho mặc định, False nếu không; kho không tồn tại thì báo lỗi."""
+    dong = ket_noi.execute("SELECT la_mac_dinh FROM kho WHERE id = ?", (kho_id,)).fetchone()
+    if dong is None:
+        raise ValueError("Không tìm thấy kho.")
+    return bool(dong["la_mac_dinh"])
+
+
 def doc_chi_tiet_kho(ket_noi, kho_id):
-    """Thông tin một kho kèm danh sách sản phẩm; không có kho thì trả về None.
-    Danh sách sản phẩm ĐỒNG BỘ VỚI DANH SÁCH HÀNG HÓA: có đủ mọi sản phẩm đang có trong hàng hóa (sản phẩm mới
-    thêm hoặc chưa nhập vào kho này thì số lượng, giá trị tồn bằng 0). Mỗi sản phẩm gồm: id, các mã, tên,
-    đơn vị tính chính, số lượng tồn (theo đơn vị chính), giá trị tồn kho và giá vốn bình quân.
-    Số lượng và giá trị tính từ các phiếu nhập ĐÃ HOÀN THÀNH của kho này;
+    """Thông tin một kho kèm danh sách sản phẩm của kho; không có kho thì trả về None.
+    - Kho mặc định luôn có ĐẦY ĐỦ mọi sản phẩm của danh sách hàng hóa (đồng bộ tự động).
+    - Kho do người dùng thêm chỉ có các sản phẩm đã được thêm vào kho (them_san_pham_vao_kho), cộng thêm
+      mọi sản phẩm đã có phát sinh trong kho (phiếu nhập, phiếu bán) để số liệu không bao giờ bị mất.
+    Mỗi sản phẩm gồm: id, các mã, tên, đơn vị tính chính, số lượng tồn (theo đơn vị chính), giá trị tồn kho,
+    giá vốn bình quân và da_phat_sinh (True thì không xóa khỏi kho được).
+    Số lượng và giá trị luôn tính từ các phiếu nhập ĐÃ HOÀN THÀNH của kho này, không nhập tay được;
     giá vốn bình quân = giá trị tồn / số lượng tồn (tồn bằng 0 thì để trống).
     Ví dụ lô 10 x 10.000 và lô 20 x 11.000: tồn 30, giá trị tồn 320.000, giá vốn bình quân 10.666,67."""
     dong = ket_noi.execute("SELECT * FROM kho WHERE id = ?", (kho_id,)).fetchone()
@@ -187,14 +214,25 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
 
     ton = tinh_ton_kho(ket_noi, kho_id)
     gia_tri, _ = tinh_gia_tri_nhap(ket_noi, kho_id)
+    da_phat_sinh = cac_san_pham_da_phat_sinh(ket_noi, kho_id)
 
     # Mã của các sản phẩm, gom một lần cho cả danh sách
     cac_ma = {}
     for r in ket_noi.execute("SELECT san_pham_id, ma FROM ma_san_pham ORDER BY rowid"):
         cac_ma.setdefault(r["san_pham_id"], []).append(r["ma"])
 
+    # Các sản phẩm của kho
+    if dong["la_mac_dinh"]:
+        id_trong_kho = None  # mọi sản phẩm
+    else:
+        id_trong_kho = {
+            r["san_pham_id"] for r in ket_noi.execute("SELECT san_pham_id FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
+        } | da_phat_sinh
+
     cac_san_pham = []
     for sp in ket_noi.execute("SELECT id, ten_san_pham, don_vi_tinh_chinh FROM san_pham"):
+        if id_trong_kho is not None and sp["id"] not in id_trong_kho:
+            continue
         so_luong = ton.get(sp["id"], 0)
         gia_tri_ton = gia_tri.get(sp["id"], 0)
         cac_san_pham.append({
@@ -206,9 +244,77 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
             "gia_tri_ton": round(gia_tri_ton, 2),
             # Tồn bằng 0 thì chưa có giá vốn (để trống)
             "gia_von_binh_quan": round(gia_tri_ton / so_luong, 2) if so_luong > 0 else None,
+            "da_phat_sinh": sp["id"] in da_phat_sinh,
         })
     cac_san_pham.sort(key=lambda s: s["ten_san_pham"].lower())
 
     chi_tiet["cac_san_pham"] = cac_san_pham
     chi_tiet["tong_gia_tri_ton"] = round(sum(s["gia_tri_ton"] for s in cac_san_pham), 2)
     return chi_tiet
+
+
+def them_san_pham_vao_kho(kho_id, cac_san_pham_id):
+    """Thêm một hoặc nhiều sản phẩm vào danh sách sản phẩm của một kho do người dùng thêm.
+    Kho mặc định luôn có đầy đủ sản phẩm nên không cần (và không được) thêm. Sản phẩm đã có trong kho
+    thì bỏ qua. Có sản phẩm không tồn tại thì báo lỗi và không thêm gì."""
+    ket_noi = mo_ket_noi()
+    try:
+        if doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
+            raise ValueError("Kho mặc định luôn có đầy đủ sản phẩm, không cần thêm.")
+        if not cac_san_pham_id:
+            raise ValueError("Chưa chọn sản phẩm nào.")
+        for san_pham_id in cac_san_pham_id:
+            if ket_noi.execute("SELECT 1 FROM san_pham WHERE id = ?", (san_pham_id,)).fetchone() is None:
+                raise ValueError("Không tìm thấy sản phẩm.")
+        for san_pham_id in cac_san_pham_id:
+            ket_noi.execute(
+                "INSERT OR IGNORE INTO kho_san_pham (kho_id, san_pham_id) VALUES (?, ?)", (kho_id, san_pham_id)
+            )
+        ket_noi.commit()
+    except Exception:
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
+def xoa_san_pham_khoi_kho(kho_id, san_pham_id):
+    """Bỏ một sản phẩm khỏi danh sách sản phẩm của kho do người dùng thêm (không xóa sản phẩm ở hàng hóa).
+    Kho mặc định không bỏ được. Sản phẩm đã có phát sinh trong kho (phiếu nhập, phiếu bán) thì không cho bỏ."""
+    ket_noi = mo_ket_noi()
+    try:
+        if doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
+            raise ValueError("Kho mặc định luôn có đầy đủ sản phẩm, không thể xóa sản phẩm khỏi kho.")
+        if ket_noi.execute(
+            "SELECT 1 FROM kho_san_pham WHERE kho_id = ? AND san_pham_id = ?", (kho_id, san_pham_id)
+        ).fetchone() is None and san_pham_id not in cac_san_pham_da_phat_sinh(ket_noi, kho_id):
+            raise ValueError("Sản phẩm không có trong kho này.")
+        if san_pham_id in cac_san_pham_da_phat_sinh(ket_noi, kho_id):
+            raise ValueError("Không thể xóa dữ liệu đã phát sinh.")
+        ket_noi.execute("DELETE FROM kho_san_pham WHERE kho_id = ? AND san_pham_id = ?", (kho_id, san_pham_id))
+        ket_noi.commit()
+    except Exception:
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
+def cac_san_pham_co_the_them(ket_noi, kho_id):
+    """Các sản phẩm của hàng hóa CHƯA có trong kho (để chọn thêm vào kho). Kho không tồn tại trả về None;
+    kho mặc định đã có đủ sản phẩm nên trả về danh sách rỗng."""
+    chi_tiet = doc_chi_tiet_kho(ket_noi, kho_id)
+    if chi_tiet is None:
+        return None
+    da_co = {s["san_pham_id"] for s in chi_tiet["cac_san_pham"]}
+    cac_ma = {}
+    for r in ket_noi.execute("SELECT san_pham_id, ma FROM ma_san_pham ORDER BY rowid"):
+        cac_ma.setdefault(r["san_pham_id"], []).append(r["ma"])
+    ket_qua = [
+        {"san_pham_id": sp["id"], "ma_san_pham": cac_ma.get(sp["id"], []), "ten_san_pham": sp["ten_san_pham"],
+         "don_vi_tinh_chinh": sp["don_vi_tinh_chinh"]}
+        for sp in ket_noi.execute("SELECT id, ten_san_pham, don_vi_tinh_chinh FROM san_pham")
+        if sp["id"] not in da_co
+    ]
+    ket_qua.sort(key=lambda s: s["ten_san_pham"].lower())
+    return ket_qua

@@ -1,0 +1,447 @@
+diff --git a/giao_dien/phieu_nhap.html b/giao_dien/phieu_nhap.html
+index 8d6ed83..c1eff7d 100644
+--- a/giao_dien/phieu_nhap.html
++++ b/giao_dien/phieu_nhap.html
+@@ -100,8 +100,18 @@
+     .co-nut-cong { display: flex; gap: 6px; align-items: stretch; }
+     .co-nut-cong > input, .co-nut-cong > select { flex: 1; min-width: 0; }
+     .nut-cong { padding: 0 10px; font-weight: 700; font-size: 16px; color: #0e6655; border-color: #0e6655; }
+-    .luoi-nho { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+-    dialog.hop-nho { width: min(560px, 94vw); }
++    /* Hai form thêm nhanh (NCC, sản phẩm) dùng đúng kiểu của trang Đối tác và Hàng hóa */
++    dialog.hop-nho { width: min(640px, 94vw); }
++    .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
++    textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; background: #fff; color: #1d2723; resize: vertical; }
++    label.tick { display: flex; align-items: center; gap: 8px; font-size: 15px; color: #1d2723; margin: 0; padding-top: 8px; }
++    .goi-y { font-size: 13px; color: #5d6a64; margin: 0 0 8px; }
++    .cac-tick { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; }
++    .canh-bao { color: #b23a2b; font-size: 14px; margin: 8px 0 0; }
++    .cac-the-ma { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
++    .the-ma { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: #e9f1ed; border: 1px solid #c9dcd3; border-radius: 999px; font-size: 13px; }
++    .the-ma button { border: 0; background: none; padding: 0 6px; font-size: 15px; }
++    .dong-dvt { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+ 
+     /* Dòng báo lỗi ở chân form */
+     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+@@ -248,71 +258,132 @@
+     <div class="goi-y-sp" id="goi-y-sp"></div>
+   </dialog>
+ 
+-  <!-- Thêm nhanh nhà cung cấp ngay trong phiếu nhập: lưu vào danh sách Đối tác (tab Nhà cung cấp) -->
++  <!-- Thêm nhanh nhà cung cấp: cùng form với "Thêm nhà cung cấp" ở trang Đối tác, lưu vào danh sách Đối tác -->
+   <dialog id="hop-ncc" class="hop-nho">
+     <div class="dau-hop">Thêm nhà cung cấp</div>
+-    <div class="than-hop">
+-      <div class="luoi-nho">
+-        <div><label for="n-ten">Tên nhà cung cấp *</label><input type="text" id="n-ten"></div>
+-        <div><label for="n-mst">Mã số thuế</label><input type="text" id="n-mst" inputmode="numeric"></div>
+-        <div><label for="n-sdt">Số điện thoại</label><input type="text" id="n-sdt" inputmode="numeric"></div>
+-        <div><label for="n-email">Email</label><input type="text" id="n-email"></div>
+-        <div style="grid-column: 1 / -1"><label for="n-dia-chi">Địa chỉ</label><input type="text" id="n-dia-chi"></div>
+-        <div style="grid-column: 1 / -1"><label for="n-ghi-chu">Ghi chú</label><input type="text" id="n-ghi-chu"></div>
++    <div class="than-hop" id="n-than">
++      <div class="luoi">
++        <div>
++          <label for="n-ten">Tên đối tác *</label>
++          <input type="text" id="n-ten">
++        </div>
++        <div>
++          <label for="n-ma">Mã đối tác</label>
++          <input type="text" id="n-ma">
++          <p class="goi-y" id="n-goi-y-ma"></p>
++        </div>
++        <div>
++          <label for="n-mst">Mã số thuế</label>
++          <input type="text" id="n-mst" inputmode="numeric" placeholder="chỉ gồm chữ số">
++        </div>
++        <div>
++          <label for="n-sdt">Số điện thoại</label>
++          <input type="text" id="n-sdt" inputmode="numeric" placeholder="chỉ gồm chữ số">
++        </div>
++        <div>
++          <label for="n-email">Email</label>
++          <input type="text" id="n-email">
++        </div>
++        <div>
++          <label for="n-dia-chi">Địa chỉ</label>
++          <input type="text" id="n-dia-chi">
++        </div>
++        <!-- Chỉ hiện khi tick "Là khách hàng" -->
++        <div id="n-o-nhom-kh" hidden>
++          <label for="n-nhom-kh">Nhóm khách hàng</label>
++          <select id="n-nhom-kh">
++            <option value="">— Để trống —</option>
++            <option value="khach_si">Khách sỉ</option>
++            <option value="doanh_nghiep">Doanh nghiệp</option>
++            <option value="dai_ly">Đại lý</option>
++            <option value="cua_hang">Cửa hàng</option>
++            <option value="tieu_dung">Tiêu dùng</option>
++          </select>
++        </div>
+       </div>
+-      <p class="ghi-chu">Mã nhà cung cấp tự tạo khi lưu.</p>
++
++      <!-- Ghi chú tự do, ví dụ giờ nghỉ trưa, ngày giao hàng -->
++      <div style="margin-top: 12px">
++        <label for="n-ghi-chu">Ghi chú</label>
++        <textarea id="n-ghi-chu" rows="2" placeholder="Ví dụ: nghỉ trưa từ 12h đến 15h"></textarea>
++      </div>
++
++      <!-- Các ô tick: đang giao dịch và ba loại của đối tác (phải tick ít nhất một loại) -->
++      <div class="cac-tick">
++        <label class="tick"><input type="checkbox" id="n-dang-giao-dich"> Đang giao dịch</label>
++        <label class="tick"><input type="checkbox" id="n-nha-cung-cap"> Là nhà cung cấp</label>
++        <label class="tick"><input type="checkbox" id="n-khach-hang"> Là khách hàng</label>
++        <label class="tick"><input type="checkbox" id="n-noi-bo"> Là đối tượng nội bộ</label>
++      </div>
++      <p class="canh-bao" id="n-canh-bao-loai" role="alert" hidden>
++        Phải chọn ít nhất một loại: khách hàng, nhà cung cấp hoặc đối tượng nội bộ.
++      </p>
+     </div>
+     <div class="chan-hop">
+-      <span class="thong-bao-loi" id="loi-ncc" role="alert"></span>
+-      <button type="button" id="nut-dong-ncc">Đóng</button>
+-      <button type="button" class="chinh" id="nut-luu-ncc">Lưu</button>
++      <span class="thong-bao-loi" id="n-loi" role="alert"></span>
++      <button type="button" id="n-huy">Hủy</button>
++      <button type="button" class="chinh" id="n-luu">Lưu</button>
+     </div>
+   </dialog>
+ 
+-  <!-- Thêm nhanh hàng hóa ngay trong phiếu nhập: lưu vào danh sách Hàng hóa (và hiện trong kho mặc định) -->
++  <!-- Thêm nhanh hàng hóa: cùng form với "Thêm sản phẩm" ở trang Hàng hóa, lưu vào danh sách Hàng hóa -->
+   <dialog id="hop-sp" class="hop-nho">
+-    <div class="dau-hop">Thêm hàng hóa</div>
++    <div class="dau-hop">Thêm sản phẩm</div>
+     <div class="than-hop">
+-      <div class="luoi-nho">
+-        <div style="grid-column: 1 / -1"><label for="s-ten">Tên sản phẩm *</label><input type="text" id="s-ten"></div>
+-        <div><label for="s-dvt">Đơn vị tính chính *</label><input type="text" id="s-dvt" placeholder="chai, gói, kg..."></div>
+-        <div><label for="s-ma">Mã sản phẩm</label><input type="text" id="s-ma" placeholder="để trống thì tự tạo"></div>
+-        <div>
+-          <label for="s-thue">Thuế suất</label>
++      <div class="luoi">
++        <div><label for="s-ten">Tên sản phẩm *</label><input type="text" id="s-ten"></div>
++        <div><label for="s-dvt">Đơn vị tính chính *</label><input type="text" id="s-dvt" placeholder="chai, túi, gói..."></div>
++        <div><label for="s-nhan-hang">Nhãn hàng</label><input type="text" id="s-nhan-hang"></div>
++        <div><label for="s-phan-loai">Phân loại trong nhãn hàng</label><input type="text" id="s-phan-loai"></div>
++        <div><label for="s-dinh-muc">Định mức tồn (tối thiểu)</label><input type="number" id="s-dinh-muc" min="0" step="any"></div>
++        <div><label for="s-thue">Thuế suất</label>
+           <select id="s-thue">
+-            <option value="">— Chưa chọn —</option><option>5%</option><option>8%</option><option>10%</option>
++            <option value="">— Chưa chọn —</option>
++            <option>5%</option><option>8%</option><option>10%</option>
+             <option>KCT</option><option>KKKNT</option><option>Khác</option>
+-          </select>
+-        </div>
+-        <div>
+-          <label for="s-tinh-chat">Tính chất</label>
++          </select></div>
++        <div><label for="s-tinh-chat">Tính chất</label>
+           <select id="s-tinh-chat">
+-            <option value="hang_hoa">Hàng hóa</option><option value="dich_vu">Dịch vụ</option><option value="combo">Combo</option>
+-          </select>
+-        </div>
+-        <div>
+-          <label for="s-kl">Khối lượng một đơn vị chính</label>
+-          <div class="co-nut-cong">
+-            <input type="number" id="s-kl" min="0" step="any">
+-            <select id="s-kl-dv" style="width: 90px; flex: none">
+-              <option>g</option><option>kg</option><option>mg</option><option>lạng</option><option>yến</option><option>tạ</option><option>tấn</option>
++            <option value="hang_hoa">Hàng hóa</option>
++            <option value="dich_vu">Dịch vụ</option>
++            <option value="combo">Combo</option>
++          </select></div>
++        <div><label for="s-kl-gia-tri">Khối lượng (theo đơn vị chính)</label>
++          <div style="display:flex;gap:6px">
++            <input type="number" id="s-kl-gia-tri" min="0" step="any" placeholder="giá trị">
++            <select id="s-kl-don-vi">
++              <option value="">Đơn vị</option>
++              <option>mg</option><option>g</option><option>lạng</option><option>kg</option>
++              <option>yến</option><option>tạ</option><option>tấn</option>
+             </select>
+           </div>
+-        </div>
+-        <div>
+-          <label for="s-qd-ten">Đơn vị quy đổi (thùng, lốc...)</label>
+-          <input type="text" id="s-qd-ten" placeholder="không bắt buộc">
+-        </div>
++          <p class="goi-y" id="s-kl-quy-doi" style="margin:4px 0 0"></p></div>
+         <div>
+-          <label for="s-qd-he-so">1 đơn vị quy đổi bằng bao nhiêu đơn vị chính</label>
+-          <input type="number" id="s-qd-he-so" min="0" step="any">
++          <label>Trạng thái</label>
++          <label class="tick"><input type="checkbox" id="s-dang-ban"> Đang bán</label>
+         </div>
+       </div>
++
++      <!-- Danh sách mã (barcode): quét hoặc gõ rồi nhấn Enter để thêm -->
++      <div class="nhom">
++        <label>Mã sản phẩm (barcode)</label>
++        <p class="goi-y">Quét hoặc gõ mã rồi nhấn Enter. Để trống thì phần mềm tự tạo mã SPxxxx khi lưu.</p>
++        <div class="s-cac-ma" id="s-cac-ma"></div>
++        <input type="text" id="s-o-them-ma" placeholder="Nhập mã rồi nhấn Enter">
++      </div>
++
++      <!-- Đơn vị chuyển đổi (thùng, lốc...): mỗi dòng có đúng 1 mã đơn vị -->
++      <div class="nhom">
++        <label>Đơn vị chuyển đổi (thùng, lốc...)</label>
++        <p class="goi-y">Hệ số quy đổi: 1 đơn vị này bằng bao nhiêu đơn vị chính (ví dụ 1 thùng = 12 chai thì nhập 12).</p>
++        <div id="s-cac-dong-dvt"></div>
++        <button type="button" id="s-nut-them-dvt">Thêm đơn vị chuyển đổi</button>
++      </div>
+     </div>
+     <div class="chan-hop">
+-      <span class="thong-bao-loi" id="loi-sp" role="alert"></span>
+-      <button type="button" id="nut-dong-sp">Đóng</button>
+-      <button type="button" class="chinh" id="nut-luu-sp">Lưu</button>
++      <span class="thong-bao-loi" id="s-loi" role="alert"></span>
++      <button type="button" id="s-huy">Hủy</button>
++      <button type="button" class="chinh" id="s-luu">Lưu</button>
+     </div>
+   </dialog>
+ 
+@@ -486,6 +557,8 @@
+ 
+ 
+     // ---------------------------------------------------------------- Thêm nhanh nhà cung cấp / hàng hóa
++    // Hai form này lấy từ trang Đối tác và trang Hàng hóa (cùng ô, cùng kiểm tra, cùng API);
++    // chỉ khác là lưu xong thì chọn luôn vào phiếu. Các ô nhập có tiền tố n- (nhà cung cấp) và s- (sản phẩm).
+ 
+     async function layLoiMayChu(phanHoi, macDinh) {
+       try {
+@@ -495,94 +568,163 @@
+       return macDinh;
+     }
+ 
+-    // Nút + cạnh Nhà cung cấp: mở form thêm, lưu xong chọn luôn nhà cung cấp mới cho phiếu
++    // ----- Nhà cung cấp (giống form trang Đối tác)
++    function kiemTraLoaiNcc() {
++      const coLoai = $("n-nha-cung-cap").checked || $("n-khach-hang").checked || $("n-noi-bo").checked;
++      $("n-canh-bao-loai").hidden = coLoai;
++      // Nhóm khách hàng chỉ dành cho khách hàng; bỏ tick thì ẩn ô và xóa lựa chọn
++      $("n-o-nhom-kh").hidden = !$("n-khach-hang").checked;
++      if (!$("n-khach-hang").checked) $("n-nhom-kh").value = "";
++      $("n-luu").disabled = !coLoai;
++    }
++    for (const id of ["n-nha-cung-cap", "n-khach-hang", "n-noi-bo"]) $(id).addEventListener("change", kiemTraLoaiNcc);
++
+     $("nut-them-ncc").addEventListener("click", () => {
+-      for (const id of ["n-ten", "n-mst", "n-sdt", "n-email", "n-dia-chi", "n-ghi-chu"]) $(id).value = "";
+-      $("loi-ncc").textContent = "";
++      for (const id of ["n-ten", "n-ma", "n-mst", "n-sdt", "n-email", "n-dia-chi", "n-ghi-chu"]) $(id).value = "";
++      $("n-dang-giao-dich").checked = true;
++      $("n-nha-cung-cap").checked = true;
++      $("n-khach-hang").checked = false;
++      $("n-noi-bo").checked = false;
++      $("n-nhom-kh").value = "";
++      $("n-goi-y-ma").textContent = "Để trống thì phần mềm tự tạo mã NCCxxxx khi lưu.";
++      $("n-loi").textContent = "";
++      kiemTraLoaiNcc();
+       $("hop-ncc").showModal();
+       $("n-ten").focus();
+     });
+-    $("nut-dong-ncc").addEventListener("click", () => $("hop-ncc").close());
+-    $("nut-luu-ncc").addEventListener("click", async () => {
+-      const nut = $("nut-luu-ncc");
+-      nut.disabled = true;
+-      try {
+-        const phanHoi = await fetch("/doi-tac", {
+-          method: "POST",
+-          headers: { "Content-Type": "application/json" },
+-          body: JSON.stringify({
+-            ten_doi_tac: $("n-ten").value.trim(),
+-            ma_so_thue: $("n-mst").value.trim(),
+-            so_dien_thoai: $("n-sdt").value.trim(),
+-            email: $("n-email").value.trim(),
+-            dia_chi: $("n-dia-chi").value.trim(),
+-            ghi_chu: $("n-ghi-chu").value.trim(),
+-            la_nha_cung_cap: true,
+-            tab: "nha_cung_cap",
+-          }),
+-        });
+-        if (!phanHoi.ok) { $("loi-ncc").textContent = await layLoiMayChu(phanHoi, "Không lưu được nhà cung cấp."); return; }
+-        const moi = await phanHoi.json();
+-        // Tải lại danh sách (giữ nhà cung cấp đã chọn nếu là phiếu cũ), rồi chọn nhà cung cấp vừa thêm
+-        await taiNhaCungCap(moi.id, moi.ten_doi_tac);
+-        oNcc.value = String(moi.id);
+-        $("hop-ncc").close();
+-      } finally {
+-        nut.disabled = false;
+-      }
++    $("n-huy").addEventListener("click", () => $("hop-ncc").close());
++    $("n-luu").addEventListener("click", async () => {
++      const duLieu = {
++        ten_doi_tac: $("n-ten").value,
++        ma_doi_tac: $("n-ma").value,
++        ma_so_thue: $("n-mst").value,
++        so_dien_thoai: $("n-sdt").value,
++        email: $("n-email").value,
++        dia_chi: $("n-dia-chi").value,
++        ghi_chu: $("n-ghi-chu").value,
++        dang_giao_dich: $("n-dang-giao-dich").checked,
++        la_nha_cung_cap: $("n-nha-cung-cap").checked,
++        la_khach_hang: $("n-khach-hang").checked,
++        la_noi_bo: $("n-noi-bo").checked,
++        nhom_khach_hang: $("n-khach-hang").checked ? $("n-nhom-kh").value : "",
++        tab: "nha_cung_cap",
++      };
++      const phanHoi = await fetch("/doi-tac", {
++        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(duLieu),
++      });
++      if (!phanHoi.ok) { $("n-loi").textContent = await layLoiMayChu(phanHoi, "Dữ liệu chưa đúng, bạn kiểm tra lại."); return; }
++      const moi = await phanHoi.json();
++      // Tải lại danh sách nhà cung cấp rồi chọn người vừa thêm (nếu họ là nhà cung cấp đang giao dịch)
++      await taiNhaCungCap();
++      if ([...oNcc.options].some((o) => o.value === String(moi.id))) oNcc.value = String(moi.id);
++      $("hop-ncc").close();
+     });
+ 
+-    // Nút + cạnh ô tìm sản phẩm của một dòng: mở form thêm hàng hóa, lưu xong chọn luôn vào dòng đó
++    // ----- Sản phẩm (giống form trang Hàng hóa)
++    let danhSachMaSp = [];
++    function veDanhSachMaSp() {
++      const vung = $("s-cac-ma");
++      vung.innerHTML = "";
++      danhSachMaSp.forEach((ma, viTri) => {
++        const the = document.createElement("span");
++        the.className = "the-ma";
++        const chu = document.createElement("span");
++        chu.textContent = ma;
++        const nutBo = document.createElement("button");
++        nutBo.type = "button";
++        nutBo.textContent = "×";
++        nutBo.setAttribute("aria-label", "Bỏ mã " + ma);
++        nutBo.addEventListener("click", () => { danhSachMaSp.splice(viTri, 1); veDanhSachMaSp(); });
++        the.append(chu, nutBo);
++        vung.appendChild(the);
++      });
++    }
++    $("s-o-them-ma").addEventListener("keydown", (suKien) => {
++      if (suKien.key !== "Enter") return;
++      suKien.preventDefault();
++      const ma = $("s-o-them-ma").value.trim();
++      if (ma && !danhSachMaSp.includes(ma)) danhSachMaSp.push(ma);
++      $("s-o-them-ma").value = "";
++      veDanhSachMaSp();
++    });
++
++    function themDongDvtSp() {
++      const dong = document.createElement("div");
++      dong.className = "dong-dvt";
++      dong.innerHTML = `
++        <div><label>Mã đơn vị (có thể để trống)</label><input type="text" class="d-ma"></div>
++        <div><label>Tên đơn vị</label><input type="text" class="d-ten" placeholder="thùng"></div>
++        <div><label>Hệ số quy đổi</label><input type="number" class="d-he-so" min="0" step="any"></div>
++        <button type="button" aria-label="Xóa dòng">×</button>`;
++      dong.querySelector("button").addEventListener("click", () => dong.remove());
++      $("s-cac-dong-dvt").appendChild(dong);
++    }
++    $("s-nut-them-dvt").addEventListener("click", themDongDvtSp);
++
++    const HE_SO_KG = { mg: 1e-6, g: 0.001, "lạng": 0.1, kg: 1, "yến": 10, "tạ": 100, "tấn": 1000 };
++    function capNhatQuyDoiKg() {
++      const giaTri = Number($("s-kl-gia-tri").value);
++      const donVi = $("s-kl-don-vi").value;
++      $("s-kl-quy-doi").textContent = giaTri > 0 && HE_SO_KG[donVi]
++        ? "≈ " + dinhDangSo(Math.round(giaTri * HE_SO_KG[donVi] * 1e9) / 1e9) + " kg" : "";
++    }
++    $("s-kl-gia-tri").addEventListener("input", capNhatQuyDoiKg);
++    $("s-kl-don-vi").addEventListener("change", capNhatQuyDoiKg);
++
++    // Nút + cạnh ô tìm sản phẩm của một dòng: mở form thêm, lưu xong chọn luôn vào dòng đó
+     let dongThemSp = null;
+     function moFormThemSanPham(dong) {
+       dongThemSp = dong;
+-      for (const id of ["s-ten", "s-dvt", "s-ma", "s-kl", "s-qd-ten", "s-qd-he-so"]) $(id).value = "";
++      for (const id of ["s-ten", "s-dvt", "s-nhan-hang", "s-phan-loai", "s-dinh-muc", "s-kl-gia-tri", "s-o-them-ma"]) $(id).value = "";
+       $("s-thue").value = "";
+       $("s-tinh-chat").value = "hang_hoa";
+-      $("s-kl-dv").value = "g";
+-      $("loi-sp").textContent = "";
+-      // Gõ dở trong ô tìm thì dùng làm tên gợi ý
++      $("s-kl-don-vi").value = "";
++      $("s-dang-ban").checked = true;
++      capNhatQuyDoiKg();
++      danhSachMaSp = [];
++      veDanhSachMaSp();
++      $("s-cac-dong-dvt").innerHTML = "";
++      $("s-loi").textContent = "";
++      // Đang gõ dở trong ô tìm thì dùng làm tên gợi ý
+       const dangGo = dong.oTim.value.trim();
+       if (dangGo && !dong.sanPham) $("s-ten").value = dangGo;
+       anGoiY();
+       $("hop-sp").showModal();
+       $("s-ten").focus();
+     }
+-    $("nut-dong-sp").addEventListener("click", () => $("hop-sp").close());
+-    $("nut-luu-sp").addEventListener("click", async () => {
+-      const nut = $("nut-luu-sp");
+-      const thongBao = $("loi-sp");
+-      nut.disabled = true;
+-      try {
+-        const ma = $("s-ma").value.trim();
+-        const du_lieu = {
+-          ten_san_pham: $("s-ten").value.trim(),
+-          don_vi_tinh_chinh: $("s-dvt").value.trim(),
+-          ma_san_pham: ma ? [ma] : [],
+-          thue_suat: $("s-thue").value,
+-          tinh_chat: $("s-tinh-chat").value,
+-        };
+-        if ($("s-kl").value !== "") {
+-          du_lieu.khoi_luong_gia_tri = Number($("s-kl").value);
+-          du_lieu.khoi_luong_don_vi = $("s-kl-dv").value;
+-        }
+-        const tenQd = $("s-qd-ten").value.trim();
+-        if (tenQd || $("s-qd-he-so").value !== "") {
+-          du_lieu.don_vi_chuyen_doi = [{ ten_don_vi: tenQd, he_so_quy_doi: Number($("s-qd-he-so").value) }];
+-        }
+-        const phanHoi = await fetch("/hang-hoa", {
+-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu),
+-        });
+-        if (!phanHoi.ok) { thongBao.textContent = await layLoiMayChu(phanHoi, "Không lưu được hàng hóa."); return; }
+-        const moi = await phanHoi.json();
+-        // Đọc lại từ danh sách hàng hóa để có đúng dạng dữ liệu như khi tìm kiếm
+-        const ketQua = await layDanhSachSanPham(moi.ma_san_pham[0] || moi.ten_san_pham);
+-        const sp = ketQua.find((x) => x.id === moi.id) || moi;
+-        $("hop-sp").close();
+-        if (dongThemSp) chonSanPham(dongThemSp, sp);
+-      } finally {
+-        nut.disabled = false;
+-      }
++    $("s-huy").addEventListener("click", () => $("hop-sp").close());
++    $("s-luu").addEventListener("click", async () => {
++      const maDangGo = $("s-o-them-ma").value.trim();
++      const cacMa = maDangGo && !danhSachMaSp.includes(maDangGo) ? [...danhSachMaSp, maDangGo] : [...danhSachMaSp];
++      const cacDvt = [...document.querySelectorAll("#s-cac-dong-dvt .dong-dvt")].map((dong) => ({
++        ma_don_vi: dong.querySelector(".d-ma").value,
++        ten_don_vi: dong.querySelector(".d-ten").value,
++        he_so_quy_doi: Number(dong.querySelector(".d-he-so").value || 0),
++      }));
++      const duLieu = {
++        ten_san_pham: $("s-ten").value,
++        don_vi_tinh_chinh: $("s-dvt").value,
++        nhan_hang: $("s-nhan-hang").value,
++        phan_loai: $("s-phan-loai").value,
++        dinh_muc_ton: Number($("s-dinh-muc").value || 0),
++        thue_suat: $("s-thue").value,
++        tinh_chat: $("s-tinh-chat").value,
++        khoi_luong_gia_tri: $("s-kl-gia-tri").value === "" ? null : Number($("s-kl-gia-tri").value),
++        khoi_luong_don_vi: $("s-kl-don-vi").value,
++        dang_ban: $("s-dang-ban").checked,
++        ma_san_pham: cacMa,
++        don_vi_chuyen_doi: cacDvt,
++      };
++      const phanHoi = await fetch("/hang-hoa", {
++        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(duLieu),
++      });
++      if (!phanHoi.ok) { $("s-loi").textContent = await layLoiMayChu(phanHoi, "Dữ liệu chưa đúng, bạn kiểm tra lại."); return; }
++      const moi = await phanHoi.json();
++      // Đọc lại từ danh sách hàng hóa để có đúng dạng dữ liệu như khi tìm kiếm
++      const ketQua = await layDanhSachSanPham(moi.ma_san_pham[0] || moi.ten_san_pham);
++      const sp = ketQua.find((x) => x.id === moi.id) || moi;
++      $("hop-sp").close();
++      if (dongThemSp) chonSanPham(dongThemSp, sp);
+     });
+ 
+     // ---------------------------------------------------------------- Tìm và chọn sản phẩm

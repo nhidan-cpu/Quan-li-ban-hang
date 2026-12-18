@@ -8,7 +8,8 @@ from nghiep_vu import co_so_du_lieu
 co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
 
 from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
-from nghiep_vu.kho import Kho, luu_kho_moi, luu_sua_kho, xoa_kho, tim_kiem_kho, doc_chi_tiet_kho
+from nghiep_vu.kho import (Kho, luu_kho_moi, luu_sua_kho, xoa_kho, tim_kiem_kho, doc_chi_tiet_kho,
+                           them_san_pham_vao_kho, xoa_san_pham_khoi_kho, cac_san_pham_co_the_them)
 from nghiep_vu.ton_kho import tinh_ton_kho
 from nghiep_vu.gia_von import tinh_gia_von
 from nghiep_vu.hang_hoa import SanPham, DonViChuyenDoi, luu_san_pham_moi
@@ -114,10 +115,14 @@ def sp_trong(chi_tiet_kho, san_pham_id):
 
 
 d = sp_trong(ct, sp1.id)
-kiem_tra("danh sách sản phẩm của kho đồng bộ với danh sách hàng hóa (đủ 2 sản phẩm)",
-         sorted(s["san_pham_id"] for s in ct["cac_san_pham"]) == sorted([sp1.id, sp2.id]))
+kiem_tra("kho do người dùng thêm: chỉ có sản phẩm đã nhập (phát sinh), chưa có sản phẩm khác",
+         [s["san_pham_id"] for s in ct["cac_san_pham"]] == [sp1.id])
+kiem_tra("kho mặc định luôn có đầy đủ sản phẩm của hàng hóa (đồng bộ)",
+         sorted(s["san_pham_id"] for s in chi_tiet(mac_dinh)["cac_san_pham"]) == sorted([sp1.id, sp2.id]))
+them_san_pham_vao_kho(k2.id, [sp2.id])
+ct = chi_tiet(k2.id)
 d2 = sp_trong(ct, sp2.id)
-kiem_tra("sản phẩm chưa nhập vào kho: tồn 0, giá trị tồn 0, giá vốn để trống",
+kiem_tra("sản phẩm đã thêm vào kho nhưng chưa nhập: tồn 0, giá trị tồn 0, giá vốn để trống",
          d2["so_luong_ton"] == 0 and d2["gia_tri_ton"] == 0 and d2["gia_von_binh_quan"] is None
          and d2["ma_san_pham"] == ["SP0002"] and d2["don_vi_tinh_chinh"] == "túi")
 kiem_tra("thông tin sản phẩm: id, mã, tên, đơn vị tính chính",
@@ -128,11 +133,61 @@ kiem_tra("giá trị tồn kho = 320.000", d["gia_tri_ton"] == 320000)
 kiem_tra("giá vốn bình quân = 320.000 / 30 = 10.666,67", d["gia_von_binh_quan"] == 10666.67)
 kiem_tra("tổng giá trị tồn của kho", ct["tong_gia_tri_ton"] == 320000)
 
-# Sản phẩm thêm mới sau đó tự có mặt trong chi tiết mọi kho (tồn 0)
+# Sản phẩm thêm mới vào hàng hóa: kho mặc định tự có (tồn 0), kho người dùng thêm thì không tự có
 sp_moi = SanPham("Sản phẩm mới", "gói", ["SP0003"])
 luu_san_pham_moi(sp_moi)
-kiem_tra("sản phẩm mới thêm vào hàng hóa tự xuất hiện trong kho với tồn 0",
-         sp_trong(chi_tiet(k2.id), sp_moi.id)["so_luong_ton"] == 0 and sp_trong(chi_tiet(mac_dinh), sp_moi.id)["so_luong_ton"] == 0)
+kiem_tra("sản phẩm mới tự xuất hiện trong kho mặc định với tồn 0", sp_trong(chi_tiet(mac_dinh), sp_moi.id)["so_luong_ton"] == 0)
+kiem_tra("nhưng không tự xuất hiện trong kho do người dùng thêm",
+         all(s["san_pham_id"] != sp_moi.id for s in chi_tiet(k2.id)["cac_san_pham"]))
+
+# ---------------------------------------------------------------- Thêm / xóa sản phẩm trong kho do người dùng thêm
+kiem_tra("danh sách có thể thêm vào kho: sản phẩm chưa có trong kho",
+         [x["san_pham_id"] for x in (lambda k: (cac_san_pham_co_the_them(k, k2.id), k.close())[0])(mo_ket_noi())] == [sp_moi.id])
+them_san_pham_vao_kho(k2.id, [sp_moi.id, sp_moi.id])
+kiem_tra("thêm sản phẩm vào kho (thêm trùng thì bỏ qua)",
+         sorted(s["san_pham_id"] for s in chi_tiet(k2.id)["cac_san_pham"]) == sorted([sp1.id, sp2.id, sp_moi.id]))
+them_san_pham_vao_kho(k2.id, [sp_moi.id])
+kiem_tra("thêm lại sản phẩm đã có không báo lỗi và không nhân đôi", len(chi_tiet(k2.id)["cac_san_pham"]) == 3)
+phai_bao_loi("thêm sản phẩm không tồn tại bị chặn", lambda: them_san_pham_vao_kho(k2.id, [sp_moi.id, 9999]), "Không tìm thấy sản phẩm")
+phai_bao_loi("thêm mà không chọn sản phẩm nào bị chặn", lambda: them_san_pham_vao_kho(k2.id, []), "Chưa chọn sản phẩm nào")
+phai_bao_loi("thêm vào kho không tồn tại", lambda: them_san_pham_vao_kho(999, [sp1.id]), "Không tìm thấy kho")
+phai_bao_loi("kho mặc định không cần thêm sản phẩm", lambda: them_san_pham_vao_kho(mac_dinh, [sp1.id]),
+             "Kho mặc định luôn có đầy đủ sản phẩm")
+
+kiem_tra("sản phẩm chưa phát sinh được đánh dấu da_phat_sinh = False",
+         sp_trong(chi_tiet(k2.id), sp_moi.id)["da_phat_sinh"] is False and sp_trong(chi_tiet(k2.id), sp1.id)["da_phat_sinh"] is True)
+xoa_san_pham_khoi_kho(k2.id, sp_moi.id)
+kiem_tra("xóa sản phẩm chưa phát sinh khỏi kho", all(s["san_pham_id"] != sp_moi.id for s in chi_tiet(k2.id)["cac_san_pham"]))
+kiem_tra("xóa khỏi kho không xóa sản phẩm ở hàng hóa", sp_trong(chi_tiet(mac_dinh), sp_moi.id) is not None)
+phai_bao_loi("xóa lần hai: sản phẩm không có trong kho", lambda: xoa_san_pham_khoi_kho(k2.id, sp_moi.id), "không có trong kho này")
+phai_bao_loi("xóa sản phẩm đã phát sinh nhập khỏi kho bị chặn", lambda: xoa_san_pham_khoi_kho(k2.id, sp1.id),
+             "Không thể xóa dữ liệu đã phát sinh.")
+kiem_tra("sản phẩm đã phát sinh vẫn còn trong kho", sp_trong(chi_tiet(k2.id), sp1.id)["so_luong_ton"] == 30)
+phai_bao_loi("kho mặc định không xóa được sản phẩm", lambda: xoa_san_pham_khoi_kho(mac_dinh, sp1.id),
+             "Kho mặc định luôn có đầy đủ sản phẩm")
+phai_bao_loi("xóa khỏi kho không tồn tại", lambda: xoa_san_pham_khoi_kho(999, sp1.id), "Không tìm thấy kho")
+
+# Sản phẩm của kho cùng có số liệu từ phiếu: danh sách không giấu hàng đã phát sinh dù chưa được "thêm vào kho"
+k_ps = Kho("Kho có phát sinh")
+luu_kho_moi(k_ps)
+phieu_hoan_thanh(ncc, k_ps.id, [DongPhieuNhap(sp2.id, 3, "túi", 1, 1000)])
+kiem_tra("sản phẩm đã nhập vào kho tự có trong danh sách của kho dù chưa được thêm tay",
+         [s["san_pham_id"] for s in chi_tiet(k_ps.id)["cac_san_pham"]] == [sp2.id])
+kiem_tra("nên cũng không nằm trong danh sách có thể thêm",
+         all(x["san_pham_id"] != sp2.id for x in (lambda k: (cac_san_pham_co_the_them(k, k_ps.id), k.close())[0])(mo_ket_noi())))
+
+# Xóa kho dọn luôn danh sách sản phẩm đã chọn; xóa sản phẩm ở hàng hóa dọn khỏi mọi kho
+from nghiep_vu.hang_hoa import xoa_san_pham
+k_x = Kho("Kho tạm")
+luu_kho_moi(k_x)
+sp_tam = SanPham("SP tạm", "cái", ["SP9999"])
+luu_san_pham_moi(sp_tam)
+them_san_pham_vao_kho(k_x.id, [sp_tam.id])
+xoa_san_pham(sp_tam.id)
+kiem_tra("xóa sản phẩm ở hàng hóa thì cũng bỏ khỏi danh sách của kho", chi_tiet(k_x.id)["cac_san_pham"] == [])
+them_san_pham_vao_kho(k_x.id, [sp_moi.id])
+xoa_kho(k_x.id)
+kiem_tra("xóa kho (chưa phát sinh) dọn luôn danh sách sản phẩm của kho", chi_tiet(k_x.id) is None)
 
 # Kho khác độc lập: nhập sản phẩm 1 theo thùng (1 thùng = 12 chai), giá khác, có chiết khấu
 phieu_hoan_thanh(ncc, k3.id, [DongPhieuNhap(sp1.id, 2, "thùng", 12, 120000)])
@@ -160,7 +215,7 @@ rieng = tinh_ton_kho(ket_noi, k2.id)
 gv_tong = tinh_gia_von(ket_noi)
 gv_k2 = tinh_gia_von(ket_noi, k2.id)
 ket_noi.close()
-kiem_tra("tồn của mọi kho cộng lại (30 + 24 chai SP1, 5 túi SP2)", tong[sp1.id] == 54 and tong[sp2.id] == 5)
+kiem_tra("tồn của mọi kho cộng lại (30 + 24 chai SP1; 5 + 3 túi SP2)", tong[sp1.id] == 54 and tong[sp2.id] == 8)
 kiem_tra("tồn của một kho", rieng == {sp1.id: 30})
 kiem_tra("giá vốn toàn bộ các kho vẫn như cũ (bình quân chung)", round(gv_tong[sp1.id], 2) == round((320000 + 240000) / 54, 2))
 kiem_tra("giá vốn riêng của kho", round(gv_k2[sp1.id], 2) == 10666.67)

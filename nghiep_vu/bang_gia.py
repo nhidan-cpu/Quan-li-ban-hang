@@ -9,7 +9,11 @@ from contextlib import contextmanager
 from nghiep_vu.co_so_du_lieu import mo_ket_noi
 
 # Giá vốn bình quân và gợi ý nhập gần nhất (viết ở file gia_von.py)
-from nghiep_vu.gia_von import tinh_gia_von, goi_y_nhap_gan_nhat
+from nghiep_vu.gia_von import tinh_gia_von, tinh_gia_von_kho, goi_y_nhap_gan_nhat
+
+# Kiểm tra kho hợp lệ (để trống là kho mặc định) và tồn kho theo kho
+from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
+from nghiep_vu.ton_kho import tinh_ton_kho
 
 
 @dataclass
@@ -22,6 +26,9 @@ class BangGia:
     id: int = None
     # True cho hai bảng mặc định (giao diện dùng để ẩn nút xóa và đổi tên)
     la_mac_dinh: bool = False
+    # "Tính theo kho": giá vốn trong bảng giá lấy từ giá vốn bình quân của kho này.
+    # Để trống (None) khi tạo bảng là kho mặc định; khi sửa để trống là giữ kho cũ.
+    kho_id: int = None
 
     def kiem_tra(self):
         """Làm sạch và kiểm tra. Sai thì báo lỗi."""
@@ -38,6 +45,7 @@ def tao_bang_gia_tu_dong(dong):
         ten_bang_gia=dong["ten_bang_gia"],
         ma_mac_dinh=dong["ma_mac_dinh"],
         la_mac_dinh=dong["ma_mac_dinh"] is not None,
+        kho_id=dong["kho_id"],
     )
 
 
@@ -75,9 +83,11 @@ def luu_bang_gia_moi(bang_gia):
     ket_noi = mo_ket_noi()
     try:
         kiem_tra_ten_khong_trung(ket_noi, bang_gia.ten_bang_gia)
+        # Kho để trống là kho mặc định; có chọn thì kho phải tồn tại và đang hoạt động
+        bang_gia.kho_id = kiem_tra_kho_nhan_hang(ket_noi, bang_gia.kho_id)
         con_tro = ket_noi.execute(
-            "INSERT INTO bang_gia (ten_bang_gia, ma_mac_dinh) VALUES (?, NULL)",
-            (bang_gia.ten_bang_gia,),
+            "INSERT INTO bang_gia (ten_bang_gia, ma_mac_dinh, kho_id) VALUES (?, NULL, ?)",
+            (bang_gia.ten_bang_gia, bang_gia.kho_id),
         )
         bang_gia.id = con_tro.lastrowid
         bang_gia.ma_mac_dinh = None
@@ -107,17 +117,23 @@ def luu_sua_bang_gia(bang_gia):
     ket_noi = mo_ket_noi()
     try:
         cu = ket_noi.execute(
-            "SELECT ten_bang_gia, ma_mac_dinh FROM bang_gia WHERE id = ?", (bang_gia.id,)
+            "SELECT ten_bang_gia, ma_mac_dinh, kho_id FROM bang_gia WHERE id = ?", (bang_gia.id,)
         ).fetchone()
         if cu is None:
             raise ValueError("Không tìm thấy bảng giá cần sửa.")
-        # Quy tắc: bảng mặc định có tên cố định
+        # Quy tắc: bảng mặc định có tên cố định và luôn tính theo kho mặc định
         if cu["ma_mac_dinh"] is not None:
-            raise ValueError(f'"{cu["ten_bang_gia"]}" là bảng giá mặc định nên không đổi tên được.')
+            raise ValueError(f'"{cu["ten_bang_gia"]}" là bảng giá mặc định nên không đổi tên hay đổi kho được.')
 
         kiem_tra_ten_khong_trung(ket_noi, bang_gia.ten_bang_gia, bo_qua_id=bang_gia.id)
+        # Không chọn kho thì giữ kho cũ; kho cũ đã ngừng hoạt động vẫn giữ được, chỉ kiểm tra khi đổi sang kho khác
+        if bang_gia.kho_id is None:
+            bang_gia.kho_id = cu["kho_id"]
+        elif bang_gia.kho_id != cu["kho_id"]:
+            bang_gia.kho_id = kiem_tra_kho_nhan_hang(ket_noi, bang_gia.kho_id)
         ket_noi.execute(
-            "UPDATE bang_gia SET ten_bang_gia = ? WHERE id = ?", (bang_gia.ten_bang_gia, bang_gia.id)
+            "UPDATE bang_gia SET ten_bang_gia = ?, kho_id = ? WHERE id = ?",
+            (bang_gia.ten_bang_gia, bang_gia.kho_id, bang_gia.id),
         )
         ket_noi.commit()
     except Exception:
@@ -307,9 +323,12 @@ def doc_noi_dung_bang_gia(ket_noi, bang_gia_id):
     if bang_gia is None:
         raise ValueError("Không tìm thấy bảng giá.")
 
-    # Giá vốn bình quân và gợi ý nhập gần nhất của mọi sản phẩm
-    gia_von_cac_sp = tinh_gia_von(ket_noi)
-    goi_y_cac_sp = goi_y_nhap_gan_nhat(ket_noi)
+    # Giá vốn và gợi ý nhập gần nhất của mọi sản phẩm, lấy theo KHO của bảng giá ("tính theo kho"):
+    # còn tồn thì là giá vốn bình quân của kho đó, hết tồn thì là giá vốn lần nhập gần nhất vào kho đó
+    gia_von_cac_sp = tinh_gia_von_kho(ket_noi, bang_gia.kho_id)
+    goi_y_cac_sp = goi_y_nhap_gan_nhat(ket_noi, bang_gia.kho_id)
+    ton_cac_sp = tinh_ton_kho(ket_noi, bang_gia.kho_id)
+    kho = ket_noi.execute("SELECT ma_kho, ten_kho FROM kho WHERE id = ?", (bang_gia.kho_id,)).fetchone()
 
     # Các dòng giá đã lưu trong bảng này, tra theo (id sản phẩm, tên đơn vị): (giá, không bán)
     cac_dong_gia = {}
@@ -374,6 +393,7 @@ def doc_noi_dung_bang_gia(ket_noi, bang_gia_id):
             "don_vi_chinh": sp["don_vi_tinh_chinh"],
             "dang_ban": bool(sp["dang_ban"]),
             "gia_von": gia_von,
+            "ton_kho": ton_cac_sp.get(san_pham_id, 0),
             "goi_y": goi_y_cac_sp.get(san_pham_id),
             "gia": gia_chinh,
             "trang_thai": "co_gia" if gia_chinh is not None else "chua_nhap_gia",
@@ -391,6 +411,9 @@ def doc_noi_dung_bang_gia(ket_noi, bang_gia_id):
             "ten_bang_gia": bang_gia.ten_bang_gia,
             "ma_mac_dinh": bang_gia.ma_mac_dinh,
             "la_mac_dinh": bang_gia.la_mac_dinh,
+            "kho_id": bang_gia.kho_id,
+            "ma_kho": kho["ma_kho"] if kho else "",
+            "ten_kho": kho["ten_kho"] if kho else "",
         },
         "so_dong_lo": so_dong_lo,
         "san_pham": cac_san_pham,

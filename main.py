@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -68,6 +68,12 @@ def trang_doi_tac():
 @app.get("/trang/kho")
 def trang_kho():
     return FileResponse(THU_MUC_GIAO_DIEN / "kho.html")
+
+
+# Trang danh sách phiếu ("/trang/danh-sach-phieu"): mọi phiếu phát sinh của hệ thống
+@app.get("/trang/danh-sach-phieu")
+def trang_danh_sach_phieu():
+    return FileResponse(THU_MUC_GIAO_DIEN / "danh_sach_phieu.html")
 
 
 # Trang nhập hàng ("/trang/phieu-nhap"): hiển thị trang danh sách phiếu nhập
@@ -364,7 +370,46 @@ def sua_kho(kho_id: int, du_lieu: KhoNhap):
     return k
 
 
-# Xóa cứng kho. Kho mặc định, hoặc kho đã có phiếu nhập, thì trả lỗi 400.
+# Thêm sản phẩm vào danh sách sản phẩm của kho (kho do người dùng thêm). Gửi {"san_pham_ids": [1, 2]}.
+# Kho mặc định luôn có đầy đủ sản phẩm nên trả lỗi 400. Trả về chi tiết kho sau khi thêm.
+class KhoThemSanPhamNhap(BaseModel):
+    san_pham_ids: list[int]
+
+
+@app.post("/kho/{kho_id}/san-pham")
+def them_san_pham_vao_kho(kho_id: int, du_lieu: KhoThemSanPhamNhap):
+    try:
+        kho.them_san_pham_vao_kho(kho_id, du_lieu.san_pham_ids)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return xem_kho(kho_id)
+
+
+# Các sản phẩm của hàng hóa chưa có trong kho (để chọn thêm)
+@app.get("/kho/{kho_id}/san-pham-co-the-them")
+def xem_san_pham_co_the_them(kho_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        ket_qua = kho.cac_san_pham_co_the_them(ket_noi, kho_id)
+    finally:
+        ket_noi.close()
+    if ket_qua is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy kho.")
+    return ket_qua
+
+
+# Bỏ một sản phẩm khỏi kho (không xóa sản phẩm ở hàng hóa). Kho mặc định, hoặc sản phẩm đã có phát sinh
+# trong kho (phiếu nhập, phiếu bán), thì trả lỗi 400.
+@app.delete("/kho/{kho_id}/san-pham/{san_pham_id}")
+def xoa_san_pham_khoi_kho(kho_id: int, san_pham_id: int):
+    try:
+        kho.xoa_san_pham_khoi_kho(kho_id, san_pham_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"da_xoa": san_pham_id}
+
+
+# Xóa cứng kho. Kho mặc định, hoặc kho đã có phiếu nhập hoặc phiếu bán, thì trả lỗi 400.
 @app.delete("/kho/{kho_id}")
 def xoa_kho(kho_id: int):
     try:
@@ -532,6 +577,8 @@ def xem_gia_von():
 # Hình dạng khi thêm hoặc đổi tên một bảng giá
 class BangGiaNhap(BaseModel):
     ten_bang_gia: str = ""
+    # "Tính theo kho": giá vốn trong bảng giá lấy từ kho này. Để trống: thêm mới thì là kho mặc định, sửa thì giữ kho cũ.
+    kho_id: int | None = None
 
 
 # Hình dạng khi đặt giá của một sản phẩm ở một đơn vị.
@@ -586,7 +633,7 @@ def xem_bang_gia(bang_gia_id: int):
 # Thêm bảng giá tự tạo. Trùng tên hoặc thiếu tên thì trả lỗi 400 kèm câu giải thích.
 @app.post("/bang-gia", status_code=201)
 def them_bang_gia(du_lieu: BangGiaNhap):
-    bg = bang_gia.BangGia(ten_bang_gia=du_lieu.ten_bang_gia)
+    bg = bang_gia.BangGia(ten_bang_gia=du_lieu.ten_bang_gia, kho_id=du_lieu.kho_id)
     try:
         bang_gia.luu_bang_gia_moi(bg)
     except ValueError as loi:
@@ -597,7 +644,7 @@ def them_bang_gia(du_lieu: BangGiaNhap):
 # Đổi tên bảng giá tự tạo (hai bảng mặc định không đổi tên được)
 @app.put("/bang-gia/{bang_gia_id}")
 def sua_bang_gia(bang_gia_id: int, du_lieu: BangGiaNhap):
-    bg = bang_gia.BangGia(ten_bang_gia=du_lieu.ten_bang_gia, id=bang_gia_id)
+    bg = bang_gia.BangGia(ten_bang_gia=du_lieu.ten_bang_gia, kho_id=du_lieu.kho_id, id=bang_gia_id)
     try:
         bang_gia.luu_sua_bang_gia(bg)
     except ValueError as loi:
@@ -940,12 +987,12 @@ def tim_san_pham_de_ban(tu_khoa: str = ""):
 # /ban-hang/gia-von?san_pham_ids=1,2,3
 # Trả về {"1": {"gia_von": ..., "goi_y": ...}, ...}; sản phẩm chưa nhập hàng thì hai giá trị để trống (null).
 @app.get("/ban-hang/gia-von")
-def api_gia_von_cho_ban_hang(san_pham_ids: str = ""):
+def api_gia_von_cho_ban_hang(san_pham_ids: str = "", kho_id: int | None = None):
     # Chỉ lấy các id là số, bỏ qua chữ lạ
     cac_id = [int(phan) for phan in (p.strip() for p in san_pham_ids.split(",")) if phan.isdigit()]
     ket_noi = mo_ket_noi()
     try:
-        return phieu_ban.doc_gia_von_cac_san_pham(ket_noi, cac_id)
+        return phieu_ban.doc_gia_von_cac_san_pham(ket_noi, cac_id, kho_id)
     finally:
         ket_noi.close()
 
@@ -972,6 +1019,22 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
         return phieu_ban.xem_truoc_dong_hang(
             ket_noi, du_lieu.phieu_id, cac_dong, du_lieu.cac_khoi_khong_ap_dung, du_lieu.lam_moi_dinh_muc
         )
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    finally:
+        ket_noi.close()
+
+
+# ---------------------------------------------------------------------------
+# Danh sách phiếu (chỉ đọc: gom phiếu nhập và phiếu bán)
+# ---------------------------------------------------------------------------
+
+# /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|ban_si&trang_thai=dat_hang|hoan_thanh|da_huy
+@app.get("/danh-sach-phieu")
+def liet_ke_danh_sach_phieu(tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return danh_sach_phieu.liet_ke_phieu(ket_noi, tu_khoa, loai, trang_thai)
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     finally:
