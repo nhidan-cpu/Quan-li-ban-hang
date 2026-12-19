@@ -188,7 +188,7 @@ kiem_tra("số lượng lẻ 0,5 x 5.000 = 2.500", doc(p3.id)["tong_thanh_toan"]
 # Đơn vị chính chưa có giá bảng giá: phải nhập tay
 phai_bao_loi("đơn vị chính chưa có giá bán lẻ thì phải nhập đơn giá",
              lambda: luu_phieu_ban_moi(PhieuBan(cac_dong=[DongPhieuBan(sp_d.id, 1)]), datetime(2026, 11, 25, 9, 0)),
-             "chưa có giá bán lẻ, hãy nhập đơn giá")
+             "chưa có giá trong bảng giá đã chọn, hãy nhập đơn giá")
 p4 = PhieuBan(cac_dong=[DongPhieuBan(sp_d.id, 2, "", 7000)])
 luu_phieu_ban_moi(p4, datetime(2026, 11, 25, 9, 30))
 d = doc(p4.id)
@@ -209,9 +209,9 @@ def moi(*cac_dong):
 
 
 phai_bao_loi("đơn vị quy đổi chưa có giá bán lẻ thì không bán được", moi(DongPhieuBan(sp_e.id, 1, "lốc")),
-             "chưa có giá bán lẻ hoặc không bán")
+             "chưa có giá trong bảng giá đã chọn hoặc không bán")
 phai_bao_loi("đơn vị quy đổi đã tick không bán thì không bán được", moi(DongPhieuBan(sp_e.id, 1, "thùng")),
-             "chưa có giá bán lẻ hoặc không bán")
+             "chưa có giá trong bảng giá đã chọn hoặc không bán")
 phai_bao_loi("đơn vị không thuộc sản phẩm", moi(DongPhieuBan(sp_e.id, 1, "pallet")), "không có đơn vị")
 phai_bao_loi("một sản phẩm xuất hiện ở hai dòng",
              moi(DongPhieuBan(sp_a.id, 1), DongPhieuBan(sp_a.id, 2)), "mỗi sản phẩm chỉ được một dòng")
@@ -222,11 +222,12 @@ phai_bao_loi("số lượng không phải số", moi(DongPhieuBan(sp_a.id, "abc"
 phai_bao_loi("đơn giá âm", moi(DongPhieuBan(sp_a.id, 1, "", -5)), "không âm")
 phai_bao_loi("đơn giá không phải số", moi(DongPhieuBan(sp_a.id, 1, "", "abc")), "không âm")
 phai_bao_loi("sản phẩm không tồn tại", moi(DongPhieuBan(999, 1)), "không tìm thấy sản phẩm")
-p_si = PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1)])
+phai_bao_loi("không còn lập được phiếu bán sỉ", moi_si := (lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1)]))), "không còn nữa")
+p_si = PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1)])
 luu_phieu_ban_moi(p_si, datetime(2026, 11, 26, 9, 30))
 d_si = doc(p_si.id)
-kiem_tra("phiếu bán sỉ lưu được dòng hàng, không bắt buộc chọn khách; các lần lỗi không làm tốn mã phiếu (BH261126-0001)",
-         p_si.ma_phieu == "BH261126-0001" and d_si["loai_hinh"] == "ban_si" and d_si["so_dong"] == 1
+kiem_tra("phiếu lưu được dòng hàng, không bắt buộc chọn khách; các lần lỗi không làm tốn mã phiếu (BH261126-0001)",
+         p_si.ma_phieu == "BH261126-0001" and d_si["loai_hinh"] == "nguoi_tieu_dung" and d_si["so_dong"] == 1
          and d_si["khach_hang_id"] is None and d_si["ten_khach_hang"] == "")
 kiem_tra("các lần lỗi không để lại phiếu nào: có đúng 6 phiếu", so_phieu() == 6)
 
@@ -239,7 +240,7 @@ kiem_tra("sửa bị lỗi thì các dòng cũ giữ nguyên", doc(p1.id)["so_do
 huy_phieu_ban(p3.id)
 phai_bao_loi("phiếu đã hủy không sửa được dòng hàng",
              lambda: luu_sua_phieu_ban(PhieuBan(id=p3.id, cac_dong=[DongPhieuBan(sp_a.id, 1)])),
-             "chỉ sửa được phiếu ở trạng thái Đặt hàng")
+             "đã hủy, không sửa được")
 
 # ---------------------------------------------------------------- Danh sách phiếu có số dòng và tổng thanh toán
 ket_noi = mo_ket_noi()
@@ -324,6 +325,6 @@ kiem_tra("giá vốn bình quân của B là 8.000 và có gợi ý nhập gần
          and gia_von_cac_sp[sp_b.id]["goi_y"]["ten_nha_cung_cap"] == "Công ty ABC")
 kiem_tra("sản phẩm chưa nhập hàng thì giá vốn và gợi ý để trống",
          gia_von_cac_sp[sp_a.id]["gia_von"] is None and gia_von_cac_sp[sp_a.id]["goi_y"] is None)
-kiem_tra("id không tồn tại cũng trả về mục trống, không báo lỗi", gia_von_cac_sp[999] == {"gia_von": None, "goi_y": None})
+kiem_tra("id không tồn tại cũng trả về mục trống, không báo lỗi", gia_von_cac_sp[999] == {"gia_von": None, "goi_y": None, "ton": 0})
 
 print("\nTất cả kiểm thử đều đạt.")

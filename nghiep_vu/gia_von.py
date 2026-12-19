@@ -62,8 +62,9 @@ def tinh_gia_von(ket_noi, kho_id=None):
 
 def tinh_gia_von_kho(ket_noi, kho_id):
     """Giá vốn của các sản phẩm TRONG MỘT KHO (tính cho 1 đơn vị chính): {id sản phẩm: giá vốn}.
-    Còn tồn thì là giá vốn bình quân = giá trị tồn / số lượng tồn của kho đó (đúng số ở form chi tiết kho).
-    Hết tồn (số lượng tồn = 0) thì giữ giá vốn của lần nhập gần nhất vào kho đó.
+    Còn tồn thì là giá vốn bình quân = tổng giá trị nhập / tổng số lượng nhập của kho đó (bình quân gia quyền
+    các lô nhập; bán hàng chỉ trừ số lượng, không làm đổi giá vốn bình quân - đúng số ở form chi tiết kho).
+    Hết tồn (số lượng tồn <= 0) thì giữ giá vốn của lần nhập gần nhất vào kho đó.
     Sản phẩm chưa từng nhập vào kho này thì không có trong kết quả."""
     # Import ở đây để tránh vòng lặp import giữa các file
     from nghiep_vu.ton_kho import tinh_ton_kho
@@ -75,7 +76,7 @@ def tinh_gia_von_kho(ket_noi, kho_id):
     for san_pham_id in so_luong_nhap:
         so_luong_ton = ton.get(san_pham_id, 0)
         if so_luong_ton > 0:
-            ket_qua[san_pham_id] = gia_tri[san_pham_id] / so_luong_ton
+            ket_qua[san_pham_id] = gia_tri[san_pham_id] / so_luong_nhap[san_pham_id]
         elif san_pham_id in gan_nhat:
             ket_qua[san_pham_id] = gan_nhat[san_pham_id]["gia_sau_chiet_khau"]
     return ket_qua

@@ -344,6 +344,15 @@ def tao_bang():
         )
 
 
+    # Bảng giá của phiếu bán: giá các dòng hàng lấy từ bảng giá này (phiếu cũ thuộc bảng giá bán lẻ mặc định).
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "bang_gia_id" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN bang_gia_id INTEGER REFERENCES bang_gia(id)")
+    ket_noi.execute(
+        """UPDATE phieu_ban SET bang_gia_id = (SELECT id FROM bang_gia WHERE ma_mac_dinh = 'ban_le')
+           WHERE bang_gia_id IS NULL"""
+    )
+
     # Kho của phiếu bán. Phiếu bán cho người tiêu dùng chọn MỘT kho chung cho cả phiếu (phieu_ban.kho_id);
     # phiếu bán sỉ chọn kho theo từng dòng hàng (phieu_ban.kho_id để trống). Mỗi dòng hàng luôn lưu kho của nó
     # (chi_tiet_phieu_ban.kho_id), với phiếu lẻ là kho chung của phiếu. Dữ liệu cũ thuộc kho mặc định.

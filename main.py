@@ -52,11 +52,6 @@ def trang_phieu_ban():
     return FileResponse(THU_MUC_GIAO_DIEN / "phieu_ban.html")
 
 
-@app.get("/trang/phieu-ban-si")
-def trang_phieu_ban_si():
-    return FileResponse(THU_MUC_GIAO_DIEN / "phieu_ban_si.html")
-
-
 # Trang đối tác ("/trang/doi-tac"): danh sách đối tác có hai tab Nhà cung cấp và Khách hàng.
 # Mở bằng /trang/doi-tac?tab=nha-cung-cap hoặc ?tab=khach-hang để chọn sẵn tab
 @app.get("/trang/doi-tac")
@@ -868,8 +863,6 @@ class DongPhieuBanNhap(BaseModel):
     don_gia: float | None = None
     # true là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
     lam_moi_gia: bool = False
-    # Kho xuất của dòng: chỉ dùng cho phiếu bán sỉ (null là kho mặc định). Phiếu bán lẻ không gửi kho ở dòng.
-    kho_id: int | None = None
 
 # Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
 # Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
@@ -877,11 +870,22 @@ class PhieuBanNhap(BaseModel):
     khach_hang_id: int | None = None
     ghi_chu: str = ""
 
-    # Kho chung của phiếu: chỉ dùng cho phiếu bán cho người tiêu dùng (null là kho mặc định; khi sửa là giữ kho cũ).
-    # Phiếu bán sỉ chọn kho theo từng dòng hàng nên không gửi kho ở đây.
+    # Kho chung của phiếu (null là kho mặc định; khi sửa là giữ kho cũ)
     kho_id: int | None = None
 
-    # Loại hình chọn lúc tạo phiếu: "nguoi_tieu_dung" hoặc "ban_si". Khi sửa phiếu, loại hình được bỏ qua (không đổi).
+    # Bảng giá của phiếu: giá các dòng lấy từ bảng này (null là bảng giá bán lẻ mặc định; khi sửa là giữ bảng cũ).
+    # Chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá.
+    bang_gia_id: int | None = None
+
+    # Ngày giờ của phiếu, sửa được: "2026-12-19 11:30" hoặc "2026-12-19T11:30". Trống: phiếu mới lấy giờ hiện tại,
+    # khi sửa giữ ngày giờ cũ.
+    ngay_gio: str = ""
+
+    # Trạng thái sau khi lưu: "dat_hang" hoặc "hoan_thanh". Trống: phiếu mới là Đặt hàng, khi sửa giữ trạng thái cũ.
+    # Phiếu đang Hoàn thành muốn sửa thì gửi "dat_hang" (mở lại và sửa trong cùng lần lưu).
+    trang_thai: str | None = None
+
+    # Loại hình: chỉ còn "nguoi_tieu_dung" (đã bỏ phiếu bán sỉ), gửi giá trị khác sẽ báo lỗi
     loai_hinh: str = "nguoi_tieu_dung"
 
     # Danh sách dòng hàng. Không gửi (null) là giữ nguyên dòng hàng đã lưu; gửi danh sách (kể cả rỗng)
@@ -906,7 +910,7 @@ def tao_cac_dong_tu_du_lieu(du_lieu):
     if du_lieu.cac_dong is None:
         return None
     return [
-        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia, d.kho_id)
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
         for d in du_lieu.cac_dong
     ]
 
@@ -937,7 +941,8 @@ def xem_phieu_ban(phieu_id: int):
 def them_phieu_ban(du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
-        kho_id=du_lieu.kho_id, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+        kho_id=du_lieu.kho_id, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+        trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
     try:
@@ -947,12 +952,14 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
     return doc_phieu_ban_de_tra_ve(phieu.id)
 
 
-# Sửa khách hàng và ghi chú của phiếu bán (chỉ khi phiếu đang Đặt hàng)
+# Sửa phiếu bán: ngày giờ, khách hàng, ghi chú, kho, bảng giá, dòng hàng (chỉ khi phiếu đang Đặt hàng; phiếu
+# Hoàn thành thì gửi trang_thai = "dat_hang" để mở lại và sửa). Gửi trang_thai = "hoan_thanh" để lưu xong hoàn thành luôn.
 @app.put("/phieu-ban/{phieu_id}")
 def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
-        kho_id=du_lieu.kho_id, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+        kho_id=du_lieu.kho_id, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+        trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
     try:
@@ -960,6 +967,19 @@ def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     return doc_phieu_ban_de_tra_ve(phieu_id)
+
+
+# Đổi trạng thái phiếu bán không kèm sửa nội dung: {"trang_thai": "hoan_thanh" | "dat_hang" | "da_huy"}.
+# Đặt hàng sang Hoàn thành hoặc Hủy; Hoàn thành mở lại về Đặt hàng; Đã hủy là cuối.
+class DoiTrangThaiNhap(BaseModel):
+    trang_thai: str
+
+@app.post("/phieu-ban/{phieu_id}/trang-thai")
+def api_doi_trang_thai_phieu_ban(phieu_id: int, du_lieu: DoiTrangThaiNhap):
+    try:
+        return phieu_ban.doi_trang_thai_phieu_ban(phieu_id, du_lieu.trang_thai)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
 
 
 # Hủy phiếu bán (chỉ khi đang Đặt hàng). Phiếu không bị xóa thật, vẫn nằm trong danh sách với trạng thái Đã hủy.
@@ -975,10 +995,12 @@ def api_huy_phieu_ban(phieu_id: int):
 # Gõ tên hoặc mã (mã sản phẩm hoặc mã đơn vị quy đổi); khớp đúng nguyên mã (quét máy) thì xếp lên đầu.
 # Chỉ lấy sản phẩm đang bán. Mỗi sản phẩm kèm các đơn vị bán được và giá bán lẻ hiện tại của từng đơn vị.
 @app.get("/ban-hang/tim-san-pham")
-def tim_san_pham_de_ban(tu_khoa: str = ""):
+def tim_san_pham_de_ban(tu_khoa: str = "", bang_gia_id: int | None = None):
     ket_noi = mo_ket_noi()
     try:
-        return phieu_ban.tim_san_pham_de_ban(ket_noi, tu_khoa)
+        return phieu_ban.tim_san_pham_de_ban(ket_noi, tu_khoa, bang_gia_id=bang_gia_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
     finally:
         ket_noi.close()
 
@@ -1004,6 +1026,8 @@ class TinhDongHangNhap(BaseModel):
     cac_dong: list[DongPhieuBanNhap] = []
     cac_khoi_khong_ap_dung: list[int] | None = None
     lam_moi_dinh_muc: bool = False
+    # Bảng giá đang chọn trên form (trống: bảng của phiếu đang sửa, hoặc bảng giá bán lẻ mặc định nếu phiếu mới)
+    bang_gia_id: int | None = None
 
 
 # Tính thử các dòng hàng: giá sau giảm định mức, thành tiền, các khối định mức và tổng thanh toán,
@@ -1017,7 +1041,8 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
     ket_noi = mo_ket_noi()
     try:
         return phieu_ban.xem_truoc_dong_hang(
-            ket_noi, du_lieu.phieu_id, cac_dong, du_lieu.cac_khoi_khong_ap_dung, du_lieu.lam_moi_dinh_muc
+            ket_noi, du_lieu.phieu_id, cac_dong, du_lieu.cac_khoi_khong_ap_dung, du_lieu.lam_moi_dinh_muc,
+            du_lieu.bang_gia_id,
         )
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
@@ -1029,7 +1054,7 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
 # Danh sách phiếu (chỉ đọc: gom phiếu nhập và phiếu bán)
 # ---------------------------------------------------------------------------
 
-# /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|ban_si&trang_thai=dat_hang|hoan_thanh|da_huy
+# /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le&trang_thai=dat_hang|hoan_thanh|da_huy
 @app.get("/danh-sach-phieu")
 def liet_ke_danh_sach_phieu(tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
     ket_noi = mo_ket_noi()

@@ -1,0 +1,123 @@
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index 0b701c5..eb71c0c 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -608,7 +608,7 @@
+     // Tạo một dòng hàng từ sản phẩm do máy chủ trả về. khoiTao: giá trị có sẵn khi mở lại hóa đơn đã lưu
+     function taoDongTuSanPham(sp, tenDonVi, khoiTao) {
+       const dong = {
+-        sanPhamId: sp.san_pham_id, ma: sp.ma_san_pham, ten: sp.ten_san_pham, donViChinh: sp.don_vi_chinh, ton: sp.ton, goiY: null,
++        sanPhamId: sp.san_pham_id, ma: sp.ma_san_pham, ten: sp.ten_san_pham, donViChinh: sp.don_vi_chinh, ton: sp.ton, goiY: null, khongBan: sp.cac_don_vi_khong_ban || [],
+         cacDonVi: sp.cac_don_vi.map((dv) => ({ ten: dv.ten_don_vi, laChinh: dv.la_don_vi_chinh, heSo: dv.he_so_quy_doi, gia: dv.gia_theo_bang })),
+         tenDonVi, soLuong: 1, donGia: null, giaTay: false, ckKieu: "phan_tram", ckGiaTri: 0, ghiChu: "", thanhTien: 0, dom: {},
+       };
+@@ -618,6 +618,23 @@
+       return dong;
+     }
+ 
++    // Đổ các đơn vị vào ô chọn đơn vị: đơn vị bán được chọn được; đơn vị quy đổi chưa có giá trong bảng giá đang
++    // chọn (hoặc đã tick không bán) vẫn hiện nhưng mờ, kèm lý do, để người dùng biết đơn vị có tồn tại.
++    function napDonViChoO(dong, oChon) {
++      oChon.innerHTML = "";
++      for (const dv of dong.cacDonVi) {
++        const op = tao("option", null, `${dv.ten} (${dv.laChinh ? "chính" : "quy đổi"})`);
++        op.value = dv.ten;
++        oChon.appendChild(op);
++      }
++      for (const dv of dong.khongBan || []) {
++        const op = tao("option", null, `${dv.ten_don_vi} (${dv.ly_do} trong bảng giá này)`);
++        op.value = dv.ten_don_vi; op.disabled = true;
++        oChon.appendChild(op);
++      }
++      oChon.value = dong.tenDonVi;
++    }
++
+     function heSoCuaDong(dong) { return dong.cacDonVi.find((d) => d.ten === dong.tenDonVi).heSo; }
+ 
+     // Thêm một sản phẩm vào hóa đơn. Mỗi sản phẩm chỉ một dòng: đã có thì cộng thêm 1 vào số lượng
+@@ -753,12 +770,7 @@
+       oMa.appendChild(dongMa);
+       d.oDvt = tao("select", "o-dvt");
+       d.oDvt.setAttribute("aria-label", "Đơn vị tính của " + dong.ten);
+-      for (const dv of dong.cacDonVi) {
+-        const op = tao("option", null, `${dv.ten} (${dv.laChinh ? "chính" : "quy đổi"})`);
+-        op.value = dv.ten;
+-        d.oDvt.appendChild(op);
+-      }
+-      d.oDvt.value = dong.tenDonVi;
++      napDonViChoO(dong, d.oDvt);
+       d.oDvt.addEventListener("change", () => {
+         // Đổi đơn vị thì lấy giá của đơn vị mới trong bảng giá
+         dong.tenDonVi = d.oDvt.value;
+@@ -1172,13 +1184,8 @@
+           const spMoi = sanPhamTuMayChu(sp, moi);
+           dong.cacDonVi = spMoi.cac_don_vi.map((dv) => ({ ten: dv.ten_don_vi, laChinh: dv.la_don_vi_chinh, heSo: dv.he_so_quy_doi, gia: dv.gia_theo_bang }));
+           if (!dong.cacDonVi.some((dv) => dv.ten === dong.tenDonVi)) dong.tenDonVi = dong.donViChinh;
+-          dong.dom.oDvt.innerHTML = "";
+-          for (const dv of dong.cacDonVi) {
+-            const op = tao("option", null, `${dv.ten} (${dv.laChinh ? "chính" : "quy đổi"})`);
+-            op.value = dv.ten;
+-            dong.dom.oDvt.appendChild(op);
+-          }
+-          dong.dom.oDvt.value = dong.tenDonVi;
++          dong.khongBan = spMoi.cac_don_vi_khong_ban || [];
++          napDonViChoO(dong, dong.dom.oDvt);
+         }
+       } catch (loi) {
+         $("o-bang-gia").value = cu;
+diff --git a/kiem_thu_phieu_ban_bang_gia.py b/kiem_thu_phieu_ban_bang_gia.py
+index 9216b95..805d406 100644
+--- a/kiem_thu_phieu_ban_bang_gia.py
++++ b/kiem_thu_phieu_ban_bang_gia.py
+@@ -142,6 +142,18 @@ phai_bao_loi("bảng giá không tồn tại", lambda: luu_phieu_ban_moi(PhieuBa
+ kq = tim_san_pham_de_ban(mo_ket_noi(), "Hàng A", bang_gia_id=bg_si.id)
+ kiem_tra("tìm sản phẩm trả giá của bảng đã chọn", kq and kq[0]["gia_ban"] == 8000 if "gia_ban" in (kq[0] if kq else {}) else bool(kq))
+ 
++# Đơn vị quy đổi chưa bán được vẫn được báo kèm lý do (form hiện mờ)
++kq = tim_san_pham_de_ban(mo_ket_noi(), "Hàng A", bang_gia_id=NIEM_YET)
++kiem_tra("bảng niêm yết chưa có giá thùng: không nằm trong đơn vị bán được nhưng có kèm lý do",
++         [d["ten_don_vi"] for d in kq[0]["cac_don_vi"]] == ["chai"]
++         and kq[0]["cac_don_vi_khong_ban"] == [{"ten_don_vi": "thùng", "he_so_quy_doi": 12, "ly_do": "chưa có giá"}])
++dat_gia_don_vi(NIEM_YET, sp_a.id, "thùng", None, khong_ban=True)
++kq = tim_san_pham_de_ban(mo_ket_noi(), "Hàng A", bang_gia_id=NIEM_YET)
++kiem_tra("tick không bán thì lý do là 'không bán'", kq[0]["cac_don_vi_khong_ban"][0]["ly_do"] == "không bán")
++kq = tim_san_pham_de_ban(mo_ket_noi(), "Hàng A", bang_gia_id=BAN_LE)
++kiem_tra("bảng bán lẻ đã có giá thùng: đủ 2 đơn vị, không có đơn vị bị loại",
++         len(kq[0]["cac_don_vi"]) == 2 and kq[0]["cac_don_vi_khong_ban"] == [])
++
+ # ---------------------------------------------------------------- Định mức chỉ cho bảng giá bán lẻ mặc định
+ cd = [DongPhieuBan(sp_a.id, 3), DongPhieuBan(sp_b.id, 3)]   # gộp 6: đủ mức
+ r = xt(cd, BAN_LE)
+diff --git a/nghiep_vu/phieu_ban.py b/nghiep_vu/phieu_ban.py
+index 9760d3d..bcc0da7 100644
+--- a/nghiep_vu/phieu_ban.py
++++ b/nghiep_vu/phieu_ban.py
+@@ -878,6 +878,8 @@ def tim_san_pham_de_ban(ket_noi, tu_khoa, so_ket_qua_toi_da=20, bang_gia_id=None
+             "ten_don_vi": sp["don_vi_tinh_chinh"], "la_don_vi_chinh": True, "he_so_quy_doi": 1,
+             "gia": bang_gia.get((sp["id"], ""), (None, False))[0],
+         }]
++        # Đơn vị quy đổi chưa bán được: kèm lý do để form hiện mờ và giải thích (chưa có giá / đã tick không bán)
++        cac_don_vi_khong_ban = []
+         for dv in don_vi_quy_doi.get(sp["id"], []):
+             gia, khong_ban = bang_gia.get((sp["id"], dv["ten_don_vi"]), (None, False))
+             if gia is not None and not khong_ban:
+@@ -885,6 +887,11 @@ def tim_san_pham_de_ban(ket_noi, tu_khoa, so_ket_qua_toi_da=20, bang_gia_id=None
+                     "ten_don_vi": dv["ten_don_vi"], "la_don_vi_chinh": False,
+                     "he_so_quy_doi": dv["he_so_quy_doi"], "gia": gia,
+                 })
++            else:
++                cac_don_vi_khong_ban.append({
++                    "ten_don_vi": dv["ten_don_vi"], "he_so_quy_doi": dv["he_so_quy_doi"],
++                    "ly_do": "không bán" if khong_ban else "chưa có giá",
++                })
+         ket_qua.append({
+             "san_pham_id": sp["id"],
+             "ma_san_pham": (ma_san_pham.get(sp["id"]) or [""])[0],
+@@ -892,6 +899,7 @@ def tim_san_pham_de_ban(ket_noi, tu_khoa, so_ket_qua_toi_da=20, bang_gia_id=None
+             "don_vi_chinh": sp["don_vi_tinh_chinh"],
+             "khop_ma_chinh_xac": khop_chinh_xac,
+             "cac_don_vi": cac_don_vi,
++            "cac_don_vi_khong_ban": cac_don_vi_khong_ban,
+         })
+ 
+     # Khớp đúng nguyên mã lên đầu, rồi xếp theo tên

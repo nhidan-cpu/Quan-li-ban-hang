@@ -1,12 +1,15 @@
 """Tồn kho. Tồn không lưu thành một số riêng mà được tính từ các phiếu, nên không bao giờ lệch.
-Hiện tại chỉ có phiếu nhập; khi làm bán hàng sẽ trừ thêm phần xuất ở file này.
-Mỗi phiếu nhập thuộc một kho; truyền kho_id để chỉ tính tồn của kho đó, không truyền thì tính tất cả các kho."""
+Tồn = tổng nhập (phiếu nhập Hoàn thành) trừ tổng bán (phiếu bán Hoàn thành), theo đơn vị chính.
+Phiếu Đặt hàng hoặc Đã hủy không ảnh hưởng tồn; mở lại phiếu Hoàn thành thì tồn tự trả về. Bán nhiều hơn tồn thì tồn âm
+(đang cho phép; sau này sẽ có tùy chọn chặn trong phần Cài đặt).
+Mỗi phiếu thuộc một kho; truyền kho_id để chỉ tính tồn của kho đó, không truyền thì tính tất cả các kho."""
 
 
 def tinh_ton_kho(ket_noi, kho_id=None):
     """Trả về dict {id sản phẩm: số lượng tồn tính theo đơn vị chính}.
-    Chỉ tính các phiếu nhập đang ở trạng thái hoàn thành. kho_id: chỉ tính phiếu của kho này (None là mọi kho).
-    Sản phẩm chưa có phiếu hoàn thành nào thì không có trong dict."""
+    Chỉ tính các phiếu đang ở trạng thái hoàn thành (nhập cộng, bán trừ). kho_id: chỉ tính phiếu của kho này
+    (None là mọi kho). Sản phẩm chưa có phiếu hoàn thành nào thì không có trong dict."""
+    ton = {}
     cac_dong = ket_noi.execute(
         """SELECT chi_tiet_phieu_nhap.san_pham_id,
                   SUM(chi_tiet_phieu_nhap.so_luong * chi_tiet_phieu_nhap.he_so_quy_doi) AS ton
@@ -17,8 +20,24 @@ def tinh_ton_kho(ket_noi, kho_id=None):
            GROUP BY chi_tiet_phieu_nhap.san_pham_id""",
         (kho_id, kho_id),
     ).fetchall()
+    for dong in cac_dong:
+        ton[dong["san_pham_id"]] = dong["ton"]
+
+    # Phần bán: số lượng x hệ số quy đổi của dòng đã chụp lúc bán; kho lấy theo dòng, không có thì theo phiếu
+    cac_dong_ban = ket_noi.execute(
+        """SELECT c.san_pham_id, SUM(c.so_luong * c.he_so_quy_doi) AS ban
+           FROM chi_tiet_phieu_ban c
+           JOIN phieu_ban p ON p.id = c.phieu_ban_id
+           WHERE p.trang_thai = 'hoan_thanh'
+             AND (? IS NULL OR COALESCE(c.kho_id, p.kho_id) = ?)
+           GROUP BY c.san_pham_id""",
+        (kho_id, kho_id),
+    ).fetchall()
+    for dong in cac_dong_ban:
+        ton[dong["san_pham_id"]] = ton.get(dong["san_pham_id"], 0) - dong["ban"]
+
     # round(..., 6) bỏ sai số rất nhỏ của số thập phân
-    return {dong["san_pham_id"]: round(dong["ton"], 6) for dong in cac_dong}
+    return {san_pham_id: round(so, 6) for san_pham_id, so in ton.items()}
 
 
 def ton_cua_san_pham(ket_noi, san_pham_id, kho_id=None):

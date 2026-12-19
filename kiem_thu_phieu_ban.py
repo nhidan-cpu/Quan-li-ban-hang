@@ -113,11 +113,14 @@ kiem_tra("ghi chú được bỏ khoảng trắng thừa ở hai đầu", doc(p5
 kiem_tra("các lần lỗi không để lại phiếu nào: có đúng 5 phiếu", len(tim()) == 5)
 
 # ---------------------------------------------------------------- Loại hình
-p6 = PhieuBan(kh_b.id, "đơn sỉ", loai_hinh="ban_si")
+p6 = PhieuBan(kh_b.id, "đơn sỉ cũ")
 luu_phieu_ban_moi(p6, datetime(2026, 11, 26, 9, 0))
+chay_sql("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = ?", (p6.id,))   # giả lập dữ liệu cũ
 d = doc(p6.id)
-kiem_tra("phiếu bán sỉ: ghi 'Bán sỉ', mã BH261126-0001",
-         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ")
+kiem_tra("phiếu sỉ cũ vẫn đọc được: ghi 'Bán sỉ (phiếu cũ)', mã BH261126-0001",
+         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ (phiếu cũ)")
+phai_bao_loi("không lập mới được phiếu bán sỉ",
+             lambda: luu_phieu_ban_moi(PhieuBan(None, "", "ban_si"), datetime(2026, 11, 26, 9, 5)), "không còn nữa")
 phai_bao_loi("loại hình không hợp lệ thì báo lỗi",
              lambda: luu_phieu_ban_moi(PhieuBan(None, "", "abc"), datetime(2026, 11, 26, 10, 0)), "Loại hình")
 kiem_tra("lỗi loại hình không để lại phiếu nào: có đúng 6 phiếu", len(tim()) == 6)
@@ -141,8 +144,8 @@ kiem_tra("sửa: bỏ trống khách hàng thì mã và tên khách để trốn
          d["khach_hang_id"] is None and d["ten_khach_hang"] == "" and d["ma_khach_hang"] == "")
 luu_sua_phieu_ban(PhieuBan(kh_b.id, "sửa ghi chú sỉ", "nguoi_tieu_dung", id=p6.id))
 d = doc(p6.id)
-kiem_tra("loại hình không đổi được khi sửa: phiếu sỉ vẫn là Bán sỉ dù gửi loại hình khác",
-         d["loai_hinh"] == "ban_si" and d["ghi_chu"] == "sửa ghi chú sỉ")
+kiem_tra("sửa phiếu sỉ cũ thì thành phiếu bán thông thường",
+         d["loai_hinh"] == "nguoi_tieu_dung" and d["ghi_chu"] == "sửa ghi chú sỉ")
 phai_bao_loi("sửa phiếu không tồn tại", lambda: luu_sua_phieu_ban(PhieuBan(None, id=999)), "Không tìm thấy phiếu bán")
 phai_bao_loi("sửa phiếu chưa lưu (chưa có id)", lambda: luu_sua_phieu_ban(PhieuBan(None)), "chưa được lưu")
 
@@ -151,10 +154,10 @@ da_huy = huy_phieu_ban(p2.id)
 kiem_tra("hủy phiếu đặt hàng: trạng thái Đã hủy", da_huy["trang_thai"] == "da_huy" and da_huy["ten_trang_thai"] == "Đã hủy")
 kiem_tra("phiếu đã hủy vẫn còn trong danh sách (không bị xóa thật)", "BH241126-0002" in tim())
 phai_bao_loi("phiếu đã hủy không sửa được", lambda: luu_sua_phieu_ban(PhieuBan(kh_a.id, "thử", id=p2.id)),
-             "chỉ sửa được phiếu ở trạng thái Đặt hàng")
+             "đã hủy, không sửa được")
 phai_bao_loi("phiếu đã hủy là trạng thái cuối, không hủy lại được", lambda: huy_phieu_ban(p2.id), "không thể chuyển")
-phai_bao_loi("phần này chưa có Hoàn thành: phiếu đặt hàng chưa chuyển sang hoàn thành được",
-             lambda: doi_trang_thai_phieu_ban(p3.id, "hoan_thanh"), "không thể chuyển")
+phai_bao_loi("phiếu chưa có dòng hàng thì chưa hoàn thành được",
+             lambda: doi_trang_thai_phieu_ban(p3.id, "hoan_thanh"), "chưa có dòng hàng")
 phai_bao_loi("hủy phiếu không tồn tại", lambda: huy_phieu_ban(999), "Không tìm thấy phiếu bán")
 kiem_tra("hủy không ảnh hưởng các phiếu khác", doc(p3.id)["trang_thai"] == "dat_hang")
 
@@ -169,8 +172,8 @@ kiem_tra("tìm theo tên khách, không phân biệt hoa thường",
 kiem_tra("tìm theo mã khách hàng", tim("kha01") == ["BH251126-0001", "BH241126-0004", "BH241126-0002"])
 kiem_tra("tìm theo ghi chú", tim("giao sáng") == ["BH241126-0004"])
 kiem_tra("tìm 'người tiêu dùng' ra các phiếu có loại hình bán cho người tiêu dùng",
-         tim("NGƯỜI TIÊU DÙNG") == ["BH251126-0001", "BH241126-0004", "BH241126-0003", "BH241126-0002", "BH241126-0001"])
-kiem_tra("tìm 'bán sỉ' ra phiếu bán sỉ", tim("bán sỉ") == ["BH261126-0001"])
+         tim("NGƯỜI TIÊU DÙNG") == ["BH261126-0001", "BH251126-0001", "BH241126-0004", "BH241126-0003", "BH241126-0002", "BH241126-0001"])
+kiem_tra("phiếu sỉ cũ đã sửa thì thành phiếu thường, tìm 'bán sỉ' không còn ra", tim("bán sỉ") == [])
 kiem_tra("tìm theo tên khách của phiếu sỉ", tim("khách b") == ["BH261126-0001"])
 kiem_tra("tìm không khớp thì ra danh sách rỗng", tim("không có gì") == [])
 

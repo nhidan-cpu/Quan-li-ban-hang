@@ -85,9 +85,6 @@ le_rong = PhieuBan(kho_id=k_q7.id)
 luu_phieu_ban_moi(le_rong)
 kiem_tra("phiếu lẻ chưa có dòng hàng vẫn ghi kho", doc(le_rong.id)["kho_id"] == k_q7.id)
 
-phai_bao_loi("phiếu lẻ: dòng tự chọn kho bị chặn",
-             lambda: luu_phieu_ban_moi(PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=k_q1.id)])),
-             "chọn một kho chung cho cả phiếu")
 phai_bao_loi("phiếu lẻ: kho không tồn tại bị chặn",
              lambda: luu_phieu_ban_moi(PhieuBan(kho_id=999, cac_dong=[DongPhieuBan(sp_a.id, 1)])), "Không tìm thấy kho")
 
@@ -102,52 +99,12 @@ kiem_tra("đổi kho mà không gửi dòng hàng: các dòng đã lưu cũng ch
          doc(le2.id)["kho_id"] == k_q1.id and set(kho_cac_dong(le2.id).values()) == {k_q1.id})
 luu_sua_phieu_ban(PhieuBan(id=le2.id, ghi_chu="chỉ đổi ghi chú"))
 kiem_tra("sửa ghi chú không đụng đến kho", doc(le2.id)["kho_id"] == k_q1.id and doc(le2.id)["ghi_chu"] == "chỉ đổi ghi chú")
-phai_bao_loi("sửa phiếu lẻ: dòng tự chọn kho bị chặn",
-             lambda: luu_sua_phieu_ban(PhieuBan(id=le2.id, cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=k_q7.id)])),
-             "chọn một kho chung cho cả phiếu")
 kiem_tra("lỗi thì phiếu giữ nguyên", doc(le2.id)["kho_id"] == k_q1.id and set(kho_cac_dong(le2.id).values()) == {k_q1.id})
-
-# ================================================================ BÁN SỈ: kho theo từng dòng
-si1 = PhieuBan(loai_hinh="ban_si", cac_dong=[
-    DongPhieuBan(sp_a.id, 5, kho_id=k_q1.id), DongPhieuBan(sp_b.id, 5, kho_id=k_q7.id), DongPhieuBan(sp_c.id, 5)])
-luu_phieu_ban_moi(si1)
-d = doc(si1.id)
-kiem_tra("phiếu sỉ: mỗi dòng một kho (dòng không chọn là kho mặc định)",
-         kho_cac_dong(si1.id) == {sp_a.id: k_q1.id, sp_b.id: k_q7.id, sp_c.id: KHO_MAC_DINH})
-kiem_tra("phiếu sỉ không có kho chung (kho_id của phiếu để trống)", d["kho_id"] is None and d["ten_kho"] == "")
-kiem_tra("đọc dòng hàng sỉ có tên kho",
-         [x["ten_kho"] for x in d["cac_dong"]] == ["Chi nhánh Q1", "Chi nhánh Q7", "Kho chính"])
-phai_bao_loi("phiếu sỉ: điền kho chung cho cả phiếu bị chặn",
-             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", kho_id=k_q1.id)),
-             "chọn kho theo từng dòng hàng")
-phai_bao_loi("phiếu sỉ: kho không tồn tại ở dòng bị chặn",
-             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=999)])),
-             "Không tìm thấy kho")
-so_truoc = so_phieu()
-phai_bao_loi("phiếu sỉ: một dòng lỗi thì không lưu gì",
-             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[
-                 DongPhieuBan(sp_a.id, 1, kho_id=k_q1.id), DongPhieuBan(sp_b.id, 1, kho_id=999)])), "Không tìm thấy kho")
-kiem_tra("không có phiếu nào bị lưu dở", so_phieu() == so_truoc)
-
-# Sửa phiếu sỉ: đổi kho từng dòng
-luu_sua_phieu_ban(PhieuBan(id=si1.id, cac_dong=[
-    DongPhieuBan(sp_a.id, 5, kho_id=k_q7.id), DongPhieuBan(sp_b.id, 5, kho_id=k_q7.id)]))
-kiem_tra("sửa phiếu sỉ: đổi kho từng dòng, bỏ dòng C", kho_cac_dong(si1.id) == {sp_a.id: k_q7.id, sp_b.id: k_q7.id})
-phai_bao_loi("sửa phiếu sỉ: điền kho chung bị chặn",
-             lambda: luu_sua_phieu_ban(PhieuBan(id=si1.id, kho_id=k_q1.id)), "chọn kho theo từng dòng hàng")
-luu_sua_phieu_ban(PhieuBan(id=si1.id, ghi_chu="đổi ghi chú"))
-kiem_tra("sửa phiếu sỉ không gửi dòng: kho các dòng giữ nguyên", kho_cac_dong(si1.id) == {sp_a.id: k_q7.id, sp_b.id: k_q7.id})
 
 # ================================================================ Kho ngừng hoạt động
 luu_sua_kho(Kho("Chi nhánh Q7", ma_kho=k_q7.ma_kho, trang_thai="ngung_hoat_dong", id=k_q7.id))
 phai_bao_loi("kho ngừng hoạt động không nhận phiếu lẻ mới",
              lambda: luu_phieu_ban_moi(PhieuBan(kho_id=k_q7.id)), "đã ngừng hoạt động")
-phai_bao_loi("kho ngừng hoạt động không nhận dòng sỉ mới",
-             lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1, kho_id=k_q7.id)])),
-             "đã ngừng hoạt động")
-luu_sua_phieu_ban(PhieuBan(id=si1.id, cac_dong=[
-    DongPhieuBan(sp_a.id, 7, kho_id=k_q7.id), DongPhieuBan(sp_b.id, 5, kho_id=k_q7.id)]))
-kiem_tra("phiếu sỉ cũ giữ nguyên kho đã ngừng vẫn sửa được", kho_cac_dong(si1.id) == {sp_a.id: k_q7.id, sp_b.id: k_q7.id})
 luu_sua_phieu_ban(PhieuBan(id=le2.id, kho_id=k_q1.id, ghi_chu="x"))
 luu_sua_kho(Kho("Chi nhánh Q1", ma_kho=k_q1.ma_kho, trang_thai="ngung_hoat_dong", id=k_q1.id))
 luu_sua_phieu_ban(PhieuBan(id=le2.id, ghi_chu="giữ Q1 đã ngừng"))
@@ -159,13 +116,11 @@ phai_bao_loi("nhưng đổi sang kho đã ngừng thì bị chặn",
 ket_noi = mo_ket_noi()
 kq = xem_truoc_dong_hang(ket_noi, None, [DongPhieuBan(sp_a.id, 2)])
 ket_noi.close()
-kiem_tra("tính thử giá vẫn chạy như cũ (không cần kho)", kq["tong_thanh_toan"] == 2000 and kq["cac_dong"][0]["kho_id"] is None)
+kiem_tra("tính thử giá vẫn chạy như cũ (không cần kho)", kq["tong_thanh_toan"] == 2000)
 
 # ================================================================ Xóa kho đã có phiếu bán
 from nghiep_vu.kho import xoa_kho
-phai_bao_loi("kho đã có phiếu bán sỉ không xóa được",
-             lambda: xoa_kho(k_q7.id), "Không thể xóa dữ liệu đã phát sinh.")
-phai_bao_loi("kho đã có phiếu bán lẻ không xóa được",
+phai_bao_loi("kho đã có phiếu bán không xóa được",
              lambda: xoa_kho(k_q1.id), "Không thể xóa dữ liệu đã phát sinh.")
 
 # ================================================================ Dữ liệu cũ: phiếu bán chưa có kho

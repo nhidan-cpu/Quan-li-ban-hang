@@ -37,15 +37,20 @@ luu_san_pham_moi(sp)
 pn = PhieuNhap(ncc.id, [DongPhieuNhap(sp.id, 10, "chai", don_gia=5000)])
 luu_phieu_moi(pn)
 luu_phieu_ban_moi(PhieuBan())
-luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si"))
+luu_phieu_ban_moi(PhieuBan())
+# phiếu bán sỉ cũ (dữ liệu từ trước khi bỏ phiếu bán sỉ) vẫn hiện, như phiếu bán lẻ
+_kn = mo_ket_noi()
+_kn.execute("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = (SELECT MAX(id) FROM phieu_ban)")
+_kn.commit()
+_kn.close()
 
 tat_ca = ds()
-kiem_tra("gom đủ 3 phiếu (1 nhập, 1 bán lẻ, 1 bán sỉ)",
-         sorted(p["loai"] for p in tat_ca) == ["ban_le", "ban_si", "nhap_hang"])
+kiem_tra("gom đủ 3 phiếu (1 nhập, 2 bán; phiếu sỉ cũ hiện như bán lẻ)",
+         sorted(p["loai"] for p in tat_ca) == ["ban_le", "ban_le", "nhap_hang"])
 nhap = ds(loai="nhap_hang")
 kiem_tra("lọc loại nhập hàng", len(nhap) == 1 and nhap[0]["doi_tac"] == "Công ty ABC"
          and nhap[0]["thanh_tien"] == 50000 and nhap[0]["so_dong"] == 1 and nhap[0]["ten_loai"] == "Nhập hàng")
-kiem_tra("lọc bán lẻ và bán sỉ riêng", len(ds(loai="ban_le")) == 1 and len(ds(loai="ban_si")) == 1)
+kiem_tra("lọc bán hàng", len(ds(loai="ban_le")) == 2)
 kiem_tra("tìm theo tên nhà cung cấp", len(ds(tu_khoa="abc")) == 1)
 kiem_tra("tìm theo mã phiếu", len(ds(tu_khoa=pn.ma_phieu)) == 1)
 kiem_tra("lọc theo trạng thái đặt hàng: cả 3", len(ds(trang_thai="dat_hang")) == 3)

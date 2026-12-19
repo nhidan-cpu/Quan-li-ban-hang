@@ -73,13 +73,7 @@
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho">Kho</a>
       <a href="/trang/danh-sach-phieu" class="hien-tai">Danh sách phiếu</a>
-      <details class="menu-con">
-        <summary>Bán hàng ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/phieu-ban">Bán lẻ</a>
-          <a href="/trang/phieu-ban-si">Phiếu bán</a>
-        </div>
-      </details>
+      <a href="/trang/phieu-ban">Bán hàng</a>
     </nav>
 
     <h1>Danh sách phiếu</h1>
@@ -92,7 +86,6 @@
         <option value="">Tất cả loại phiếu</option>
         <option value="nhap_hang">Nhập hàng</option>
         <option value="ban_le">Bán lẻ</option>
-        <option value="ban_si">Bán sỉ</option>
       </select>
       <select id="o-trang-thai" aria-label="Lọc theo trạng thái">
         <option value="">Tất cả trạng thái</option>
@@ -122,7 +115,7 @@
     const thanhLoi = $("thanh-loi");
 
     // Trang để xem / sửa từng loại phiếu
-    const TRANG_CUA_LOAI = { nhap_hang: "/trang/phieu-nhap", ban_le: "/trang/phieu-ban", ban_si: "/trang/phieu-ban-si" };
+    const TRANG_CUA_LOAI = { nhap_hang: "/trang/phieu-nhap", ban_le: "/trang/phieu-ban" };
 
     // Đổi "2026-11-25 16:28:16" thành "25/11/2026 16:28"
     function dinhDangNgayGio(chuoi) {

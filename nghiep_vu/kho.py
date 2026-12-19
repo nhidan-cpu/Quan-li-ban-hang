@@ -204,16 +204,17 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
       mọi sản phẩm đã có phát sinh trong kho (phiếu nhập, phiếu bán) để số liệu không bao giờ bị mất.
     Mỗi sản phẩm gồm: id, các mã, tên, đơn vị tính chính, số lượng tồn (theo đơn vị chính), giá trị tồn kho,
     giá vốn bình quân và da_phat_sinh (True thì không xóa khỏi kho được).
-    Số lượng và giá trị luôn tính từ các phiếu nhập ĐÃ HOÀN THÀNH của kho này, không nhập tay được;
-    giá vốn bình quân = giá trị tồn / số lượng tồn (tồn bằng 0 thì để trống).
-    Ví dụ lô 10 x 10.000 và lô 20 x 11.000: tồn 30, giá trị tồn 320.000, giá vốn bình quân 10.666,67."""
+    Số lượng tồn = nhập hoàn thành trừ bán hoàn thành của kho này, không nhập tay được;
+    giá vốn bình quân = tổng giá trị nhập / tổng số lượng nhập (tồn <= 0 thì để trống), giá trị tồn = tồn x giá vốn.
+    Ví dụ lô 10 x 10.000 và lô 20 x 11.000: tồn 30, giá trị tồn 320.000, giá vốn bình quân 10.666,67;
+    bán 5 thì tồn 25, giá trị tồn 266.666,67, giá vốn vẫn 10.666,67."""
     dong = ket_noi.execute("SELECT * FROM kho WHERE id = ?", (kho_id,)).fetchone()
     if dong is None:
         return None
     chi_tiet = dong_thanh_dict(dong)
 
     ton = tinh_ton_kho(ket_noi, kho_id)
-    gia_tri, _ = tinh_gia_tri_nhap(ket_noi, kho_id)
+    gia_tri_nhap, so_luong_nhap = tinh_gia_tri_nhap(ket_noi, kho_id)
     da_phat_sinh = cac_san_pham_da_phat_sinh(ket_noi, kho_id)
 
     # Mã của các sản phẩm, gom một lần cho cả danh sách
@@ -234,7 +235,10 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
         if id_trong_kho is not None and sp["id"] not in id_trong_kho:
             continue
         so_luong = ton.get(sp["id"], 0)
-        gia_tri_ton = gia_tri.get(sp["id"], 0)
+        # Giá vốn bình quân = tổng giá trị nhập / tổng số lượng nhập; giá trị tồn = số lượng tồn x giá vốn (tồn <= 0 thì 0)
+        tong_nhap = so_luong_nhap.get(sp["id"], 0)
+        gia_von = gia_tri_nhap.get(sp["id"], 0) / tong_nhap if tong_nhap > 0 else 0
+        gia_tri_ton = so_luong * gia_von if so_luong > 0 else 0
         cac_san_pham.append({
             "san_pham_id": sp["id"],
             "ma_san_pham": cac_ma.get(sp["id"], []),
@@ -243,7 +247,7 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
             "so_luong_ton": so_luong,
             "gia_tri_ton": round(gia_tri_ton, 2),
             # Tồn bằng 0 thì chưa có giá vốn (để trống)
-            "gia_von_binh_quan": round(gia_tri_ton / so_luong, 2) if so_luong > 0 else None,
+            "gia_von_binh_quan": round(gia_von, 2) if so_luong > 0 else None,
             "da_phat_sinh": sp["id"] in da_phat_sinh,
         })
     cac_san_pham.sort(key=lambda s: s["ten_san_pham"].lower())

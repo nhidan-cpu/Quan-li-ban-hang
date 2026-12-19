@@ -5,7 +5,7 @@ Sau này có thêm loại phiếu mới (thu chi, chuyển kho...) thì thêm m�
 from nghiep_vu import phieu_nhap, phieu_ban
 
 # Tên hiển thị của các loại phiếu
-TEN_LOAI_PHIEU = {"nhap_hang": "Nhập hàng", "ban_le": "Bán lẻ", "ban_si": "Bán sỉ"}
+TEN_LOAI_PHIEU = {"nhap_hang": "Nhập hàng", "ban_le": "Bán lẻ"}
 TEN_TRANG_THAI = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
 
 
@@ -27,7 +27,7 @@ def doc_phieu_ban(ket_noi, tu_khoa, trang_thai):
     ket_qua = []
     for p in phieu_ban.tim_kiem_phieu_ban(ket_noi, tu_khoa, trang_thai):
         ket_qua.append({
-            "loai": "ban_si" if p["loai_hinh"] == "ban_si" else "ban_le",
+            "loai": "ban_le",
             "id": p["id"], "ma_phieu": p["ma_phieu"], "ngay_gio": p["ngay_gio"],
             "trang_thai": p["trang_thai"], "doi_tac": p["ten_khach_hang"],
             "so_dong": p["so_dong"], "thanh_tien": p["tong_thanh_toan"],
@@ -36,7 +36,7 @@ def doc_phieu_ban(ket_noi, tu_khoa, trang_thai):
 
 
 def liet_ke_phieu(ket_noi, tu_khoa="", loai="", trang_thai=""):
-    """Mọi phiếu của hệ thống, mới nhất lên trước. loai: nhap_hang, ban_le, ban_si hoặc trống (tất cả).
+    """Mọi phiếu của hệ thống, mới nhất lên trước. loai: nhap_hang, ban_le hoặc trống (tất cả).
     tu_khoa tìm theo mã phiếu và tên đối tác; trang_thai trống là lấy mọi trạng thái."""
     if loai and loai not in TEN_LOAI_PHIEU:
         raise ValueError("Loại phiếu không hợp lệ.")
@@ -46,7 +46,7 @@ def liet_ke_phieu(ket_noi, tu_khoa="", loai="", trang_thai=""):
     danh_sach = []
     if loai in ("", "nhap_hang"):
         danh_sach += doc_phieu_nhap(ket_noi, tu_khoa, trang_thai)
-    if loai in ("", "ban_le", "ban_si"):
+    if loai in ("", "ban_le"):
         danh_sach += [p for p in doc_phieu_ban(ket_noi, tu_khoa, trang_thai) if loai in ("", p["loai"])]
 
     # Thêm tên loại và tên trạng thái để giao diện hiển thị luôn

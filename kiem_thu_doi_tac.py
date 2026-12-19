@@ -259,7 +259,7 @@ doi_trang_thai_phieu(pn2.id, "da_huy")
 kiem_tra("phiếu nhập đã hủy không tính", tong_cua(ncc3.id) == 9000)
 
 # Phiếu bán (chưa có chức năng hoàn thành phiếu bán trên giao diện nên đổi trạng thái bằng SQL)
-pb = PhieuBan(kh1.id, "thử", loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp.id, 2, don_gia=50000)])
+pb = PhieuBan(kh1.id, "thử", cac_dong=[DongPhieuBan(sp.id, 2, don_gia=50000)])
 luu_phieu_ban_moi(pb)
 kiem_tra("phiếu bán đặt hàng chưa tính", tong_cua(kh1.id) == 0)
 ket_noi = mo_ket_noi()

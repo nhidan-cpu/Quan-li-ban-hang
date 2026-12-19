@@ -92,7 +92,23 @@
     .khung-khoi .khoi { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px dashed var(--vien); border-radius: 8px; background: var(--luc-nhat); font-size: 13px; }
     .khung-khoi .khoi.tat { background: var(--tieu-de-bang); color: var(--mo); }
     .khung-khoi .khoi label { margin: 0 0 0 auto; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+    /* Link "Xem gợi ý giá vốn nhập gần nhất": hiện khi rê chuột vào vùng tên sản phẩm (màn hình cảm ứng thì luôn hiện) */
+    .goi-y-link { border: 0; background: none; padding: 0; margin-left: 8px; font-size: 12px; font-weight: 400; color: #0e6655;
+      text-decoration: underline; cursor: pointer; visibility: hidden; }
+    .o-ten:hover .goi-y-link, .goi-y-link:focus { visibility: visible; }
+    @media (hover: none) { .goi-y-link { visibility: visible; } }
+    .goi-y-link:hover:not(:disabled) { background: none; }
+    .khung-goi-y { position: fixed; z-index: 60; background: #fff; border: 1px solid var(--vien); border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 12px 14px; max-width: min(640px, 94vw); }
+    .khung-goi-y::before { content: ""; position: absolute; top: -7px; left: var(--mui-ten, 20px); width: 12px; height: 12px;
+      background: #fff; border-left: 1px solid var(--vien); border-top: 1px solid var(--vien); transform: rotate(45deg); }
+    .goi-y-tieu-de { font-size: 13px; font-weight: 650; margin-bottom: 8px; }
+    .bang-goi-y { border-collapse: collapse; width: auto; border: 1px solid var(--vien); }
+    .bang-goi-y th, .bang-goi-y td { padding: 5px 10px; font-size: 13px; white-space: nowrap; text-align: left; }
+    .bang-goi-y th { background: var(--tieu-de-bang); color: var(--mo); font-weight: 600; }
+    .bang-goi-y .so { text-align: right; }
     .ton-kho { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--tieu-de-bang); color: var(--mo); border: 1px solid var(--vien); }
+    .ton-kho[hidden] { display: none; }
     .ton-kho.het { background: var(--do-nhat); color: var(--do); border-color: #e3c2bd; }
     .o-ghi-chu-dong { display: block; width: 100%; margin-top: 4px; padding: 3px 0; border: 0; border-bottom: 1px dashed var(--vien); border-radius: 0; background: transparent; font-size: 13px; }
     .o-ghi-chu-dong:focus { border-bottom-color: var(--xanh); outline: 0; }
@@ -202,7 +218,6 @@
   <!-- Thanh trên cùng -->
   <header class="thanh-tren">
     <h1>Bán lẻ</h1>
-    <div class="chuyen-trang"><a href="/trang/phieu-ban" class="hien-tai">Bán lẻ</a><a href="/trang/phieu-ban-si">Phiếu bán</a></div>
         <span class="nhan dat-hang" id="nhan-che-do">Hóa đơn mới</span>
     <div class="day">
       <span class="mo"><kbd>F1</kbd> tìm sản phẩm</span>
@@ -230,6 +245,7 @@
         <div>
           <label for="o-bang-gia">Bảng giá</label>
           <select id="o-bang-gia"></select>
+          <div id="goi-y-bang-gia" class="phu" style="font-size:12px;color:#6b7280;margin-top:4px"></div>
         </div>
       </div>
 
@@ -352,6 +368,8 @@
   </dialog>
 
   <!-- Hộp thoại: xem trước và in phiếu -->
+  <div class="khung-goi-y" id="khung-goi-y" role="dialog" aria-label="Gợi ý giá nhập gần nhất" hidden></div>
+
   <dialog id="hop-in">
     <div class="dau-hop"><span id="in-tieu-de">Xem trước phiếu in</span></div>
     <div class="than-hop"><div class="bien-lai" id="bien-lai"></div></div>
@@ -396,9 +414,10 @@
       return String(chuoi).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
     }
 
-    // Nhân viên: máy chủ CHƯA có, để trống (sau này nối vào đây). Bảng giá: máy chủ chỉ có một bảng giá bán hiện hành.
+    // Nhân viên: máy chủ CHƯA có, để trống (sau này nối vào đây). Bảng giá: đọc từ GET /bang-gia lúc mở trang.
     const NHAN_VIEN = [];
-    const BANG_GIA = [{ ma: "mac_dinh", ten: "Bảng giá bán hiện hành" }];
+    let BANG_GIA = [];                 // [{ ma: "2", ten, mac_dinh: "ban_le" | "niem_yet" | null }]
+    let BANG_BAN_LE_ID = "";           // bảng giá bán lẻ (bảng mặc định): phiếu mới dùng bảng này và chỉ bảng này áp định mức giá
 
     // Gọi máy chủ; lỗi thì ném ra câu báo lỗi tiếng Việt của máy chủ
     async function goiApi(duong, tuyChon) {
@@ -412,21 +431,27 @@
       return noiDung;
     }
 
-    // Máy chủ chỉ có một bảng giá: gói vào "gia_theo_bang.mac_dinh"; tồn kho máy chủ chưa trả về nên để null
-    function sanPhamTuMayChu(sp) {
+    // Giá máy chủ trả về là giá của bảng giá đã chọn: gói vào "gia_theo_bang[mã bảng giá]"; tồn kho chưa trả về nên để null
+    function sanPhamTuMayChu(sp, bangGia) {
       return Object.assign({}, sp, {
         ton: null,
-        cac_don_vi: sp.cac_don_vi.map((dv) => Object.assign({}, dv, { gia_theo_bang: { mac_dinh: dv.gia } })),
+        cac_don_vi: sp.cac_don_vi.map((dv) => Object.assign({}, dv, { gia_theo_bang: { [bangGia]: dv.gia } })),
       });
     }
 
     const mayChu = {
-      async docDanhMuc() { return { nhan_vien: NHAN_VIEN, bang_gia: BANG_GIA }; },
+      async docDanhMuc() {
+        const ds = await goiApi("/bang-gia");
+        BANG_GIA = ds.map((b) => ({ ma: String(b.id), ten: b.ten_bang_gia, mac_dinh: b.ma_mac_dinh || null }));
+        const banLe = BANG_GIA.find((b) => b.mac_dinh === "ban_le");
+        BANG_BAN_LE_ID = banLe ? banLe.ma : (BANG_GIA[0] ? BANG_GIA[0].ma : "");
+        return { nhan_vien: NHAN_VIEN, bang_gia: BANG_GIA };
+      },
 
-      async timSanPham(tuKhoa) {
+      async timSanPham(tuKhoa, bangGia) {
         if (tuKhoa.trim() === "") return [];
-        const ds = await goiApi("/ban-hang/tim-san-pham?tu_khoa=" + encodeURIComponent(tuKhoa.trim()));
-        return ds.map(sanPhamTuMayChu);
+        const ds = await goiApi("/ban-hang/tim-san-pham?tu_khoa=" + encodeURIComponent(tuKhoa.trim()) + "&bang_gia_id=" + encodeURIComponent(bangGia));
+        return ds.map((sp) => sanPhamTuMayChu(sp, bangGia));
       },
 
       // Chỉ lấy phiếu bán lẻ (loai_hinh = "nguoi_tieu_dung")
@@ -445,7 +470,7 @@
           // Lấy lại danh sách đơn vị của sản phẩm để đổi đơn vị được; không có thì dùng tạm đơn vị đã lưu
           let sp = null;
           try {
-            const tim = await goiApi("/ban-hang/tim-san-pham?tu_khoa=" + encodeURIComponent(d.ma_san_pham));
+            const tim = await goiApi("/ban-hang/tim-san-pham?tu_khoa=" + encodeURIComponent(d.ma_san_pham) + "&bang_gia_id=" + ph.bang_gia_id);
             sp = tim.find((x) => x.san_pham_id === d.san_pham_id) || null;
           } catch (e) { sp = null; }
           if (!sp) {
@@ -453,12 +478,12 @@
                    cac_don_vi: [{ ten_don_vi: d.ten_don_vi, la_don_vi_chinh: d.la_don_vi_chinh, he_so_quy_doi: d.he_so_quy_doi, gia: d.don_gia_bang_gia }] };
           }
           cacDongMo.push({
-            san_pham: sanPhamTuMayChu(sp), ten_don_vi: d.ten_don_vi, so_luong: d.so_luong, don_gia: d.don_gia, gia_sua_tay: d.gia_sua_tay,
+            san_pham: sanPhamTuMayChu(sp, String(ph.bang_gia_id)), ten_don_vi: d.ten_don_vi, so_luong: d.so_luong, don_gia: d.don_gia, gia_sua_tay: d.gia_sua_tay,
             ck_kieu: "phan_tram", ck_gia_tri: 0, ghi_chu: "",
           });
         }
         return {
-          id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", bang_gia: "mac_dinh", ghi_chu: ph.ghi_chu,
+          id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
           trang_thai: ph.trang_thai, ck_kieu: "phan_tram", ck_gia_tri: 0, hinh_thuc: "tien_mat", khach_tra: 0,
           khach_hang_id: ph.khach_hang_id, cac_khoi: ph.cac_khoi || [], cac_dong: cacDongMo,
         };
@@ -468,15 +493,23 @@
       async luuHoaDon(hd) {
         const thân = JSON.stringify({
           khach_hang_id: hd.khach_hang_id || null, ghi_chu: hd.ghi_chu, loai_hinh: "nguoi_tieu_dung", cac_dong: hd.cac_dong,
+          ngay_gio: hd.ngay_gio, bang_gia_id: hd.bang_gia_id, trang_thai: hd.trang_thai,
           cac_khoi_khong_ap_dung: hd.cac_khoi_khong_ap_dung, lam_moi_dinh_muc: false,
         });
         return hd.id ? goiApi("/phieu-ban/" + hd.id, { method: "PUT", body: thân }) : goiApi("/phieu-ban", { method: "POST", body: thân });
       },
 
+      // Tồn kho và gợi ý giá nhập gần nhất của các sản phẩm: {id: {gia_von, goi_y, ton}} (kho mặc định, cũng là kho của phiếu)
+      async docTonVaGoiY(cacId) {
+        if (cacId.length === 0) return {};
+        return goiApi("/ban-hang/gia-von?san_pham_ids=" + cacId.join(","));
+      },
+
       // Tính giá từng dòng (giá bảng giá, khối định mức) ở máy chủ
-      async tinhDongHang(phieuId, cacDong, khoiTat) {
+      async tinhDongHang(phieuId, cacDong, khoiTat, bangGia) {
         return goiApi("/ban-hang/tinh-dong-hang", { method: "POST", body: JSON.stringify({
-          phieu_id: phieuId || null, cac_dong: cacDong, cac_khoi_khong_ap_dung: khoiTat, lam_moi_dinh_muc: false }) });
+          phieu_id: phieuId || null, cac_dong: cacDong, cac_khoi_khong_ap_dung: khoiTat, lam_moi_dinh_muc: false,
+          bang_gia_id: bangGia ? Number(bangGia) : null }) });
       },
     };
 
@@ -552,7 +585,7 @@
     function hoaDonTrong() {
       const { ngay, gio } = homNay();
       return {
-        id: null, ma: "", nhanVien: "", bangGia: "mac_dinh", khachHangId: null, khoiTat: [], cacKhoi: [],
+        id: null, ma: "", nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [],
         ngay, gio, ghiChu: "", trangThai: "dat_hang",
         ckKieu: "phan_tram", ckGiaTri: 0,
         hinhThuc: "tien_mat", khachTra: 0, khachTraTuDong: true,
@@ -575,7 +608,7 @@
     // Tạo một dòng hàng từ sản phẩm do máy chủ trả về. khoiTao: giá trị có sẵn khi mở lại hóa đơn đã lưu
     function taoDongTuSanPham(sp, tenDonVi, khoiTao) {
       const dong = {
-        sanPhamId: sp.san_pham_id, ma: sp.ma_san_pham, ten: sp.ten_san_pham, donViChinh: sp.don_vi_chinh, ton: sp.ton,
+        sanPhamId: sp.san_pham_id, ma: sp.ma_san_pham, ten: sp.ten_san_pham, donViChinh: sp.don_vi_chinh, ton: sp.ton, goiY: null, khongBan: sp.cac_don_vi_khong_ban || [],
         cacDonVi: sp.cac_don_vi.map((dv) => ({ ten: dv.ten_don_vi, laChinh: dv.la_don_vi_chinh, heSo: dv.he_so_quy_doi, gia: dv.gia_theo_bang })),
         tenDonVi, soLuong: 1, donGia: null, giaTay: false, ckKieu: "phan_tram", ckGiaTri: 0, ghiChu: "", thanhTien: 0, dom: {},
       };
@@ -583,6 +616,23 @@
       // Dòng mới: tạm lấy giá bảng giá, máy chủ tính lại ngay sau đó (khối định mức). Dòng mở lại: giữ giá đã lưu
       if (!khoiTao || khoiTao.donGia === undefined) dong.donGia = giaBangGia(dong);
       return dong;
+    }
+
+    // Đổ các đơn vị vào ô chọn đơn vị: đơn vị bán được chọn được; đơn vị quy đổi chưa có giá trong bảng giá đang
+    // chọn (hoặc đã tick không bán) vẫn hiện nhưng mờ, kèm lý do, để người dùng biết đơn vị có tồn tại.
+    function napDonViChoO(dong, oChon) {
+      oChon.innerHTML = "";
+      for (const dv of dong.cacDonVi) {
+        const op = tao("option", null, `${dv.ten} (${dv.laChinh ? "chính" : "quy đổi"})`);
+        op.value = dv.ten;
+        oChon.appendChild(op);
+      }
+      for (const dv of dong.khongBan || []) {
+        const op = tao("option", null, `${dv.ten_don_vi} (${dv.ly_do} trong bảng giá này)`);
+        op.value = dv.ten_don_vi; op.disabled = true;
+        oChon.appendChild(op);
+      }
+      oChon.value = dong.tenDonVi;
     }
 
     function heSoCuaDong(dong) { return dong.cacDonVi.find((d) => d.ten === dong.tenDonVi).heSo; }
@@ -604,7 +654,83 @@
       capNhatDong(dong);
       danhSoThuTu();
       chayHieuUngThem(dong);
+      napTonVaGoiY([dong]);
     }
+
+    // Lấy số lượng tồn và gợi ý giá nhập gần nhất từ máy chủ cho các dòng, rồi cập nhật hiển thị
+    async function napTonVaGoiY(cacDongCan) {
+      if (cacDongCan.length === 0) return;
+      let kq;
+      try { kq = await mayChu.docTonVaGoiY(cacDongCan.map((d) => d.sanPhamId)); } catch (loi) { return; }   // lỗi thì thôi, không ảnh hưởng việc bán
+      for (const dong of cacDongCan) {
+        const tt = kq[String(dong.sanPhamId)];
+        if (!tt) continue;
+        dong.ton = tt.ton;
+        dong.goiY = tt.goi_y;
+        if (cacDong.includes(dong)) {
+          dangApDungMayChu = true;    // chỉ làm mới hiển thị, không cần máy chủ tính lại giá
+          try { capNhatDong(dong); } finally { dangApDungMayChu = false; }
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------- Khung "Xem gợi ý giá vốn nhập gần nhất"
+    const khungGoiY = $("khung-goi-y");
+    let nutGoiYDangMo = null;
+
+    function dongKhungGoiY() { khungGoiY.hidden = true; nutGoiYDangMo = null; }
+
+    function veKhungGoiY(dong) {
+      khungGoiY.innerHTML = "";
+      const tieuDe = tao("div", "goi-y-tieu-de");
+      khungGoiY.appendChild(tieuDe);
+      const gy = dong.goiY;
+      if (!gy) {
+        tieuDe.textContent = "Gợi ý giá nhập gần nhất";
+        const chu = tao("p", null, "Chưa có phiếu nhập hoàn thành nên chưa có gợi ý.");
+        chu.style.margin = "0";
+        khungGoiY.appendChild(chu);
+        return;
+      }
+      tieuDe.textContent = `Gợi ý giá nhập gần nhất (tính cho 1 ${dong.donViChinh})`;
+      const cacCot = [["Nhà cung cấp", gy.ten_nha_cung_cap, false], ["Mã phiếu", gy.ma_phieu, false], ["Ngày nhập", gy.ngay_hoan_thanh, false]];
+      if (gy.kieu === "chiet_khau") {
+        cacCot.push(["Đơn giá", hienSo(gy.gia_truoc_chiet_khau, 2), true]);
+        cacCot.push(["Chiết khấu", hienSo(gy.chiet_khau_phan_tram, 2) + "%", true]);
+        cacCot.push(["Đơn giá sau chiết khấu", hienSo(gy.gia_sau_chiet_khau, 2), true]);
+      } else {
+        cacCot.push(["Đơn giá", hienSo(gy.gia_sau_chiet_khau, 2), true]);
+      }
+      const bang = tao("table", "bang-goi-y");
+      const dongTd = tao("tr"), dongDl = tao("tr");
+      for (const [tenCot, giaTri, laSo] of cacCot) {
+        const th = tao("th", laSo ? "so" : null, tenCot), td = tao("td", laSo ? "so" : null, giaTri);
+        dongTd.appendChild(th); dongDl.appendChild(td);
+      }
+      bang.append(dongTd, dongDl);
+      khungGoiY.appendChild(bang);
+    }
+
+    // Mở khung ngay dưới nút vừa bấm; bấm lại đúng nút đó thì đóng
+    function moKhungGoiY(nut, dong) {
+      if (nutGoiYDangMo === nut) { dongKhungGoiY(); return; }
+      veKhungGoiY(dong);
+      khungGoiY.hidden = false;
+      nutGoiYDangMo = nut;
+      const vung = nut.getBoundingClientRect();
+      const trai = Math.max(8, Math.min(vung.left - 14, window.innerWidth - khungGoiY.offsetWidth - 8));
+      khungGoiY.style.left = trai + "px";
+      khungGoiY.style.top = (vung.bottom + 10) + "px";
+      khungGoiY.style.setProperty("--mui-ten", Math.max(12, vung.left - trai + 8) + "px");
+    }
+    document.addEventListener("click", (su) => {
+      if (khungGoiY.hidden) return;
+      if (khungGoiY.contains(su.target) || su.target === nutGoiYDangMo) return;
+      dongKhungGoiY();
+    });
+    document.addEventListener("keydown", (su) => { if (su.key === "Escape") dongKhungGoiY(); });
+    window.addEventListener("scroll", dongKhungGoiY, true);
+    window.addEventListener("resize", dongKhungGoiY);
 
     function chayHieuUngThem(dong) {
       dong.dom.hang.scrollIntoView({ block: "nearest" });
@@ -637,15 +763,14 @@
 
       // Mã sản phẩm và ô chọn đơn vị tính
       const oMa = tao("td");
-      oMa.appendChild(tao("div", "ma-sp", dong.ma));
+      // Mã sản phẩm và số lượng tồn ngay kế bên (không thêm cột)
+      const dongMa = tao("div", "ma-sp", dong.ma);
+      d.nhanTon = tao("span", "ton-kho");
+      dongMa.appendChild(d.nhanTon);
+      oMa.appendChild(dongMa);
       d.oDvt = tao("select", "o-dvt");
       d.oDvt.setAttribute("aria-label", "Đơn vị tính của " + dong.ten);
-      for (const dv of dong.cacDonVi) {
-        const op = tao("option", null, `${dv.ten} (${dv.laChinh ? "chính" : "quy đổi"})`);
-        op.value = dv.ten;
-        d.oDvt.appendChild(op);
-      }
-      d.oDvt.value = dong.tenDonVi;
+      napDonViChoO(dong, d.oDvt);
       d.oDvt.addEventListener("change", () => {
         // Đổi đơn vị thì lấy giá của đơn vị mới trong bảng giá
         dong.tenDonVi = d.oDvt.value;
@@ -662,8 +787,11 @@
       const oTen = tao("td");
       const dongTen = tao("div");
       dongTen.appendChild(tao("span", "ten-sp", dong.ten));
-      d.nhanTon = tao("span", "ton-kho");
-      dongTen.appendChild(d.nhanTon);
+      d.nutGoiY = tao("button", "goi-y-link", "Xem gợi ý giá vốn nhập gần nhất");
+      d.nutGoiY.type = "button";
+      d.nutGoiY.addEventListener("click", () => moKhungGoiY(d.nutGoiY, dong));
+      dongTen.appendChild(d.nutGoiY);
+      oTen.className = "o-ten";
       oTen.appendChild(dongTen);
       d.oGhiChu = tao("input", "o-ghi-chu-dong");
       d.oGhiChu.type = "text"; d.oGhiChu.placeholder = "Ghi chú"; d.oGhiChu.value = dong.ghiChu;
@@ -766,7 +894,8 @@
         d.nhanTon.textContent = `Tồn ${hienSo(dong.ton, 3)} ${dong.donViChinh}`;
         d.nhanTon.classList.toggle("het", dong.ton <= 0);
       }
-      d.loiTon.textContent = coTon && soChinh > dong.ton ? `Vượt tồn (còn ${hienSo(dong.ton, 3)} ${dong.donViChinh})` : "";
+      // Phiếu đã hoàn thành thì tồn hiển thị đã trừ chính phiếu này, nên không cảnh báo vượt tồn
+      d.loiTon.textContent = coTon && hoaDon.trangThaiGoc !== "hoan_thanh" && soChinh > dong.ton ? `Vượt tồn (còn ${hienSo(dong.ton, 3)} ${dong.donViChinh})` : "";
 
       // Đơn vị quy đổi: hiện số lượng quy ra đơn vị chính (ví dụ 1 thùng = 12 chai)
       d.phuSl.textContent = heSo !== 1 ? `= ${hienSo(soChinh, 3)} ${dong.donViChinh}` : "";
@@ -798,7 +927,7 @@
         don_gia: d.giaTay && d.donGia != null ? d.donGia : null, lam_moi_gia: !!d.lamMoi || (d.giaTay && d.donGia == null),
       }));
       let kq;
-      try { kq = await mayChu.tinhDongHang(hoaDon.id, cacDongGui, hoaDon.khoiTat); }
+      try { kq = await mayChu.tinhDongHang(hoaDon.id, cacDongGui, hoaDon.khoiTat, hoaDon.bangGia); }
       catch (loi) { if (lan === soLanTinh) thongBaoLoi.textContent = loi.message; return; }
       if (lan !== soLanTinh) return;    // đã có lần tính mới hơn
       dangApDungMayChu = true;
@@ -892,6 +1021,9 @@
     function layHoaDonTuForm() {
       return {
         id: hoaDon.id, ghi_chu: hoaDon.ghiChu, khach_hang_id: hoaDon.khachHangId,
+        ngay_gio: hoaDon.ngay ? `${hoaDon.ngay} ${hoaDon.gio || "00:00"}` : "",
+        bang_gia_id: hoaDon.bangGia ? Number(hoaDon.bangGia) : null,
+        trang_thai: hoaDon.trangThai === "hoan_thanh" ? "hoan_thanh" : "dat_hang",
         cac_khoi_khong_ap_dung: hoaDon.khoiTat,
         cac_dong: cacDong.map((d) => ({
           san_pham_id: d.sanPhamId, ten_don_vi: d.tenDonVi, so_luong: d.soLuong,
@@ -903,11 +1035,14 @@
     function capNhatKhoiThanhToan() {
       const hoanThanh = hoaDon.trangThai === "hoan_thanh";
       $("khoi-thanh-toan").hidden = !hoanThanh;
-      $("nut-thanh-toan").textContent = hoanThanh ? "Thanh toán" : "Lưu đặt hàng";
+      $("nut-thanh-toan").textContent = hoanThanh ? "Thanh toán" : "Lưu và in phiếu";
     }
 
     async function thanhToan() {
-      if (hoaDon.id && hoaDon.trangThai !== "dat_hang") { thongBaoLoi.textContent = "Chỉ sửa được phiếu ở trạng thái Đặt hàng."; return; }
+      if (hoaDon.trangThaiGoc === "da_huy") { thongBaoLoi.textContent = "Phiếu đã hủy, không sửa được."; return; }
+      if (hoaDon.trangThaiGoc === "hoan_thanh" && hoaDon.trangThai === "hoan_thanh") {
+        thongBaoLoi.textContent = "Phiếu đã hoàn thành. Muốn sửa hãy chọn trạng thái Đặt hàng rồi lưu lại."; return;
+      }
       const loi = kiemTraHoaDon();
       if (loi) { thongBaoLoi.textContent = loi; return; }
       const nut = $("nut-thanh-toan");
@@ -915,7 +1050,7 @@
       try {
         const banChup = chupPhieu();   // chụp trước khi lưu để in đúng như lúc bán
         const daLuu = await mayChu.luuHoaDon(layHoaDonTuForm());
-        hoaDon.id = daLuu.id; hoaDon.ma = daLuu.ma_phieu;
+        hoaDon.id = daLuu.id; hoaDon.ma = daLuu.ma_phieu; hoaDon.trangThaiGoc = daLuu.trang_thai;
         $("f-ma").value = daLuu.ma_phieu;
         banChup.ma = daLuu.ma_phieu;
         daSua = false;
@@ -975,7 +1110,7 @@
     async function timSanPham() {
       const tuKhoa = oQuet.value;
       const lan = ++soLanTim;
-      const ketQua = await mayChu.timSanPham(tuKhoa);
+      const ketQua = await mayChu.timSanPham(tuKhoa, hoaDon.bangGia);
       if (lan !== soLanTim) return null;    // đã có lần tìm mới hơn
       ketQuaTim = ketQua; viTriChon = 0;
       return ketQua;
@@ -1031,16 +1166,40 @@
     // PHẦN 7. CỘT PHẢI: THÔNG TIN HÓA ĐƠN
     // ====================================================================================================
 
-    // Đổi bảng giá: dòng nào chưa gõ giá tay thì lấy giá của bảng giá mới; dòng đã gõ giá tay thì giữ nguyên
-    $("o-bang-gia").addEventListener("change", () => {
-      const moi = $("o-bang-gia").value;
-      for (const dong of cacDong) {
-        if (!dong.giaTay) {
-          dong.donGia = giaBangGia(dong, dong.tenDonVi, moi);
-          datO(dong.dom.oGia, dong.dom.oGia.dinhDang(dong.donGia));
+    // Gợi ý: định mức giá chỉ áp dụng cho bảng giá bán lẻ (bảng mặc định)
+    function capNhatGoiYBangGia() {
+      const laBanLe = hoaDon.bangGia === BANG_BAN_LE_ID;
+      $("goi-y-bang-gia").textContent = laBanLe ? "" : "Bảng giá này không áp dụng định mức giá (chỉ bảng giá bán lẻ có).";
+    }
+
+    // Đổi bảng giá: tất cả các dòng lấy lại giá của bảng mới (giá gõ tay bị bỏ); đơn vị quy đổi chưa có giá trong
+    // bảng mới thì dòng quay về đơn vị chính. Định mức giá do máy chủ áp, chỉ khi là bảng giá bán lẻ.
+    $("o-bang-gia").addEventListener("change", async () => {
+      const moi = $("o-bang-gia").value, cu = hoaDon.bangGia;
+      try {
+        for (const dong of cacDong) {
+          const tim = await goiApi("/ban-hang/tim-san-pham?tu_khoa=" + encodeURIComponent(dong.ma) + "&bang_gia_id=" + moi);
+          const sp = tim.find((x) => x.san_pham_id === dong.sanPhamId);
+          if (!sp) throw new Error(`Không lấy được giá của "${dong.ten}" trong bảng giá đã chọn.`);
+          const spMoi = sanPhamTuMayChu(sp, moi);
+          dong.cacDonVi = spMoi.cac_don_vi.map((dv) => ({ ten: dv.ten_don_vi, laChinh: dv.la_don_vi_chinh, heSo: dv.he_so_quy_doi, gia: dv.gia_theo_bang }));
+          if (!dong.cacDonVi.some((dv) => dv.ten === dong.tenDonVi)) dong.tenDonVi = dong.donViChinh;
+          dong.khongBan = spMoi.cac_don_vi_khong_ban || [];
+          napDonViChoO(dong, dong.dom.oDvt);
         }
+      } catch (loi) {
+        $("o-bang-gia").value = cu;
+        thongBaoLoi.textContent = loi.message;
+        return;
       }
       hoaDon.bangGia = moi;
+      for (const dong of cacDong) {
+        dong.giaTay = false; dong.lamMoi = true;
+        dong.donGia = giaBangGia(dong, dong.tenDonVi, moi);
+        datO(dong.dom.oGia, dong.dom.oGia.dinhDang(dong.donGia));
+      }
+      capNhatGoiYBangGia();
+      if (moi !== BANG_BAN_LE_ID) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }   // không áp định mức
       danhDauDaSua();
       cacDong.forEach(capNhatDong);
       tinhTong();
@@ -1100,6 +1259,7 @@
     function veCotPhai() {
       $("o-nhan-vien").value = hoaDon.nhanVien;
       $("o-bang-gia").value = hoaDon.bangGia;
+      capNhatGoiYBangGia();
       $("f-ma").value = hoaDon.ma;
       $("f-ngay").value = hoaDon.ngay;
       $("f-gio").value = hoaDon.gio;
@@ -1165,7 +1325,7 @@
       hoaDon = {
         id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
         khachHangId: hd.khach_hang_id, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
-        ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
+        ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
         hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: false,
       };
       veCotPhai();
@@ -1183,6 +1343,7 @@
       daSua = false;
       thongBaoLoi.textContent = "";
       $("hop-danh-sach").close();
+      napTonVaGoiY(cacDong.slice());
     }
 
     // Danh sách hóa đơn đã tạo
@@ -1302,11 +1463,9 @@
       const chuaCo = "Chưa lưu được vì máy chủ chưa có, sẽ nối sau";
       const oNv = $("o-nhan-vien");
       if (danhMuc.nhan_vien.length === 0) { const op = tao("option", null, "(chưa có)"); op.value = ""; oNv.appendChild(op); }
-      for (const id of ["o-nhan-vien", "o-bang-gia", "f-ngay", "f-gio", "f-ck", "f-ck-kieu"]) { $(id).disabled = true; $(id).title = chuaCo; }
-      $("f-ngay").title = $("f-gio").title = "Ngày giờ do hệ thống ghi lúc lưu phiếu";
-      $("o-bang-gia").title = "Hiện máy chủ chỉ có một bảng giá bán";
-      for (const gt of ["hoan_thanh", "da_huy"]) { $("f-trang-thai").querySelector(`option[value="${gt}"]`).disabled = true; }
-      $("f-trang-thai").disabled = true; $("f-trang-thai").title = "Máy chủ hiện chỉ lưu phiếu ở trạng thái Đặt hàng";
+      for (const id of ["o-nhan-vien", "f-ck", "f-ck-kieu"]) { $(id).disabled = true; $(id).title = chuaCo; }
+      // Trạng thái chỉ chọn Đặt hàng / Hoàn thành; "Đã hủy" chỉ hiện khi mở phiếu đã hủy
+      $("f-trang-thai").querySelector('option[value="da_huy"]').disabled = true;
       hoaDonMoi();
     })();
 
