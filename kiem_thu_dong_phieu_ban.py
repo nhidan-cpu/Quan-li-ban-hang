@@ -325,6 +325,6 @@ kiem_tra("giá vốn bình quân của B là 8.000 và có gợi ý nhập gần
          and gia_von_cac_sp[sp_b.id]["goi_y"]["ten_nha_cung_cap"] == "Công ty ABC")
 kiem_tra("sản phẩm chưa nhập hàng thì giá vốn và gợi ý để trống",
          gia_von_cac_sp[sp_a.id]["gia_von"] is None and gia_von_cac_sp[sp_a.id]["goi_y"] is None)
-kiem_tra("id không tồn tại cũng trả về mục trống, không báo lỗi", gia_von_cac_sp[999] == {"gia_von": None, "goi_y": None, "ton": 0})
+kiem_tra("id không tồn tại cũng trả về mục trống, không báo lỗi", gia_von_cac_sp[999] == {"gia_von": None, "goi_y": None, "ton": 0, "trong_kho": None})
 
 print("\nTất cả kiểm thử đều đạt.")

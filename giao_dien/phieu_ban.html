@@ -285,6 +285,10 @@
           <div><label for="f-gio">Giờ</label><input type="time" id="f-gio"></div>
         </div>
         <div style="margin-top: 10px">
+          <label for="f-kho">Kho xuất</label>
+          <select id="f-kho"><option value="">Chưa chọn kho xuất</option></select>
+        </div>
+        <div style="margin-top: 10px">
           <label for="f-ghi-chu">Ghi chú</label>
           <textarea id="f-ghi-chu" rows="2" placeholder="Ví dụ: sáng lấy hàng"></textarea>
         </div>
@@ -417,6 +421,7 @@
     // Nhân viên: máy chủ CHƯA có, để trống (sau này nối vào đây). Bảng giá: đọc từ GET /bang-gia lúc mở trang.
     const NHAN_VIEN = [];
     let BANG_GIA = [];                 // [{ ma: "2", ten, mac_dinh: "ban_le" | "niem_yet" | null }]
+    let KHO = [];                      // [{ ma: "1", ten }] các kho đang hoạt động, chọn làm kho xuất chung của phiếu
     let BANG_BAN_LE_ID = "";           // bảng giá bán lẻ (bảng mặc định): phiếu mới dùng bảng này và chỉ bảng này áp định mức giá
 
     // Gọi máy chủ; lỗi thì ném ra câu báo lỗi tiếng Việt của máy chủ
@@ -445,6 +450,7 @@
         BANG_GIA = ds.map((b) => ({ ma: String(b.id), ten: b.ten_bang_gia, mac_dinh: b.ma_mac_dinh || null }));
         const banLe = BANG_GIA.find((b) => b.mac_dinh === "ban_le");
         BANG_BAN_LE_ID = banLe ? banLe.ma : (BANG_GIA[0] ? BANG_GIA[0].ma : "");
+        KHO = (await goiApi("/kho?chi_hoat_dong=true")).map((k) => ({ ma: String(k.id), ten: k.ten_kho }));
         return { nhan_vien: NHAN_VIEN, bang_gia: BANG_GIA };
       },
 
@@ -479,30 +485,39 @@
           }
           cacDongMo.push({
             san_pham: sanPhamTuMayChu(sp, String(ph.bang_gia_id)), ten_don_vi: d.ten_don_vi, so_luong: d.so_luong, don_gia: d.don_gia, gia_sua_tay: d.gia_sua_tay,
-            ck_kieu: "phan_tram", ck_gia_tri: 0, ghi_chu: "",
+            ck_kieu: d.chiet_khau_kieu, ck_gia_tri: d.chiet_khau_gia_tri, ghi_chu: d.ghi_chu,
           });
         }
         return {
           id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
-          trang_thai: ph.trang_thai, ck_kieu: "phan_tram", ck_gia_tri: 0, hinh_thuc: "tien_mat", khach_tra: 0,
+          trang_thai: ph.trang_thai, ck_kieu: ph.chiet_khau_kieu, ck_gia_tri: ph.chiet_khau_gia_tri, hinh_thuc: ph.hinh_thuc_thanh_toan, khach_tra: ph.khach_tra,
           khach_hang_id: ph.khach_hang_id, cac_khoi: ph.cac_khoi || [], cac_dong: cacDongMo,
+          kho_id: ph.kho_da_chon ? String(ph.kho_id) : "", ten_kho: ph.kho_da_chon ? ph.ten_kho : "",
         };
       },
 
-      // Lưu phiếu bán lẻ: POST /phieu-ban (mới) hoặc PUT /phieu-ban/{id} (sửa). Chưa lưu được: nhân viên, chiết khấu, ghi chú dòng, hình thức thanh toán
+      // Lưu phiếu bán lẻ: POST /phieu-ban (mới) hoặc PUT /phieu-ban/{id} (sửa). Chưa lưu được: nhân viên
       async luuHoaDon(hd) {
         const thân = JSON.stringify({
           khach_hang_id: hd.khach_hang_id || null, ghi_chu: hd.ghi_chu, loai_hinh: "nguoi_tieu_dung", cac_dong: hd.cac_dong,
           ngay_gio: hd.ngay_gio, bang_gia_id: hd.bang_gia_id, trang_thai: hd.trang_thai,
+          kho_id: hd.kho_id, bo_chon_kho: hd.kho_id == null,
+          chiet_khau_kieu: hd.chiet_khau_kieu, chiet_khau_gia_tri: hd.chiet_khau_gia_tri,
+          hinh_thuc_thanh_toan: hd.hinh_thuc_thanh_toan, khach_tra: hd.khach_tra,
           cac_khoi_khong_ap_dung: hd.cac_khoi_khong_ap_dung, lam_moi_dinh_muc: false,
         });
         return hd.id ? goiApi("/phieu-ban/" + hd.id, { method: "PUT", body: thân }) : goiApi("/phieu-ban", { method: "POST", body: thân });
       },
 
       // Tồn kho và gợi ý giá nhập gần nhất của các sản phẩm: {id: {gia_von, goi_y, ton}} (kho mặc định, cũng là kho của phiếu)
-      async docTonVaGoiY(cacId) {
+      // Đổi trạng thái không kèm sửa nội dung (dùng để hủy phiếu)
+      async doiTrangThai(id, trangThai) {
+        return goiApi("/phieu-ban/" + id + "/trang-thai", { method: "POST", body: JSON.stringify({ trang_thai: trangThai }) });
+      },
+
+      async docTonVaGoiY(cacId, khoId) {
         if (cacId.length === 0) return {};
-        return goiApi("/ban-hang/gia-von?san_pham_ids=" + cacId.join(","));
+        return goiApi("/ban-hang/gia-von?san_pham_ids=" + cacId.join(",") + (khoId ? "&kho_id=" + khoId : ""));
       },
 
       // Tính giá từng dòng (giá bảng giá, khối định mức) ở máy chủ
@@ -585,7 +600,7 @@
     function hoaDonTrong() {
       const { ngay, gio } = homNay();
       return {
-        id: null, ma: "", nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [],
+        id: null, ma: "", nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [], khoId: "",
         ngay, gio, ghiChu: "", trangThai: "dat_hang",
         ckKieu: "phan_tram", ckGiaTri: 0,
         hinhThuc: "tien_mat", khachTra: 0, khachTraTuDong: true,
@@ -657,15 +672,24 @@
       napTonVaGoiY([dong]);
     }
 
+    // Chỉ cảnh báo thiếu tồn khi phiếu sắp được hoàn thành (lúc đó mới trừ kho). Phiếu đã hoàn thành sẵn thì tồn
+    // hiển thị đã trừ chính phiếu này nên không cảnh báo.
+    function canhBaoTon() { return hoaDon.trangThai === "hoan_thanh" && hoaDon.trangThaiGoc !== "hoan_thanh"; }
+
+    function tenKhoDangChon() { const k = KHO.find((x) => x.ma === hoaDon.khoId); return k ? k.ten : ""; }
+
     // Lấy số lượng tồn và gợi ý giá nhập gần nhất từ máy chủ cho các dòng, rồi cập nhật hiển thị
     async function napTonVaGoiY(cacDongCan) {
       if (cacDongCan.length === 0) return;
       let kq;
-      try { kq = await mayChu.docTonVaGoiY(cacDongCan.map((d) => d.sanPhamId)); } catch (loi) { return; }   // lỗi thì thôi, không ảnh hưởng việc bán
+      const khoLucGui = hoaDon.khoId;
+      try { kq = await mayChu.docTonVaGoiY(cacDongCan.map((d) => d.sanPhamId), khoLucGui); } catch (loi) { return; }   // lỗi thì thôi, không ảnh hưởng việc bán
+      if (khoLucGui !== hoaDon.khoId) return;    // người dùng đã đổi kho trong lúc chờ: bỏ kết quả cũ
       for (const dong of cacDongCan) {
         const tt = kq[String(dong.sanPhamId)];
         if (!tt) continue;
         dong.ton = tt.ton;
+        dong.trongKho = tt.trong_kho;
         dong.goiY = tt.goi_y;
         if (cacDong.includes(dong)) {
           dangApDungMayChu = true;    // chỉ làm mới hiển thị, không cần máy chủ tính lại giá
@@ -793,10 +817,12 @@
       dongTen.appendChild(d.nutGoiY);
       oTen.className = "o-ten";
       oTen.appendChild(dongTen);
+      d.loiKho = tao("div", "loi-nho");      // báo đỏ khi sản phẩm không thuộc kho xuất đã chọn
+      d.loiKho.style.textAlign = "left";
+      oTen.appendChild(d.loiKho);
       d.oGhiChu = tao("input", "o-ghi-chu-dong");
       d.oGhiChu.type = "text"; d.oGhiChu.placeholder = "Ghi chú"; d.oGhiChu.value = dong.ghiChu;
       d.oGhiChu.setAttribute("aria-label", "Ghi chú cho " + dong.ten);
-      d.oGhiChu.disabled = true; d.oGhiChu.placeholder = "Ghi chú (chưa lưu được, sẽ nối sau)";
       d.oGhiChu.addEventListener("input", () => { dong.ghiChu = d.oGhiChu.value; danhDauDaSua(); });
       oTen.appendChild(d.oGhiChu);
 
@@ -852,7 +878,6 @@
       d.oKieu.setAttribute("aria-label", "Kiểu chiết khấu " + dong.ten);
       for (const [gt, ten] of [["phan_tram", "%"], ["gia_tri", "đ"]]) { const op = tao("option", null, ten); op.value = gt; d.oKieu.appendChild(op); }
       d.oKieu.value = dong.ckKieu;
-      for (const o of [d.oCk, d.oKieu]) { o.disabled = true; o.title = "Chưa lưu được vì máy chủ chưa có, sẽ nối sau"; }
       d.oKieu.addEventListener("change", () => { dong.ckKieu = d.oKieu.value; danhDauDaSua(); capNhatDong(dong); });
       dongCk.append(d.oCk, d.oKieu);
       oGiaTd.appendChild(dongCk);
@@ -895,7 +920,8 @@
         d.nhanTon.classList.toggle("het", dong.ton <= 0);
       }
       // Phiếu đã hoàn thành thì tồn hiển thị đã trừ chính phiếu này, nên không cảnh báo vượt tồn
-      d.loiTon.textContent = coTon && hoaDon.trangThaiGoc !== "hoan_thanh" && soChinh > dong.ton ? `Vượt tồn (còn ${hienSo(dong.ton, 3)} ${dong.donViChinh})` : "";
+      d.loiTon.textContent = coTon && canhBaoTon() && soChinh > dong.ton ? `Số lượng tồn không đủ (còn ${hienSo(dong.ton, 3)} ${dong.donViChinh})` : "";
+      d.loiKho.textContent = dong.trongKho === false ? `Sản phẩm này không tồn tại trong kho ${tenKhoDangChon()}` : "";
 
       // Đơn vị quy đổi: hiện số lượng quy ra đơn vị chính (ví dụ 1 thùng = 12 chai)
       d.phuSl.textContent = heSo !== 1 ? `= ${hienSo(soChinh, 3)} ${dong.donViChinh}` : "";
@@ -1010,6 +1036,8 @@
       }
       if (hoaDon.ckKieu === "phan_tram" && hoaDon.ckGiaTri > 100) return "Chiết khấu cả hóa đơn tối đa 100%.";
       if (!hoaDon.ngay || !hoaDon.gio) return "Hãy chọn ngày và giờ của hóa đơn.";
+      const ngoaiKho = cacDong.filter((d) => d.trongKho === false);
+      if (ngoaiKho.length > 0) return `Không lưu được: ${ngoaiKho.map((d) => `"${d.ten}"`).join(", ")} không tồn tại trong kho ${tenKhoDangChon()}.`;
       if (hoaDon.trangThai === "hoan_thanh") {
         const t = tinhTong();
         if (hoaDon.khachTra < t.tong) return "Tiền khách trả chưa đủ.";
@@ -1023,11 +1051,16 @@
         id: hoaDon.id, ghi_chu: hoaDon.ghiChu, khach_hang_id: hoaDon.khachHangId,
         ngay_gio: hoaDon.ngay ? `${hoaDon.ngay} ${hoaDon.gio || "00:00"}` : "",
         bang_gia_id: hoaDon.bangGia ? Number(hoaDon.bangGia) : null,
+        kho_id: hoaDon.khoId ? Number(hoaDon.khoId) : null,
+        chiet_khau_kieu: hoaDon.ckKieu, chiet_khau_gia_tri: hoaDon.ckGiaTri,
+        hinh_thuc_thanh_toan: hoaDon.hinhThuc === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
+        khach_tra: hoaDon.khachTraTuDong ? tinhTongHoaDon(cacDong.map(dongSangDuLieuTinh), hoaDon.ckKieu, hoaDon.ckGiaTri).tong : (Number(hoaDon.khachTra) || 0),
         trang_thai: hoaDon.trangThai === "hoan_thanh" ? "hoan_thanh" : "dat_hang",
         cac_khoi_khong_ap_dung: hoaDon.khoiTat,
         cac_dong: cacDong.map((d) => ({
           san_pham_id: d.sanPhamId, ten_don_vi: d.tenDonVi, so_luong: d.soLuong,
-          don_gia: d.giaTay ? d.donGia : null, lam_moi_gia: false,   // null là lấy giá bảng giá (dòng đã lưu giữ giá cũ)
+          don_gia: d.giaTay ? d.donGia : null, lam_moi_gia: false,
+          chiet_khau_kieu: d.ckKieu, chiet_khau_gia_tri: d.ckGiaTri || 0, ghi_chu: d.ghiChu || "",   // null là lấy giá bảng giá (dòng đã lưu giữ giá cũ)
         })),
       };
     }
@@ -1035,11 +1068,25 @@
     function capNhatKhoiThanhToan() {
       const hoanThanh = hoaDon.trangThai === "hoan_thanh";
       $("khoi-thanh-toan").hidden = !hoanThanh;
-      $("nut-thanh-toan").textContent = hoanThanh ? "Thanh toán" : "Lưu và in phiếu";
+      $("nut-thanh-toan").textContent = hoaDon.trangThai === "da_huy" ? "Hủy phiếu" : hoanThanh ? "Thanh toán" : "Lưu và in phiếu";
     }
 
     async function thanhToan() {
       if (hoaDon.trangThaiGoc === "da_huy") { thongBaoLoi.textContent = "Phiếu đã hủy, không sửa được."; return; }
+      // Hủy phiếu đã lưu (Đặt hàng hoặc Hoàn thành): phiếu hoàn thành bị hủy thì tồn kho được tính lại, trả số lượng đã trừ
+      if (hoaDon.trangThai === "da_huy" && hoaDon.id) {
+        const lamTiep = await hoiXacNhan(hoaDon.trangThaiGoc === "hoan_thanh"
+          ? `Hủy phiếu ${hoaDon.ma}? Số lượng đã trừ khỏi kho sẽ được trả lại, phiếu hủy không mở lại được.`
+          : `Hủy phiếu ${hoaDon.ma}? Phiếu hủy không mở lại được.`);
+        if (!lamTiep) return;
+        try {
+          await mayChu.doiTrangThai(hoaDon.id, "da_huy");
+          daSua = false;
+          thongBaoNhanh(`Đã hủy phiếu ${hoaDon.ma}`);
+          await moHoaDon(hoaDon.id);
+        } catch (loiHuy) { thongBaoLoi.textContent = loiHuy.message || "Không hủy được phiếu."; }
+        return;
+      }
       if (hoaDon.trangThaiGoc === "hoan_thanh" && hoaDon.trangThai === "hoan_thanh") {
         thongBaoLoi.textContent = "Phiếu đã hoàn thành. Muốn sửa hãy chọn trạng thái Đặt hàng rồi lưu lại."; return;
       }
@@ -1047,6 +1094,8 @@
       if (loi) { thongBaoLoi.textContent = loi; return; }
       const nut = $("nut-thanh-toan");
       nut.disabled = true;
+      // Bán vượt tồn vẫn được lưu, chỉ ghi chú lại để người dùng biết (ví dụ kiểm tồn sai)
+      const thieuTon = cacDong.filter((d) => d.ton != null && canhBaoTon() && d.soLuong * heSoCuaDong(d) > d.ton).map((d) => d.ten);
       try {
         const banChup = chupPhieu();   // chụp trước khi lưu để in đúng như lúc bán
         const daLuu = await mayChu.luuHoaDon(layHoaDonTuForm());
@@ -1055,7 +1104,7 @@
         banChup.ma = daLuu.ma_phieu;
         daSua = false;
         capNhatTieuDe();
-        thongBaoNhanh(`Đã lưu hóa đơn ${daLuu.ma_phieu}`);
+        thongBaoNhanh(`Đã lưu hóa đơn ${daLuu.ma_phieu}` + (thieuTon.length ? `. Số lượng tồn không đủ: ${thieuTon.join(", ")}` : ""));
         moHopIn(banChup, true);    // "trang in": hiện phiếu để in; đóng lại thì sang hóa đơn mới
       } catch (loiLuu) {
         thongBaoLoi.textContent = loiLuu.message || "Không lưu được hóa đơn.";
@@ -1208,7 +1257,24 @@
     $("f-ngay").addEventListener("change", () => { hoaDon.ngay = $("f-ngay").value; danhDauDaSua(); });
     $("f-gio").addEventListener("change", () => { hoaDon.gio = $("f-gio").value; danhDauDaSua(); });
     $("f-ghi-chu").addEventListener("input", () => { hoaDon.ghiChu = $("f-ghi-chu").value; danhDauDaSua(); });
-    $("f-trang-thai").addEventListener("change", () => { hoaDon.trangThai = $("f-trang-thai").value; danhDauDaSua(); capNhatKhoiThanhToan(); });
+    $("f-trang-thai").addEventListener("change", () => {
+      hoaDon.trangThai = $("f-trang-thai").value;
+      danhDauDaSua();
+      capNhatKhoiThanhToan();
+      if (hoaDon.trangThai === "hoan_thanh") {
+        // Chuyển sang Hoàn thành: tiền khách trả mặc định bằng tổng cộng thanh toán (sửa tay được)
+        hoaDon.khachTraTuDong = true;
+        tinhTong();
+        napTonVaGoiY(cacDong.slice());    // lấy tồn mới nhất, rồi cảnh báo dòng nào tồn không đủ
+      }
+      hienLaiCacDongKhongTinhGia();
+    });
+
+    // Vẽ lại các dòng (chữ cảnh báo tồn...) mà không bắt máy chủ tính lại giá
+    function hienLaiCacDongKhongTinhGia() {
+      dangApDungMayChu = true;
+      try { cacDong.forEach(capNhatDong); } finally { dangApDungMayChu = false; }
+    }
 
     // Chiết khấu cả hóa đơn
     $("f-ck").addEventListener("focus", () => $("f-ck").select());
@@ -1255,6 +1321,25 @@
       }
     }
 
+    // Ô kho xuất: "Chưa chọn kho xuất" và các kho đang hoạt động (kho của phiếu cũ đã ngừng hoạt động vẫn hiện để giữ nguyên)
+    function napKhoChoO() {
+      const o = $("f-kho");
+      o.innerHTML = "";
+      const trong = tao("option", null, "Chưa chọn kho xuất"); trong.value = ""; o.appendChild(trong);
+      const ds = KHO.slice();
+      if (hoaDon.khoId && !ds.some((k) => k.ma === hoaDon.khoId)) ds.push({ ma: hoaDon.khoId, ten: hoaDon.tenKho || "Kho " + hoaDon.khoId });
+      for (const k of ds) { const op = tao("option", null, k.ten); op.value = k.ma; o.appendChild(op); }
+      o.value = hoaDon.khoId || "";
+    }
+
+    $("f-kho").addEventListener("change", () => {
+      hoaDon.khoId = $("f-kho").value;
+      for (const dong of cacDong) dong.trongKho = null;    // chờ máy chủ kiểm tra lại với kho mới
+      danhDauDaSua();
+      cacDong.forEach(capNhatDong);
+      napTonVaGoiY(cacDong.slice());
+    });
+
     // Đổ thông tin hóa đơn vào các ô bên phải
     function veCotPhai() {
       $("o-nhan-vien").value = hoaDon.nhanVien;
@@ -1265,6 +1350,10 @@
       $("f-gio").value = hoaDon.gio;
       $("f-ghi-chu").value = hoaDon.ghiChu;
       $("f-trang-thai").value = hoaDon.trangThai;
+      // "Đã hủy" chọn được khi phiếu đã lưu và chưa hủy
+      $("f-trang-thai").querySelector('option[value="da_huy"]').disabled =
+        !(hoaDon.id && (hoaDon.trangThaiGoc === "dat_hang" || hoaDon.trangThaiGoc === "hoan_thanh") || hoaDon.trangThaiGoc === "da_huy");
+      napKhoChoO();
       $("f-ck").value = hienSo(hoaDon.ckGiaTri, 2);
       $("f-ck-kieu").value = hoaDon.ckKieu;
       $("f-hinh-thuc").value = hoaDon.hinhThuc;
@@ -1324,9 +1413,9 @@
       const [ngay, gio] = hd.ngay_gio.split(" ");
       hoaDon = {
         id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
-        khachHangId: hd.khach_hang_id, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
+        khachHangId: hd.khach_hang_id, khoId: hd.kho_id, tenKho: hd.ten_kho, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
         ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
-        hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: false,
+        hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > 0),
       };
       veCotPhai();
       for (const d of hd.cac_dong) {
@@ -1463,9 +1552,8 @@
       const chuaCo = "Chưa lưu được vì máy chủ chưa có, sẽ nối sau";
       const oNv = $("o-nhan-vien");
       if (danhMuc.nhan_vien.length === 0) { const op = tao("option", null, "(chưa có)"); op.value = ""; oNv.appendChild(op); }
-      for (const id of ["o-nhan-vien", "f-ck", "f-ck-kieu"]) { $(id).disabled = true; $(id).title = chuaCo; }
+      for (const id of ["o-nhan-vien"]) { $(id).disabled = true; $(id).title = chuaCo; }
       // Trạng thái chỉ chọn Đặt hàng / Hoàn thành; "Đã hủy" chỉ hiện khi mở phiếu đã hủy
-      $("f-trang-thai").querySelector('option[value="da_huy"]').disabled = true;
       hoaDonMoi();
     })();
 

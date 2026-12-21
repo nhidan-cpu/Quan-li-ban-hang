@@ -11,11 +11,11 @@ from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
 from nghiep_vu.hang_hoa import SanPham, DonViChuyenDoi, luu_san_pham_moi
 from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
 from nghiep_vu.bang_gia import dat_gia_don_vi
-from nghiep_vu.kho import Kho, luu_kho_moi, doc_chi_tiet_kho
+from nghiep_vu.kho import Kho, luu_kho_moi, doc_chi_tiet_kho, them_san_pham_vao_kho
 from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu
 from nghiep_vu.phieu_ban import (
     PhieuBan, DongPhieuBan, luu_phieu_ban_moi, luu_sua_phieu_ban, doi_trang_thai_phieu_ban, huy_phieu_ban,
-    doc_gia_von_cac_san_pham,
+    doc_gia_von_cac_san_pham, doc_phieu_ban,
 )
 from nghiep_vu.ton_kho import tinh_ton_kho
 from nghiep_vu.gia_von import tinh_gia_von_kho
@@ -63,6 +63,7 @@ dat_gia_don_vi(BAN_LE, sp.id, "", 150000)
 dat_gia_don_vi(BAN_LE, sp.id, "thùng", 1700000)
 k2 = Kho("Kho phụ")
 luu_kho_moi(k2)
+them_san_pham_vao_kho(k2.id, [sp.id])
 
 # Ví dụ của bạn: lô 1 10 x 100.000, lô 2 5 x 101.000
 for sl, gia in ((10, 100000), (5, 101000)):
@@ -118,5 +119,71 @@ tt2 = doc_gia_von_cac_san_pham(kn, [sp.id], k2.id)[sp.id]
 kn.close()
 kiem_tra("form bán hàng lấy được tồn kèm gợi ý giá nhập: kho mặc định 7, kho phụ -3",
          tt["ton"] == 7 and tt["goi_y"] is not None and tt2["ton"] == -3 and tt2["goi_y"] is None)
+
+# ---------------------------------------------------------------- Kho xuất chung của phiếu, chặn sản phẩm ngoài kho
+sp2 = SanPham("Hàng B", "chai", ["B01"])
+luu_san_pham_moi(sp2)
+dat_gia_don_vi(BAN_LE, sp2.id, "", 20000)
+
+
+def doc(pid):
+    kn = mo_ket_noi()
+    try:
+        return doc_phieu_ban(kn, pid)
+    finally:
+        kn.close()
+
+
+def phai_bao_loi(mo_ta, ham, noi_dung_loi):
+    try:
+        ham()
+    except ValueError as loi:
+        kiem_tra(mo_ta, noi_dung_loi in str(loi))
+    else:
+        kiem_tra(mo_ta + " (đáng lẽ phải báo lỗi)", False)
+
+
+phai_bao_loi("chọn kho xuất mà sản phẩm không thuộc kho thì chặn lưu, báo rõ tên kho",
+             lambda: luu_phieu_ban_moi(PhieuBan(kho_id=k2.id, cac_dong=[DongPhieuBan(sp2.id, 1)])),
+             'Sản phẩm "Hàng B" không tồn tại trong kho Kho phụ.')
+c1 = PhieuBan(cac_dong=[DongPhieuBan(sp2.id, 1)])
+luu_phieu_ban_moi(c1)
+d = doc(c1.id)
+kiem_tra("chưa chọn kho xuất: không chặn, mặc định kho mặc định, kho_da_chon = False",
+         d["kho_da_chon"] is False and d["kho_id"] == MAC_DINH)
+c2 = PhieuBan(kho_id=k2.id, cac_dong=[DongPhieuBan(sp.id, 1)])
+luu_phieu_ban_moi(c2)
+kiem_tra("chọn kho xuất hợp lệ: kho_da_chon = True", doc(c2.id)["kho_da_chon"] is True and doc(c2.id)["kho_id"] == k2.id)
+phai_bao_loi("sửa thêm sản phẩm ngoài kho thì chặn",
+             lambda: luu_sua_phieu_ban(PhieuBan(id=c2.id, cac_dong=[DongPhieuBan(sp.id, 1), DongPhieuBan(sp2.id, 1)])),
+             "không tồn tại trong kho Kho phụ")
+luu_sua_phieu_ban(PhieuBan(id=c2.id, bo_chon_kho=True, cac_dong=[DongPhieuBan(sp.id, 1), DongPhieuBan(sp2.id, 1)]))
+d = doc(c2.id)
+kiem_tra("bỏ chọn kho xuất thì lưu được mọi sản phẩm, về kho mặc định", d["kho_da_chon"] is False and d["kho_id"] == MAC_DINH)
+luu_sua_phieu_ban(PhieuBan(id=c2.id, ghi_chu="giữ kho"))
+kiem_tra("sửa không gửi kho thì giữ như cũ", doc(c2.id)["kho_da_chon"] is False)
+kn = mo_ket_noi()
+tt = doc_gia_von_cac_san_pham(kn, [sp.id, sp2.id], k2.id)
+tt0 = doc_gia_von_cac_san_pham(kn, [sp.id, sp2.id])
+kn.close()
+kiem_tra("form biết sản phẩm nào thuộc kho đã chọn (trong_kho); không chọn kho thì None",
+         tt[sp.id]["trong_kho"] is True and tt[sp2.id]["trong_kho"] is False and tt0[sp.id]["trong_kho"] is None)
+
+# ---------------------------------------------------------------- Hủy phiếu đã hoàn thành trả lại tồn; bán quá tồn vẫn lưu
+t0 = ton(sp, MAC_DINH)
+h1 = PhieuBan(trang_thai="hoan_thanh", cac_dong=[DongPhieuBan(sp.id, 5)])
+luu_phieu_ban_moi(h1)
+kiem_tra("hoàn thành bán 5 trừ tồn", ton(sp, MAC_DINH) == t0 - 5)
+doi_trang_thai_phieu_ban(h1.id, "da_huy")
+kiem_tra("hủy phiếu đã hoàn thành: tồn được tính lại (trả 5)", ton(sp, MAC_DINH) == t0 and doc(h1.id)["trang_thai"] == "da_huy")
+phai_bao_loi("phiếu đã hủy là cuối", lambda: doi_trang_thai_phieu_ban(h1.id, "dat_hang"), "không thể chuyển")
+ton_hien = ton(sp2, MAC_DINH)
+h2 = PhieuBan(trang_thai="hoan_thanh", cac_dong=[DongPhieuBan(sp2.id, 3)])
+luu_phieu_ban_moi(h2)
+kiem_tra("bán khi chưa có tồn vẫn lưu được, tồn hiện -3", ton(sp2, MAC_DINH) == ton_hien - 3 == -3)
+kn = mo_ket_noi()
+d_kho = next(d for d in doc_chi_tiet_kho(kn, MAC_DINH)["cac_san_pham"] if d["san_pham_id"] == sp2.id)
+kn.close()
+kiem_tra("form kho cũng hiện tồn -3", d_kho["so_luong_ton"] == -3)
 
 print("\nTất cả kiểm thử trừ tồn kho khi bán đã đạt.")

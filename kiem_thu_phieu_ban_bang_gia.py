@@ -165,6 +165,75 @@ kiem_tra("bảng niêm yết: không áp định mức", not r["co_dinh_muc"] an
 r = xt(cd)
 kiem_tra("không chọn bảng: là bảng bán lẻ, có định mức", r["co_dinh_muc"] and r["cac_dong"][0]["don_gia"] == 9000)
 
+# ---------------------------------------------------------------- Chiết khấu cả hóa đơn (% hoặc giá trị)
+ck = PhieuBan(chiet_khau_kieu="phan_tram", chiet_khau_gia_tri=10,
+              cac_dong=[DongPhieuBan(sp_a.id, 2), DongPhieuBan(sp_b.id, 1)])   # 20.000 + 20.000 = 40.000
+luu_phieu_ban_moi(ck)
+d = doc(ck.id)
+kiem_tra("chiết khấu 10%: cộng 40.000, giảm 4.000, thanh toán 36.000",
+         d["cong_tien_hang"] == 40000 and d["tien_chiet_khau"] == 4000 and d["tong_thanh_toan"] == 36000
+         and d["chiet_khau_kieu"] == "phan_tram" and d["chiet_khau_gia_tri"] == 10)
+luu_sua_phieu_ban(PhieuBan(id=ck.id, chiet_khau_kieu="gia_tri", chiet_khau_gia_tri=5000))
+d = doc(ck.id)
+kiem_tra("đổi sang chiết khấu theo số tiền 5.000: thanh toán 35.000", d["tien_chiet_khau"] == 5000 and d["tong_thanh_toan"] == 35000)
+luu_sua_phieu_ban(PhieuBan(id=ck.id, ghi_chu="giữ chiết khấu"))
+kiem_tra("sửa không gửi chiết khấu thì giữ nguyên", doc(ck.id)["tong_thanh_toan"] == 35000)
+luu_sua_phieu_ban(PhieuBan(id=ck.id, chiet_khau_gia_tri=999999))
+d = doc(ck.id)
+kiem_tra("chiết khấu số tiền lớn hơn cộng tiền hàng thì chỉ giảm tối đa bằng cộng tiền hàng", d["tien_chiet_khau"] == 40000 and d["tong_thanh_toan"] == 0)
+luu_sua_phieu_ban(PhieuBan(id=ck.id, chiet_khau_kieu="phan_tram", chiet_khau_gia_tri=0))
+kiem_tra("chiết khấu 0 là không giảm", doc(ck.id)["tong_thanh_toan"] == 40000)
+luu_sua_phieu_ban(PhieuBan(id=ck.id, chiet_khau_kieu="phan_tram", chiet_khau_gia_tri=12.5))
+kiem_tra("12,5% của 40.000 là 5.000", doc(ck.id)["tien_chiet_khau"] == 5000)
+phai_bao_loi("chiết khấu quá 100% báo lỗi", lambda: luu_phieu_ban_moi(PhieuBan(chiet_khau_kieu="phan_tram", chiet_khau_gia_tri=150)), "tối đa 100%")
+phai_bao_loi("chiết khấu âm báo lỗi", lambda: luu_phieu_ban_moi(PhieuBan(chiet_khau_kieu="gia_tri", chiet_khau_gia_tri=-1)), "không âm")
+phai_bao_loi("kiểu chiết khấu lạ báo lỗi", lambda: luu_phieu_ban_moi(PhieuBan(chiet_khau_kieu="abc")), "Kiểu chiết khấu")
+from nghiep_vu.danh_sach_phieu import liet_ke_phieu
+_kn = mo_ket_noi()
+_dong = next(x for x in liet_ke_phieu(_kn, "", "", "") if x["ma_phieu"] == ck.ma_phieu)
+_kn.close()
+kiem_tra("danh sách phiếu hiện số tiền sau chiết khấu", _dong["thanh_tien"] == 35000)
+kiem_tra("phiếu không chiết khấu: thanh toán bằng cộng tiền hàng", doc(p1.id)["tong_thanh_toan"] == doc(p1.id)["cong_tien_hang"])
+
+# ---------------------------------------------------------------- Chiết khấu và ghi chú từng dòng; thanh toán
+dl = PhieuBan(cac_dong=[
+    DongPhieuBan(sp_a.id, 2, chiet_khau_kieu="phan_tram", chiet_khau_gia_tri=10, ghi_chu=" tặng kèm túi "),
+    DongPhieuBan(sp_b.id, 1, chiet_khau_kieu="gia_tri", chiet_khau_gia_tri=500),
+])   # A: 2 x 9.000 = 18.000; B: 1 x 19.500 = 19.500
+luu_phieu_ban_moi(dl)
+d = doc(dl.id)
+a_, b_ = d["cac_dong"]
+kiem_tra("chiết khấu dòng theo %: 2 x (10.000 - 10%) = 18.000", a_["thanh_tien"] == 18000 and a_["chiet_khau_kieu"] == "phan_tram"
+         and a_["chiet_khau_gia_tri"] == 10 and a_["don_gia"] == 10000)
+kiem_tra("chiết khấu dòng theo số tiền: 1 x (20.000 - 500) = 19.500", b_["thanh_tien"] == 19500 and b_["chiet_khau_kieu"] == "gia_tri")
+kiem_tra("ghi chú dòng được lưu (bỏ khoảng trắng thừa)", a_["ghi_chu"] == "tặng kèm túi" and b_["ghi_chu"] == "")
+kiem_tra("cộng tiền hàng của phiếu cộng đúng thành tiền các dòng", d["cong_tien_hang"] == 37500 and d["tong_thanh_toan"] == 37500)
+luu_sua_phieu_ban(PhieuBan(id=dl.id, chiet_khau_kieu="phan_tram", chiet_khau_gia_tri=10,
+                           cac_dong=[DongPhieuBan(sp_a.id, 2, chiet_khau_kieu="gia_tri", chiet_khau_gia_tri=999999)]))
+d = doc(dl.id)
+kiem_tra("chiết khấu dòng lớn hơn đơn giá thì giá về 0, không âm; kết hợp chiết khấu cả hóa đơn",
+         d["cac_dong"][0]["thanh_tien"] == 0 and d["tong_thanh_toan"] == 0)
+phai_bao_loi("chiết khấu dòng quá 100% báo lỗi",
+             lambda: luu_phieu_ban_moi(PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1, chiet_khau_gia_tri=101)])), "tối đa 100%")
+phai_bao_loi("chiết khấu dòng âm báo lỗi",
+             lambda: luu_phieu_ban_moi(PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1, chiet_khau_kieu="gia_tri", chiet_khau_gia_tri=-1)])),
+             "không âm")
+phai_bao_loi("kiểu chiết khấu dòng lạ báo lỗi",
+             lambda: luu_phieu_ban_moi(PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1, chiet_khau_kieu="x")])), "phần trăm hoặc số tiền")
+
+tt = PhieuBan(hinh_thuc_thanh_toan="chuyen_khoan", khach_tra=50000, cac_dong=[DongPhieuBan(sp_a.id, 1)])
+luu_phieu_ban_moi(tt)
+d = doc(tt.id)
+kiem_tra("hình thức thanh toán và tiền khách trả được lưu", d["hinh_thuc_thanh_toan"] == "chuyen_khoan" and d["khach_tra"] == 50000)
+luu_sua_phieu_ban(PhieuBan(id=tt.id, ghi_chu="giữ"))
+kiem_tra("sửa không gửi thanh toán thì giữ nguyên", doc(tt.id)["khach_tra"] == 50000 and doc(tt.id)["hinh_thuc_thanh_toan"] == "chuyen_khoan")
+luu_sua_phieu_ban(PhieuBan(id=tt.id, hinh_thuc_thanh_toan="tien_mat", khach_tra=0))
+kiem_tra("sửa về tiền mặt, khách trả 0", doc(tt.id)["hinh_thuc_thanh_toan"] == "tien_mat" and doc(tt.id)["khach_tra"] == 0)
+mac_dinh = doc(p1.id)
+kiem_tra("phiếu không gửi thanh toán: tiền mặt, 0 đồng", mac_dinh["hinh_thuc_thanh_toan"] == "tien_mat" and mac_dinh["khach_tra"] == 0)
+phai_bao_loi("hình thức thanh toán lạ báo lỗi", lambda: luu_phieu_ban_moi(PhieuBan(hinh_thuc_thanh_toan="the")), "Hình thức thanh toán")
+phai_bao_loi("tiền khách trả âm báo lỗi", lambda: luu_phieu_ban_moi(PhieuBan(khach_tra=-5)), "không âm")
+
 # ---------------------------------------------------------------- Phiếu sỉ cũ vẫn đọc và sửa được
 ket_noi = mo_ket_noi()
 ket_noi.execute("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = ?", (p3.id,))

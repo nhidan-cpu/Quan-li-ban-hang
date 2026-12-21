@@ -22,10 +22,10 @@ from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
 TEN_TRANG_THAI_PHIEU = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
 
 # Các bước đổi trạng thái được phép: Đặt hàng sang Hoàn thành hoặc Hủy; Hoàn thành mở lại về Đặt hàng
-# (để sửa tiếp); Đã hủy là trạng thái cuối.
+# (để sửa tiếp) hoặc Hủy (tồn kho được tính lại, trả số lượng đã trừ); Đã hủy là trạng thái cuối.
 CHUYEN_TRANG_THAI = {
     "dat_hang": ("hoan_thanh", "da_huy"),
-    "hoan_thanh": ("dat_hang",),
+    "hoan_thanh": ("dat_hang", "da_huy"),
     "da_huy": (),
 }
 
@@ -46,6 +46,11 @@ class DongPhieuBan:
     don_gia: float = None
     # True là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
     lam_moi_gia: bool = False
+    # Chiết khấu của dòng, tính trên mỗi đơn vị: "phan_tram" (% của đơn giá, tối đa 100) hoặc "gia_tri" (số tiền trừ
+    # vào đơn giá, giá sau chiết khấu không thấp hơn 0). Ghi chú riêng của dòng.
+    chiet_khau_kieu: str = "phan_tram"
+    chiet_khau_gia_tri: float = 0
+    ghi_chu: str = ""
 
 
 @dataclass
@@ -59,9 +64,19 @@ class PhieuBan:
     loai_hinh: str = "nguoi_tieu_dung"
     # Kho chung cho cả phiếu (để trống là kho mặc định; khi sửa để trống là giữ kho cũ)
     kho_id: int = None
+    # Gửi True để bỏ chọn kho xuất (về "chưa chọn"); kho_id để trống mà không bỏ chọn thì khi sửa là giữ như cũ
+    bo_chon_kho: bool = False
     # Bảng giá của phiếu: giá các dòng hàng lấy từ bảng này. Để trống là bảng giá bán lẻ mặc định
     # (khi sửa để trống là giữ bảng cũ). Đổi sang bảng khác thì các dòng lấy lại giá theo bảng mới.
     bang_gia_id: int = None
+    # Thanh toán: hình thức "tien_mat" hoặc "chuyen_khoan" và số tiền khách trả (không âm).
+    # Để trống: phiếu mới là tiền mặt và 0 đồng, khi sửa giữ như cũ.
+    hinh_thuc_thanh_toan: str = None
+    khach_tra: float = None
+    # Chiết khấu cả hóa đơn: kiểu "phan_tram" (% của cộng tiền hàng, tối đa 100) hoặc "gia_tri" (số tiền, không vượt
+    # cộng tiền hàng). Để trống: phiếu mới không chiết khấu, khi sửa giữ như cũ.
+    chiet_khau_kieu: str = None
+    chiet_khau_gia_tri: float = None
     # Ngày giờ của phiếu, sửa được: "2026-12-19 11:30" hoặc "2026-12-19T11:30" (có hoặc không có giây).
     # Để trống: phiếu mới lấy giờ hiện tại, khi sửa giữ ngày giờ cũ.
     ngay_gio: str = ""
@@ -104,6 +119,36 @@ class PhieuBan:
                 self.bang_gia_id = int(self.bang_gia_id)
             except (TypeError, ValueError):
                 raise ValueError("Bảng giá không hợp lệ.")
+        # Thanh toán
+        if self.hinh_thuc_thanh_toan in ("", None):
+            self.hinh_thuc_thanh_toan = None
+        elif self.hinh_thuc_thanh_toan not in ("tien_mat", "chuyen_khoan"):
+            raise ValueError("Hình thức thanh toán phải là tiền mặt hoặc chuyển khoản.")
+        if self.khach_tra in ("", None):
+            self.khach_tra = None
+        else:
+            try:
+                self.khach_tra = float(self.khach_tra)
+            except (TypeError, ValueError):
+                raise ValueError("Tiền khách trả phải là số không âm.")
+            if not math.isfinite(self.khach_tra) or self.khach_tra < 0:
+                raise ValueError("Tiền khách trả phải là số không âm.")
+        # Chiết khấu cả hóa đơn
+        if self.chiet_khau_kieu in ("", None):
+            self.chiet_khau_kieu = None
+        elif self.chiet_khau_kieu not in ("phan_tram", "gia_tri"):
+            raise ValueError("Kiểu chiết khấu phải là phần trăm hoặc số tiền.")
+        if self.chiet_khau_gia_tri in ("", None):
+            self.chiet_khau_gia_tri = None
+        else:
+            try:
+                self.chiet_khau_gia_tri = float(self.chiet_khau_gia_tri)
+            except (TypeError, ValueError):
+                raise ValueError("Chiết khấu cả hóa đơn phải là số không âm.")
+            if not math.isfinite(self.chiet_khau_gia_tri) or self.chiet_khau_gia_tri < 0:
+                raise ValueError("Chiết khấu cả hóa đơn phải là số không âm.")
+            if self.chiet_khau_kieu == "phan_tram" and self.chiet_khau_gia_tri > 100:
+                raise ValueError("Chiết khấu cả hóa đơn tối đa 100%.")
         # Ngày giờ: đọc được thì đổi về dạng chuẩn "YYYY-MM-DD HH:MM:SS"
         self.ngay_gio = chuan_hoa_ngay_gio(self.ngay_gio)
         # Trạng thái sau khi lưu chỉ có thể là Đặt hàng hoặc Hoàn thành
@@ -113,6 +158,36 @@ class PhieuBan:
             raise ValueError("Trạng thái khi lưu phải là Đặt hàng hoặc Hoàn thành (muốn hủy thì dùng nút Hủy phiếu).")
 
 
+def tinh_chiet_khau_hoa_don(cong_tien_hang, kieu, gia_tri):
+    """Số tiền chiết khấu cả hóa đơn (nguyên đồng, không vượt cộng tiền hàng): theo % thì làm tròn lên từ một nửa,
+    theo giá trị thì lấy đúng số tiền (đúng cách tính trên form bán hàng)."""
+    if not gia_tri or cong_tien_hang <= 0:
+        return 0
+    if kieu == "phan_tram":
+        giam = lam_tron_len(cong_tien_hang * min(gia_tri, 100) / 100, 0)
+    else:
+        giam = gia_tri
+    return int(round(min(giam, cong_tien_hang)))
+
+
+def chot_thanh_toan(phieu, cu=None):
+    """(hình thức thanh toán, tiền khách trả) để lưu: không gửi thì giữ như cũ (phiếu mới là tiền mặt, 0 đồng)."""
+    hinh_thuc_cu = cu["hinh_thuc_thanh_toan"] if cu is not None else "tien_mat"
+    khach_tra_cu = cu["khach_tra"] if cu is not None else 0
+    return (phieu.hinh_thuc_thanh_toan or hinh_thuc_cu), (khach_tra_cu if phieu.khach_tra is None else phieu.khach_tra)
+
+
+def chot_chiet_khau(phieu, cu=None):
+    """(kiểu, giá trị) chiết khấu cả hóa đơn để lưu: không gửi thì giữ như cũ (phiếu mới là không chiết khấu)."""
+    kieu_cu = cu["chiet_khau_kieu"] if cu is not None else "phan_tram"
+    gia_tri_cu = cu["chiet_khau_gia_tri"] if cu is not None else 0
+    kieu = phieu.chiet_khau_kieu or kieu_cu
+    gia_tri = gia_tri_cu if phieu.chiet_khau_gia_tri is None else phieu.chiet_khau_gia_tri
+    if kieu == "phan_tram" and gia_tri > 100:
+        raise ValueError("Chiết khấu cả hóa đơn tối đa 100%.")
+    return kieu, gia_tri
+
+
 def chot_kho_phieu(ket_noi, kho_id, kho_cu=None, dang_sua=False):
     """Kho chung của phiếu để lưu vào phieu_ban.kho_id: để trống là kho mặc định (khi sửa: giữ kho cũ kho_cu);
     có chọn thì kho phải tồn tại và đang hoạt động (khi sửa mà giữ nguyên kho cũ thì không kiểm tra lại,
@@ -120,6 +195,39 @@ def chot_kho_phieu(ket_noi, kho_id, kho_cu=None, dang_sua=False):
     if dang_sua and kho_cu is not None and (kho_id is None or kho_id == kho_cu):
         return kho_cu
     return kiem_tra_kho_nhan_hang(ket_noi, kho_id)
+
+
+def chot_kho_xuat(ket_noi, kho_id, bo_chon_kho=False, cu=None):
+    """Kho xuất của phiếu: trả về (id kho dùng để trừ tồn, đã chọn kho hay chưa).
+    Chưa chọn kho: tồn vẫn trừ ở kho mặc định nhưng không kiểm tra sản phẩm có thuộc kho hay không.
+    Khi sửa (cu là dòng phiếu cũ): bo_chon_kho là về "chưa chọn"; kho_id để trống là giữ như cũ."""
+    if cu is not None:
+        if bo_chon_kho:
+            return kiem_tra_kho_nhan_hang(ket_noi, None), False
+        if kho_id is None:
+            return cu["kho_id"], bool(cu["kho_da_chon"])
+        if kho_id == cu["kho_id"] and cu["kho_da_chon"]:
+            return kho_id, True
+        return kiem_tra_kho_nhan_hang(ket_noi, kho_id), True
+    if kho_id is None or bo_chon_kho:
+        return kiem_tra_kho_nhan_hang(ket_noi, None), False
+    return kiem_tra_kho_nhan_hang(ket_noi, kho_id), True
+
+
+def kiem_tra_san_pham_trong_kho(ket_noi, phieu_id, kho_id):
+    """Phiếu đã chọn kho xuất thì mọi sản phẩm trên phiếu phải thuộc kho đó, nếu không báo lỗi (không cho lưu)."""
+    kho = ket_noi.execute("SELECT ten_kho FROM kho WHERE id = ?", (kho_id,)).fetchone()
+    ngoai_kho = [
+        dong["ten_san_pham"] for dong in ket_noi.execute(
+            """SELECT DISTINCT c.ten_san_pham FROM chi_tiet_phieu_ban c
+               WHERE c.phieu_ban_id = ?
+                 AND NOT EXISTS (SELECT 1 FROM kho_san_pham k WHERE k.kho_id = ? AND k.san_pham_id = c.san_pham_id)""",
+            (phieu_id, kho_id),
+        )
+    ]
+    if ngoai_kho:
+        ten = ", ".join(f'"{t}"' for t in ngoai_kho)
+        raise ValueError(f'Sản phẩm {ten} không tồn tại trong kho {kho["ten_kho"]}.')
 
 
 def chuan_hoa_ngay_gio(chuoi):
@@ -318,6 +426,17 @@ def chuan_bi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, 
             if don_gia_gui < 0:
                 raise ValueError(cau_loi_gia)
 
+        # Chiết khấu của dòng: kiểu hợp lệ, giá trị không âm, phần trăm tối đa 100
+        ck_kieu = dong.chiet_khau_kieu or "phan_tram"
+        if ck_kieu not in ("phan_tram", "gia_tri"):
+            raise ValueError(f'Kiểu chiết khấu của "{ten_sp}" phải là phần trăm hoặc số tiền.')
+        cau_loi_ck = f'Chiết khấu của "{ten_sp}" phải là số không âm.'
+        ck_gia_tri = doc_so_thuc(dong.chiet_khau_gia_tri or 0, cau_loi_ck)
+        if ck_gia_tri < 0:
+            raise ValueError(cau_loi_ck)
+        if ck_kieu == "phan_tram" and ck_gia_tri > 100:
+            raise ValueError(f'Chiết khấu của "{ten_sp}" tối đa 100%.')
+
         # Đơn vị bán: để trống hoặc trùng đơn vị chính là đơn vị chính; còn lại phải là đơn vị quy đổi của sản phẩm
         ten_chinh = sp["don_vi_tinh_chinh"]
         ten_gui = (dong.ten_don_vi or "").strip()
@@ -373,6 +492,7 @@ def chuan_bi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, 
             "he_so_quy_doi": he_so, "so_luong": so_luong, "don_gia_bang_gia": gia_bang_gia,
             "gia_sua_tay": int(gia_sua_tay), "don_gia_gui": don_gia_gui,
             "bang_dinh_muc_id": bang_id, "trong_khoi": False, "muc_giam": None,
+            "chiet_khau_kieu": ck_kieu, "chiet_khau_gia_tri": ck_gia_tri, "ghi_chu": (dong.ghi_chu or "").strip(),
         })
 
     # Gom các dòng theo bảng định mức rồi xét từng khối
@@ -422,7 +542,12 @@ def chuan_bi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, 
                 muc = d["muc_giam"]
                 gia = max(0.0, tinh_mot_gia(gia, muc["phep_tinh"], muc["kieu_so"], muc["gia_tri"]))
         d["don_gia"] = lam_tron_len(gia, 2)
-        d["thanh_tien"] = lam_tron_len(d["don_gia"] * d["so_luong"], 0)
+        # Chiết khấu dòng tính trên mỗi đơn vị rồi mới nhân số lượng (đúng cách tính trên form)
+        if d["chiet_khau_kieu"] == "phan_tram":
+            giam = d["don_gia"] * d["chiet_khau_gia_tri"] / 100
+        else:
+            giam = d["chiet_khau_gia_tri"]
+        d["thanh_tien"] = lam_tron_len(d["so_luong"] * max(0.0, d["don_gia"] - giam), 0)
     return cac_dong_tinh, cac_khoi
 
 
@@ -448,6 +573,7 @@ def dinh_dang_dong(thu_tu, d):
         "gia_sua_tay": bool(d["gia_sua_tay"]),
         "bang_dinh_muc_id": d["bang_dinh_muc_id"],
         "trong_khoi": bool(d["trong_khoi"]),
+        "chiet_khau_kieu": d["chiet_khau_kieu"], "chiet_khau_gia_tri": d["chiet_khau_gia_tri"], "ghi_chu": d["ghi_chu"],
         # Kho xuất của dòng (dòng tính thử chưa có thì để trống)
         "kho_id": d.get("kho_id"),
         "ten_kho": d.get("ten_kho", ""),
@@ -514,11 +640,12 @@ def ghi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, lam_m
             """INSERT INTO chi_tiet_phieu_ban
                (phieu_ban_id, thu_tu, san_pham_id, ma_san_pham, ten_san_pham, ten_don_vi_chinh, ten_don_vi,
                 la_don_vi_chinh, he_so_quy_doi, so_luong, don_gia_bang_gia, don_gia, thanh_tien,
-                gia_sua_tay, bang_dinh_muc_id, kho_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                gia_sua_tay, bang_dinh_muc_id, kho_id, chiet_khau_kieu, chiet_khau_gia_tri, ghi_chu)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (phieu_id, thu_tu, d["san_pham_id"], d["ma_san_pham"], d["ten_san_pham"], d["ten_don_vi_chinh"],
              d["ten_don_vi"], d["la_don_vi_chinh"], d["he_so_quy_doi"], d["so_luong"], d["don_gia_bang_gia"],
-             d["don_gia"], d["thanh_tien"], d["gia_sua_tay"], d["bang_dinh_muc_id"], cac_kho[thu_tu - 1]),
+             d["don_gia"], d["thanh_tien"], d["gia_sua_tay"], d["bang_dinh_muc_id"], cac_kho[thu_tu - 1],
+             d["chiet_khau_kieu"], d["chiet_khau_gia_tri"], d["ghi_chu"]),
         )
     for k in cac_khoi:
         ket_noi.execute(
@@ -557,6 +684,8 @@ def doc_cac_dong(ket_noi, phieu_id):
             "thanh_tien": dong["thanh_tien"], "gia_sua_tay": dong["gia_sua_tay"],
             "bang_dinh_muc_id": dong["bang_dinh_muc_id"], "trong_khoi": trong_khoi,
             "kho_id": dong["kho_id"], "ten_kho": dong["ten_kho"] or "",
+            "chiet_khau_kieu": dong["chiet_khau_kieu"], "chiet_khau_gia_tri": dong["chiet_khau_gia_tri"],
+            "ghi_chu": dong["ghi_chu"],
         }))
     return cac_dong
 
@@ -578,7 +707,8 @@ def doc_cac_khoi(ket_noi, phieu_id, cac_dong):
 # Câu lệnh đọc phiếu kèm mã và tên khách hàng, số dòng và tổng thanh toán
 CAU_LENH_DOC_PHIEU = """
     SELECT p.id, p.ma_phieu, p.ngay_gio, p.ngay_gio_hoan_thanh, p.trang_thai, p.loai_hinh, p.khach_hang_id, p.ghi_chu,
-           p.kho_id, k.ten_kho, p.bang_gia_id, bg.ten_bang_gia, bg.ma_mac_dinh AS ma_bang_gia_mac_dinh,
+           p.chiet_khau_kieu, p.chiet_khau_gia_tri, p.hinh_thuc_thanh_toan, p.khach_tra,
+           p.kho_id, p.kho_da_chon, k.ten_kho, p.bang_gia_id, bg.ten_bang_gia, bg.ma_mac_dinh AS ma_bang_gia_mac_dinh,
            d.ma_doi_tac, d.ten_doi_tac,
            (SELECT COUNT(*) FROM chi_tiet_phieu_ban c WHERE c.phieu_ban_id = p.id) AS so_dong,
            (SELECT COALESCE(SUM(c.thanh_tien), 0) FROM chi_tiet_phieu_ban c WHERE c.phieu_ban_id = p.id)
@@ -607,12 +737,22 @@ def dong_thanh_phieu(dong):
         # Kho chung của phiếu (mọi dòng hàng xuất từ kho này)
         "kho_id": dong["kho_id"],
         "ten_kho": dong["ten_kho"] or "",
+        "kho_da_chon": bool(dong["kho_da_chon"]),   # False: chưa chọn kho xuất (tồn trừ ở kho mặc định)
         # Bảng giá của phiếu; chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá
         "bang_gia_id": dong["bang_gia_id"],
         "ten_bang_gia": dong["ten_bang_gia"] or "",
         "co_dinh_muc": dong["ma_bang_gia_mac_dinh"] == "ban_le",
         "so_dong": dong["so_dong"],
-        "tong_thanh_toan": int(round(dong["tong_thanh_toan"])),
+        # Chiết khấu cả hóa đơn; tong_thanh_toan là số tiền phải trả sau chiết khấu
+        "chiet_khau_kieu": dong["chiet_khau_kieu"],
+        "chiet_khau_gia_tri": dong["chiet_khau_gia_tri"],
+        "hinh_thuc_thanh_toan": dong["hinh_thuc_thanh_toan"],
+        "khach_tra": int(round(dong["khach_tra"])),
+        "cong_tien_hang": int(round(dong["tong_thanh_toan"])),
+        "tien_chiet_khau": tinh_chiet_khau_hoa_don(
+            int(round(dong["tong_thanh_toan"])), dong["chiet_khau_kieu"], dong["chiet_khau_gia_tri"]),
+        "tong_thanh_toan": int(round(dong["tong_thanh_toan"])) - tinh_chiet_khau_hoa_don(
+            int(round(dong["tong_thanh_toan"])), dong["chiet_khau_kieu"], dong["chiet_khau_gia_tri"]),
     }
 
 
@@ -679,14 +819,19 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
     ket_noi = mo_ket_noi()
     try:
         kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
-        kho_phieu_id = chot_kho_phieu(ket_noi, phieu.kho_id)
+        kho_phieu_id, kho_da_chon = chot_kho_xuat(ket_noi, phieu.kho_id, phieu.bo_chon_kho)
         bang_id, co_dinh_muc, _ = bang_gia_cua_phieu(ket_noi, None, phieu.bang_gia_id)
+        ck_kieu, ck_gia_tri = chot_chiet_khau(phieu)
+        hinh_thuc, khach_tra = chot_thanh_toan(phieu)
         ma_phieu = tao_ma_phieu_ban(ket_noi, thoi_diem)
         ngay_gio = thoi_diem.strftime("%Y-%m-%d %H:%M:%S")
         con_tro = ket_noi.execute(
-            """INSERT INTO phieu_ban (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu, kho_id, bang_gia_id)
-               VALUES (?, ?, 'dat_hang', 'nguoi_tieu_dung', ?, ?, ?, ?)""",
-            (ma_phieu, ngay_gio, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, bang_id),
+            """INSERT INTO phieu_ban
+                   (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu, kho_id, kho_da_chon, bang_gia_id,
+                    chiet_khau_kieu, chiet_khau_gia_tri, hinh_thuc_thanh_toan, khach_tra)
+               VALUES (?, ?, 'dat_hang', 'nguoi_tieu_dung', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (ma_phieu, ngay_gio, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id,
+             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra),
         )
         phieu_id = con_tro.lastrowid
         if phieu.cac_dong:
@@ -694,6 +839,8 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
                 ket_noi, phieu_id, phieu.cac_dong, phieu.cac_khoi_khong_ap_dung, phieu.lam_moi_dinh_muc,
                 kho_phieu_id, bang_id, co_dinh_muc,
             )
+        if kho_da_chon:
+            kiem_tra_san_pham_trong_kho(ket_noi, phieu_id, kho_phieu_id)
         if trang_thai == "hoan_thanh":
             kiem_tra_co_the_hoan_thanh(ket_noi, phieu_id)
             ket_noi.execute(
@@ -745,15 +892,19 @@ def luu_sua_phieu_ban(phieu):
         if phieu.khach_hang_id != cu["khach_hang_id"]:
             kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
         # Kho chung và bảng giá: không gửi thì giữ cái cũ
-        kho_phieu_id = chot_kho_phieu(ket_noi, phieu.kho_id, cu["kho_id"], dang_sua=True)
+        kho_phieu_id, kho_da_chon = chot_kho_xuat(ket_noi, phieu.kho_id, phieu.bo_chon_kho, cu)
         bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu.id, phieu.bang_gia_id)
         ngay_gio = phieu.ngay_gio or cu["ngay_gio"]
+        ck_kieu, ck_gia_tri = chot_chiet_khau(phieu, cu)
+        hinh_thuc, khach_tra = chot_thanh_toan(phieu, cu)
         # Phiếu bán sỉ cũ (nếu có) sửa lại thì thành phiếu bán thường
         ket_noi.execute(
-            """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, bang_gia_id = ?, ngay_gio = ?,
-                      loai_hinh = 'nguoi_tieu_dung'
+            """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, kho_da_chon = ?, bang_gia_id = ?,
+                      ngay_gio = ?, chiet_khau_kieu = ?, chiet_khau_gia_tri = ?, hinh_thuc_thanh_toan = ?,
+                      khach_tra = ?, loai_hinh = 'nguoi_tieu_dung'
                WHERE id = ?""",
-            (phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, bang_id, ngay_gio, phieu.id),
+            (phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id, ngay_gio,
+             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, phieu.id),
         )
         # Đổi kho chung mà không gửi lại dòng hàng thì các dòng đã lưu cũng chuyển sang kho mới
         if phieu.cac_dong is None and kho_phieu_id != cu["kho_id"]:
@@ -765,6 +916,8 @@ def luu_sua_phieu_ban(phieu):
                 ket_noi, phieu.id, phieu.cac_dong, phieu.cac_khoi_khong_ap_dung, phieu.lam_moi_dinh_muc,
                 kho_phieu_id, bang_id, co_dinh_muc, doi_bang,
             )
+        if kho_da_chon:
+            kiem_tra_san_pham_trong_kho(ket_noi, phieu.id, kho_phieu_id)
         trang_thai_sau = cu["trang_thai"]
         if mo_lai:
             ket_noi.execute("UPDATE phieu_ban SET trang_thai = 'dat_hang', ngay_gio_hoan_thanh = NULL WHERE id = ?", (phieu.id,))
@@ -810,6 +963,8 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
             )
         if trang_thai_moi == "hoan_thanh":
             kiem_tra_co_the_hoan_thanh(ket_noi, phieu_id)
+            if phieu["kho_da_chon"]:
+                kiem_tra_san_pham_trong_kho(ket_noi, phieu_id, phieu["kho_id"])
 
         # Ghi ngày giờ hoàn thành khi hoàn thành; mở lại hoặc hủy thì xóa
         gio_hoan_thanh = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if trang_thai_moi == "hoan_thanh" else None
@@ -913,14 +1068,23 @@ def doc_gia_von_cac_san_pham(ket_noi, cac_san_pham_id, kho_id=None):
     """Giá vốn bình quân (tính cho 1 đơn vị chính) và gợi ý nhập gần nhất của các sản phẩm đã cho, để trang
     phiếu bán hiện gợi ý khi di chuột và cảnh báo giá bán thấp hơn giá vốn. Sản phẩm chưa nhập hàng hoặc không
     có thì cả hai để trống (None). Trả về {id sản phẩm: {"gia_von": ..., "goi_y": ..., "ton": ...}}, trong đó ton là
-    số lượng tồn (theo đơn vị chính) của sản phẩm trong kho đó; chưa có phát sinh thì là 0."""
+    số lượng tồn (theo đơn vị chính) của sản phẩm trong kho đó; chưa có phát sinh thì là 0.
+    Khi có truyền kho_id (người dùng đã chọn kho xuất), mỗi sản phẩm còn có "trong_kho": sản phẩm có thuộc kho đó
+    hay không (để form báo đỏ, không cho lưu); không truyền kho_id thì "trong_kho" là None (không kiểm tra)."""
     # Giá vốn lấy từ kho (kho_id để trống là kho mặc định): bình quân khi còn tồn, hết tồn thì giá nhập gần nhất
+    da_chon_kho = kho_id is not None
     if kho_id is None:
         kho_id = ket_noi.execute("SELECT id FROM kho WHERE la_mac_dinh = 1").fetchone()["id"]
     gia_von = tinh_gia_von_kho(ket_noi, kho_id)
     goi_y = goi_y_nhap_gan_nhat(ket_noi, kho_id)
     ton = tinh_ton_kho(ket_noi, kho_id)
+    trong_kho = {
+        dong["san_pham_id"] for dong in ket_noi.execute("SELECT san_pham_id FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
+    }
     return {
-        san_pham_id: {"gia_von": gia_von.get(san_pham_id), "goi_y": goi_y.get(san_pham_id), "ton": ton.get(san_pham_id, 0)}
+        san_pham_id: {
+            "gia_von": gia_von.get(san_pham_id), "goi_y": goi_y.get(san_pham_id), "ton": ton.get(san_pham_id, 0),
+            "trong_kho": (san_pham_id in trong_kho) if da_chon_kho else None,
+        }
         for san_pham_id in cac_san_pham_id
     }

@@ -363,6 +363,31 @@ def tao_bang():
         """UPDATE phieu_ban SET kho_id = (SELECT id FROM kho WHERE la_mac_dinh = 1)
            WHERE kho_id IS NULL AND loai_hinh = 'nguoi_tieu_dung'"""
     )
+    # Phiếu bán có "chọn kho xuất" hay không: chưa chọn thì tồn vẫn trừ ở kho mặc định nhưng không kiểm tra sản
+    # phẩm có thuộc kho hay không. Phiếu cũ coi như chưa chọn.
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "kho_da_chon" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN kho_da_chon INTEGER NOT NULL DEFAULT 0")
+    # Thanh toán của phiếu: hình thức (tiền mặt / chuyển khoản) và số tiền khách trả
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "hinh_thuc_thanh_toan" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN hinh_thuc_thanh_toan TEXT NOT NULL DEFAULT 'tien_mat'")
+    if "khach_tra" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN khach_tra REAL NOT NULL DEFAULT 0")
+    # Chiết khấu và ghi chú của từng dòng hàng (chiết khấu tính trên mỗi đơn vị: % của đơn giá hoặc số tiền trừ vào đơn giá)
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(chi_tiet_phieu_ban)")]
+    if "chiet_khau_kieu" not in cac_cot:
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN chiet_khau_kieu TEXT NOT NULL DEFAULT 'phan_tram'")
+    if "chiet_khau_gia_tri" not in cac_cot:
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN chiet_khau_gia_tri REAL NOT NULL DEFAULT 0")
+    if "ghi_chu" not in cac_cot:
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN ghi_chu TEXT NOT NULL DEFAULT ''")
+    # Chiết khấu cả hóa đơn: theo % của cộng tiền hàng hoặc theo số tiền; phiếu cũ không có chiết khấu
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "chiet_khau_kieu" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN chiet_khau_kieu TEXT NOT NULL DEFAULT 'phan_tram'")
+    if "chiet_khau_gia_tri" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN chiet_khau_gia_tri REAL NOT NULL DEFAULT 0")
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(chi_tiet_phieu_ban)")]
     if "kho_id" not in cac_cot:
         ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN kho_id INTEGER REFERENCES kho(id)")

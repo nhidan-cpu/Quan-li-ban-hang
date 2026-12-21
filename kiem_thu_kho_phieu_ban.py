@@ -10,7 +10,7 @@ from nghiep_vu import co_so_du_lieu
 co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
 
 from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
-from nghiep_vu.kho import Kho, luu_kho_moi, luu_sua_kho
+from nghiep_vu.kho import Kho, luu_kho_moi, luu_sua_kho, them_san_pham_vao_kho
 from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
 from nghiep_vu.bang_gia import dat_gia_don_vi
 from nghiep_vu.phieu_ban import (PhieuBan, DongPhieuBan, luu_phieu_ban_moi, luu_sua_phieu_ban, doc_phieu_ban,
@@ -77,6 +77,9 @@ kiem_tra("phiếu lẻ không chọn kho thì vào kho mặc định", d["kho_id
 kiem_tra("mọi dòng của phiếu lẻ có kho của phiếu", set(kho_cac_dong(le1.id).values()) == {KHO_MAC_DINH})
 kiem_tra("đọc phiếu có tên kho", d["ten_kho"] == "Kho chính" and d["cac_dong"][0]["ten_kho"] == "Kho chính")
 
+# Phiếu đã chọn kho xuất thì sản phẩm phải thuộc kho đó: đưa các sản phẩm vào hai kho thử
+for _k in (k_q1, k_q7):
+    them_san_pham_vao_kho(_k.id, [sp_a.id, sp_b.id, sp_c.id])
 le2 = PhieuBan(kho_id=k_q1.id, cac_dong=[DongPhieuBan(sp_a.id, 1), DongPhieuBan(sp_b.id, 2)])
 luu_phieu_ban_moi(le2)
 kiem_tra("phiếu lẻ chọn kho Q1: phiếu và mọi dòng đều ở Q1",

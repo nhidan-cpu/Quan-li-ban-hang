@@ -863,6 +863,10 @@ class DongPhieuBanNhap(BaseModel):
     don_gia: float | None = None
     # true là lấy lại giá bảng giá hiện tại cho dòng này (xóa trắng ô giá, nút Cập nhật)
     lam_moi_gia: bool = False
+    # Chiết khấu của dòng (tính trên mỗi đơn vị): "phan_tram" hoặc "gia_tri", và ghi chú riêng của dòng
+    chiet_khau_kieu: str = "phan_tram"
+    chiet_khau_gia_tri: float = 0
+    ghi_chu: str = ""
 
 # Hình dạng của một phiếu bán khi gửi lên. khach_hang_id để trống (null) nghĩa là bán cho người tiêu dùng.
 # Mã phiếu, ngày giờ và trạng thái do máy chủ tự điền.
@@ -872,6 +876,14 @@ class PhieuBanNhap(BaseModel):
 
     # Kho chung của phiếu (null là kho mặc định; khi sửa là giữ kho cũ)
     kho_id: int | None = None
+    # Chiết khấu cả hóa đơn: kiểu "phan_tram" hoặc "gia_tri" và giá trị (trống: phiếu mới không chiết khấu, khi sửa giữ cũ)
+    chiet_khau_kieu: str | None = None
+    chiet_khau_gia_tri: float | None = None
+    # Thanh toán: "tien_mat" hoặc "chuyen_khoan" và tiền khách trả (trống: phiếu mới tiền mặt, 0 đồng; khi sửa giữ cũ)
+    hinh_thuc_thanh_toan: str | None = None
+    khach_tra: float | None = None
+    # True: bỏ chọn kho xuất (về "chưa chọn kho xuất"). Đã chọn kho thì mọi sản phẩm trên phiếu phải thuộc kho đó.
+    bo_chon_kho: bool = False
 
     # Bảng giá của phiếu: giá các dòng lấy từ bảng này (null là bảng giá bán lẻ mặc định; khi sửa là giữ bảng cũ).
     # Chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá.
@@ -910,7 +922,8 @@ def tao_cac_dong_tu_du_lieu(du_lieu):
     if du_lieu.cac_dong is None:
         return None
     return [
-        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia,
+                               d.chiet_khau_kieu, d.chiet_khau_gia_tri, d.ghi_chu)
         for d in du_lieu.cac_dong
     ]
 
@@ -941,7 +954,8 @@ def xem_phieu_ban(phieu_id: int):
 def them_phieu_ban(du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
-        kho_id=du_lieu.kho_id, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+        kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
+        hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
         trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
@@ -958,7 +972,8 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
 def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
-        kho_id=du_lieu.kho_id, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+        kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
+        hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
         trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
@@ -1035,7 +1050,8 @@ class TinhDongHangNhap(BaseModel):
 @app.post("/ban-hang/tinh-dong-hang")
 def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
     cac_dong = [
-        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia)
+        phieu_ban.DongPhieuBan(d.san_pham_id, d.so_luong, d.ten_don_vi, d.don_gia, d.lam_moi_gia,
+                               d.chiet_khau_kieu, d.chiet_khau_gia_tri, d.ghi_chu)
         for d in du_lieu.cac_dong
     ]
     ket_noi = mo_ket_noi()
