@@ -5,12 +5,22 @@ from dataclasses import dataclass
 # Hàm mở kết nối cơ sở dữ liệu (viết ở file co_so_du_lieu.py)
 from nghiep_vu.co_so_du_lieu import mo_ket_noi
 
-# Hai tab thêm hồ sơ: mỗi tab có tiền tố mã và bộ đếm riêng trong bảng bo_dem.
+# Ba tab thêm hồ sơ: mỗi tab có tiền tố mã và bộ đếm riêng trong bảng bo_dem.
 # Thêm ở tab nhà cung cấp thì mã tự tạo là NCCxxxx, thêm ở tab khách hàng thì là KHxxxx,
-# bất kể các ô tick còn lại.
+# thêm ở tab nhân viên thì là NVxxxx, bất kể các ô tick còn lại.
 TIEN_TO_MA = {
     "nha_cung_cap": ("NCC", "ma_ncc"),
     "khach_hang": ("KH", "ma_kh"),
+    "nhan_vien": ("NV", "ma_nv"),
+}
+
+
+# Chức danh của nhân viên (chỉ dành cho đối tượng nội bộ): mã lưu trong cơ sở dữ liệu -> tên hiển thị.
+# Hiện chỉ mang tính tượng trưng, chưa dùng để phân quyền. Để trống cũng được.
+CHUC_DANH = {
+    "ke_toan": "Kế toán",
+    "admin": "Admin",
+    "nhan_vien_ban_hang": "Nhân viên bán hàng",
 }
 
 
@@ -52,6 +62,10 @@ class DoiTac:
     la_noi_bo: bool = False
     # Nhóm khách hàng (mã trong NHOM_KHACH_HANG) hoặc để trống; chỉ khách hàng mới có nhóm
     nhom_khach_hang: str = ""
+    # Chỉ dành cho nhân viên (đối tượng nội bộ): đơn vị (nơi đang làm việc, nhập tự do) và chức danh (mã trong CHUC_DANH).
+    # Để trống được
+    don_vi: str = ""
+    chuc_danh: str = ""
     # id nội bộ trong cơ sở dữ liệu; là None khi chưa được lưu
     id: int = None
     # Chỉ để hiển thị, không lưu: tổng giá trị các phiếu đã hoàn thành của đối tác này
@@ -101,7 +115,15 @@ class DoiTac:
             if not self.la_khach_hang:
                 raise ValueError("Chỉ khách hàng mới có nhóm khách hàng.")
 
-        # Quy tắc: tab phải là một trong hai tab
+        # Quy tắc: đơn vị và chức danh chỉ dành cho đối tượng nội bộ; chức danh để trống hoặc là một trong các chức danh có sẵn
+        self.don_vi = (self.don_vi or "").strip()
+        self.chuc_danh = (self.chuc_danh or "").strip()
+        if self.chuc_danh and self.chuc_danh not in CHUC_DANH:
+            raise ValueError("Chức danh phải chọn một trong: " + ", ".join(CHUC_DANH.values()) + ".")
+        if (self.don_vi or self.chuc_danh) and not self.la_noi_bo:
+            raise ValueError("Chỉ đối tượng nội bộ (nhân viên) mới có đơn vị và chức danh.")
+
+        # Quy tắc: tab phải là một trong các tab
         if self.tab not in TIEN_TO_MA:
             raise ValueError("Tab không hợp lệ.")
 
@@ -173,12 +195,12 @@ def luu_doi_tac_moi(doi_tac):
         con_tro = ket_noi.execute(
             """INSERT INTO doi_tac
                (ma_doi_tac, ten_doi_tac, ma_so_thue, dia_chi, so_dien_thoai, email, ghi_chu,
-                dang_giao_dich, la_khach_hang, la_nha_cung_cap, la_noi_bo, nhom_khach_hang)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                dang_giao_dich, la_khach_hang, la_nha_cung_cap, la_noi_bo, nhom_khach_hang, don_vi, chuc_danh)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (doi_tac.ma_doi_tac, doi_tac.ten_doi_tac, doi_tac.ma_so_thue or None, doi_tac.dia_chi,
              doi_tac.so_dien_thoai, doi_tac.email, doi_tac.ghi_chu, int(doi_tac.dang_giao_dich),
              int(doi_tac.la_khach_hang), int(doi_tac.la_nha_cung_cap), int(doi_tac.la_noi_bo),
-             doi_tac.nhom_khach_hang),
+             doi_tac.nhom_khach_hang, doi_tac.don_vi, doi_tac.chuc_danh),
         )
         # Ghi nhớ id vào object để nơi gọi hàm dùng được ngay
         doi_tac.id = con_tro.lastrowid
@@ -230,11 +252,12 @@ def luu_sua_doi_tac(doi_tac):
         ket_noi.execute(
             """UPDATE doi_tac SET ma_doi_tac = ?, ten_doi_tac = ?, ma_so_thue = ?, dia_chi = ?,
                so_dien_thoai = ?, email = ?, ghi_chu = ?, dang_giao_dich = ?,
-               la_khach_hang = ?, la_nha_cung_cap = ?, la_noi_bo = ?, nhom_khach_hang = ? WHERE id = ?""",
+               la_khach_hang = ?, la_nha_cung_cap = ?, la_noi_bo = ?, nhom_khach_hang = ?,
+               don_vi = ?, chuc_danh = ? WHERE id = ?""",
             (doi_tac.ma_doi_tac, doi_tac.ten_doi_tac, doi_tac.ma_so_thue or None, doi_tac.dia_chi,
              doi_tac.so_dien_thoai, doi_tac.email, doi_tac.ghi_chu, int(doi_tac.dang_giao_dich),
              int(doi_tac.la_khach_hang), int(doi_tac.la_nha_cung_cap), int(doi_tac.la_noi_bo),
-             doi_tac.nhom_khach_hang, doi_tac.id),
+             doi_tac.nhom_khach_hang, doi_tac.don_vi, doi_tac.chuc_danh, doi_tac.id),
         )
 
         # Mọi bước thành công thì mới lưu thật vào file
@@ -268,6 +291,8 @@ def tao_doi_tac_tu_dong(dong):
         la_nha_cung_cap=bool(dong["la_nha_cung_cap"]),
         la_noi_bo=bool(dong["la_noi_bo"]),
         nhom_khach_hang=dong["nhom_khach_hang"],
+        don_vi=dong["don_vi"],
+        chuc_danh=dong["chuc_danh"],
     )
 
 
@@ -311,10 +336,11 @@ def doc_doi_tac(ket_noi, doi_tac_id, kem_tong_giao_dich=False):
 
 
 def tim_kiem_doi_tac(ket_noi, tu_khoa="", la_nha_cung_cap=False, la_khach_hang=False,
-                     chi_dang_giao_dich=False):
+                     chi_dang_giao_dich=False, la_noi_bo=False):
     """Tìm đối tác theo tên, mã, mã số thuế hoặc số điện thoại. Từ khóa trống thì lấy tất cả.
     Bộ lọc loại: tick nhà cung cấp thì chỉ lấy nhà cung cấp, tick khách hàng thì chỉ lấy khách hàng,
     tick cả hai thì chỉ lấy đối tác có cả hai vai, không tick gì thì lấy tất cả.
+    la_noi_bo=True thì chỉ lấy đối tượng nội bộ (nhân viên).
     chi_dang_giao_dich=True: bỏ qua đối tác đã ngừng giao dịch. Kết quả xếp theo tên."""
     # Đổi từ khóa sang chữ thường để tìm không phân biệt hoa thường
     tu_khoa = tu_khoa.strip().lower()
@@ -333,6 +359,8 @@ def tim_kiem_doi_tac(ket_noi, tu_khoa="", la_nha_cung_cap=False, la_khach_hang=F
         if la_nha_cung_cap and not doi_tac.la_nha_cung_cap:
             continue
         if la_khach_hang and not doi_tac.la_khach_hang:
+            continue
+        if la_noi_bo and not doi_tac.la_noi_bo:
             continue
         # Gộp các trường cần tìm thành một chuỗi để tìm từ khóa trong đó
         van_ban = (f"{doi_tac.ten_doi_tac} {doi_tac.ma_doi_tac} "

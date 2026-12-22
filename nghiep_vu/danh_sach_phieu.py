@@ -1,11 +1,11 @@
-"""Danh sách phiếu: một nơi xem mọi phiếu phát sinh của toàn hệ thống (hiện gồm phiếu nhập và phiếu bán).
+"""Danh sách phiếu: một nơi xem mọi phiếu phát sinh của toàn hệ thống (hiện gồm phiếu nhập, phiếu bán và phiếu chi).
 Module này chỉ ĐỌC, không lưu thêm dữ liệu: mỗi phiếu vẫn nằm ở bảng của nó (phieu_nhap, phieu_ban), nên
 không bao giờ lệch với trang Nhập hàng và trang Bán hàng. Chưa có phiếu nào thì danh sách trống.
 Sau này có thêm loại phiếu mới (thu chi, chuyển kho...) thì thêm một hàm đọc rồi đưa vào LOAI_PHIEU."""
-from nghiep_vu import phieu_nhap, phieu_ban
+from nghiep_vu import phieu_nhap, phieu_ban, phieu_chi
 
 # Tên hiển thị của các loại phiếu
-TEN_LOAI_PHIEU = {"nhap_hang": "Nhập hàng", "ban_le": "Bán lẻ"}
+TEN_LOAI_PHIEU = {"nhap_hang": "Nhập hàng", "ban_le": "Bán lẻ", "phieu_chi": "Phiếu chi"}
 TEN_TRANG_THAI = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
 
 
@@ -18,8 +18,24 @@ def doc_phieu_nhap(ket_noi, tu_khoa, trang_thai):
             "loai": "nhap_hang", "id": d["id"], "ma_phieu": d["ma_phieu"], "ngay_gio": d["ngay_gio"],
             "trang_thai": d["trang_thai"], "doi_tac": d["ten_nha_cung_cap"],
             "so_dong": len(d["cac_dong"]), "thanh_tien": d["thanh_tien"],
+            # Tình trạng thanh toán (chỉ phiếu hoàn thành có): để cột "TT thanh toán" và nút "Trả tiền"
+            "tt_thanh_toan": d["tt_thanh_toan"], "ten_tt_thanh_toan": d["ten_tt_thanh_toan"],
+            "da_tra": d["da_tra"], "con_no": d["con_no"],
         })
     return ket_qua
+
+
+def doc_phieu_chi(ket_noi, tu_khoa, trang_thai):
+    """Các phiếu chi, đổi về dạng chung của danh sách (đối tác là người nhận tiền)."""
+    if trang_thai and trang_thai not in phieu_chi.TRANG_THAI:
+        return []    # phiếu chi không có trạng thái Đặt hàng
+    return [
+        {
+            "loai": "phieu_chi", "id": p.id, "ma_phieu": p.ma_phieu, "ngay_gio": p.ngay_gio,
+            "trang_thai": p.trang_thai, "doi_tac": p.nguoi_nhan_ten, "so_dong": None, "thanh_tien": p.gia_tri,
+        }
+        for p in phieu_chi.tim_kiem(ket_noi, tu_khoa, trang_thai)
+    ]
 
 
 def doc_phieu_ban(ket_noi, tu_khoa, trang_thai):
@@ -48,6 +64,9 @@ def liet_ke_phieu(ket_noi, tu_khoa="", loai="", trang_thai=""):
         danh_sach += doc_phieu_nhap(ket_noi, tu_khoa, trang_thai)
     if loai in ("", "ban_le"):
         danh_sach += [p for p in doc_phieu_ban(ket_noi, tu_khoa, trang_thai) if loai in ("", p["loai"])]
+
+    if loai in ("", "phieu_chi"):
+        danh_sach += doc_phieu_chi(ket_noi, tu_khoa, trang_thai)
 
     # Thêm tên loại và tên trạng thái để giao diện hiển thị luôn
     for p in danh_sach:

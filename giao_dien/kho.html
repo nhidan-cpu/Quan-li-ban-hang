@@ -48,7 +48,8 @@
     .ngung { color: #b23a2b; }
     .mac-dinh { font-size: 12px; color: #0e6655; border: 1px solid #0e6655; border-radius: 10px; padding: 0 7px; margin-left: 6px; font-weight: 500; }
     .trong { text-align: center; color: #5d6a64; padding: 24px; }
-    .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+    .co-the-bam { cursor: pointer; }
+    .co-the-bam:hover { background: #f0f5f2; }
     .thanh-loi { color: #b23a2b; margin: 0 0 12px; font-size: 14px; min-height: 0; }
 
     /* Hộp thoại: form thêm / sửa kho và form chi tiết kho */
@@ -87,11 +88,19 @@
         <div class="menu-xo">
           <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
           <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
         </div>
       </details>
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho" class="hien-tai">Kho</a>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
       <a href="/trang/phieu-ban">Bán hàng</a>
     </nav>
 
@@ -110,7 +119,7 @@
     <div class="bang-boc">
       <table>
         <thead>
-          <tr><th style="width:120px">Mã kho</th><th>Kho</th><th class="so" style="width:230px">Thao tác</th></tr>
+          <tr><th style="width:120px">Mã kho</th><th>Kho</th><th class="o-thao-tac">Thao tác</th></tr>
         </thead>
         <tbody id="than-bang"></tbody>
       </table>
@@ -171,7 +180,7 @@
             <tr>
               <th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Đơn vị tính chính</th>
               <th class="so">Số lượng tồn</th><th class="so">Giá trị tồn</th><th class="so">Giá vốn bình quân</th>
-              <th id="ct-cot-xoa" style="width:70px"></th>
+              <th id="ct-cot-xoa" class="o-thao-tac"></th>
             </tr>
           </thead>
           <tbody id="ct-than-bang"></tbody>
@@ -197,6 +206,7 @@
     </div>
   </dialog>
 
+  <script src="/tai-nguyen/thao_tac.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const thanBang = $("than-bang");
@@ -274,32 +284,17 @@
         oKho.append(ten, diaChi, trangThai);
         dong.appendChild(oKho);
 
-        // Cột thao tác: Xem / Sửa / Xóa
-        const oThaoTac = document.createElement("td");
-        const hop = document.createElement("div");
-        hop.className = "thao-tac";
-        const nutXem = taoNut("Xem", () => moChiTiet(kho.id));
-        const nutSua = taoNut("Sửa", () => moFormSua(kho));
-        const nutXoa = taoNut("Xóa", () => xoaKho(kho));
-        nutXoa.classList.add("xoa");
-        if (kho.la_mac_dinh) {
-          nutXoa.disabled = true;
-          nutXoa.title = "Không thể xóa kho mặc định";
-        }
-        hop.append(nutXem, nutSua, nutXoa);
-        oThaoTac.appendChild(hop);
-        dong.appendChild(oThaoTac);
+        // Cột thao tác: sửa / xóa (kho mặc định không xóa được)
+        dong.appendChild(ThaoTac.taoO(
+          { sua: () => moFormSua(kho), xoa: () => xoaKho(kho) },
+          kho.la_mac_dinh ? { xoa: "Không thể xóa kho mặc định" } : {}
+        ));
+        // Bấm vào dòng thì mở chi tiết kho (tồn kho và các sản phẩm trong kho)
+        dong.classList.add("co-the-bam");
+        dong.title = "Bấm để xem chi tiết kho";
+        dong.addEventListener("click", () => moChiTiet(kho.id));
         thanBang.appendChild(dong);
       }
-    }
-
-    function taoNut(chu, khiBam) {
-      const nut = document.createElement("button");
-      nut.type = "button";
-      nut.className = "nho";
-      nut.textContent = chu;
-      nut.addEventListener("click", khiBam);
-      return nut;
     }
 
     // Gõ vào ô tìm thì tải lại sau một nhịp ngắn (khỏi gọi máy chủ sau mỗi phím)
@@ -366,10 +361,13 @@
       if (!confirm('Xóa hẳn kho "' + kho.ten_kho + '"? Thao tác không thể hoàn tác.')) return;
       const phanHoi = await fetch("/kho/" + kho.id, { method: "DELETE" });
       if (!phanHoi.ok) {
-        thanhLoi.textContent = await layLoi(phanHoi, "Không xóa được kho.");
+        const loi = await layLoi(phanHoi, "Không xóa được kho.");
+        thanhLoi.textContent = loi;
+        ThaoTac.thongBao(loi, "loi");
         return;
       }
       thanhLoi.textContent = "";
+      ThaoTac.thongBao("Đã xóa kho.");
       taiDanhSach();
     }
 
@@ -419,15 +417,10 @@
         );
         // Cột xóa (chỉ kho người dùng thêm); sản phẩm đã có phát sinh trong kho thì không xóa được
         if (!kho.la_mac_dinh) {
-          const oXoa = document.createElement("td");
-          const nutXoa = taoNut("Xóa", () => xoaSanPhamKhoiKho(sp));
-          nutXoa.classList.add("xoa");
-          if (sp.da_phat_sinh) {
-            nutXoa.disabled = true;
-            nutXoa.title = "Không thể xóa dữ liệu đã phát sinh";
-          }
-          oXoa.appendChild(nutXoa);
-          dong.appendChild(oXoa);
+          dong.appendChild(ThaoTac.taoO(
+            { xoa: () => xoaSanPhamKhoiKho(sp) },
+            sp.da_phat_sinh ? { xoa: "Không thể xóa dữ liệu đã phát sinh" } : {}
+          ));
         }
         thanCt.appendChild(dong);
       }

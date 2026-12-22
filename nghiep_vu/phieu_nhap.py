@@ -13,6 +13,9 @@ from nghiep_vu.co_so_du_lieu import mo_ket_noi
 # Hàm đọc đối tác (viết ở file doi_tac.py)
 from nghiep_vu.doi_tac import doc_doi_tac
 
+# Phiếu chi: trả tiền cho phiếu nhập (số đã trả, còn nợ, thanh toán ngay)
+from nghiep_vu import phieu_chi
+
 
 def lam_tron_dong(so_tien):
     """Làm tròn tiền đến đồng. Từ .5 trở lên thì làm tròn lên
@@ -133,6 +136,10 @@ class PhieuNhap:
     ten_nha_cung_cap: str = ""
     # id nội bộ của kho nhận hàng. Để trống (None): phiếu mới vào kho mặc định, phiếu đang sửa giữ kho cũ
     kho_id: int = None
+    # Chọn "Thanh toán ngay" ở đầu phiếu (False là "Chưa thanh toán"): khi phiếu hoàn thành thì tự tạo phiếu chi trả đủ
+    thanh_toan_ngay: bool = False
+    # Chỉ để hiển thị: tổng các phiếu chi còn hiệu lực đã trả cho phiếu này (tính lúc đọc, không lưu)
+    da_tra: float = 0
 
     def kiem_tra(self):
         """Làm sạch và kiểm tra. Sai thì báo lỗi."""
@@ -193,6 +200,12 @@ class PhieuNhap:
             "cong_tien_hang": self.cong_tien_hang(),
             "chiet_khau_tong": self.chiet_khau_tong(),
             "thanh_tien": self.thanh_tien(),
+            "thanh_toan_ngay": bool(self.thanh_toan_ngay),
+            "da_tra": self.da_tra,
+            "con_no": max(0, self.thanh_tien() - self.da_tra) if self.trang_thai == "hoan_thanh" else 0,
+            "tt_thanh_toan": phieu_chi.tt_thanh_toan(self.trang_thai, self.thanh_tien(), self.da_tra),
+            "ten_tt_thanh_toan": phieu_chi.TEN_TT_THANH_TOAN[
+                phieu_chi.tt_thanh_toan(self.trang_thai, self.thanh_tien(), self.da_tra)],
         }
 
 
@@ -307,10 +320,11 @@ def luu_phieu_moi(phieu, thoi_diem=None):
         # Ghi phần đầu phiếu, rồi lấy id nội bộ vừa được tạo
         con_tro = ket_noi.execute(
             """INSERT INTO phieu_nhap
-               (ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, loai_chiet_khau, gia_tri_chiet_khau, kho_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (ma_phieu, ngay_gio, trang_thai, nha_cung_cap_id, loai_chiet_khau, gia_tri_chiet_khau, kho_id,
+                thanh_toan_ngay)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (phieu.ma_phieu, phieu.ngay_gio, phieu.trang_thai, phieu.nha_cung_cap_id,
-             phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id),
+             phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id, 1 if phieu.thanh_toan_ngay else 0),
         )
         phieu.id = con_tro.lastrowid
 
@@ -366,6 +380,8 @@ def doc_phieu(ket_noi, phieu_id):
         gia_tri_chiet_khau=dong["gia_tri_chiet_khau"],
         ten_nha_cung_cap=dong["ten_nha_cung_cap"],
         kho_id=dong["kho_id"],
+        thanh_toan_ngay=bool(dong["thanh_toan_ngay"]),
+        da_tra=phieu_chi.tong_da_tra(ket_noi, dong["id"]),
         cac_dong=[
             DongPhieuNhap(
                 san_pham_id=r["san_pham_id"],
@@ -421,6 +437,32 @@ CHUYEN_TRANG_THAI = {
 }
 
 
+def xoa_phieu(phieu_id):
+    """Xóa hẳn một phiếu nhập cùng các dòng hàng của nó. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
+    (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải mở lại rồi mới xóa được,
+    để tồn kho và giá vốn không bị đổi mà người dùng không biết."""
+    ket_noi = mo_ket_noi()
+    try:
+        phieu = doc_phieu(ket_noi, phieu_id)
+        if phieu is None:
+            raise ValueError("Không tìm thấy phiếu nhập cần xóa.")
+        if phieu.trang_thai == "hoan_thanh":
+            raise ValueError(
+                f"Phiếu {phieu.ma_phieu} đã hoàn thành nên chưa xóa được. "
+                "Hãy mở lại phiếu (về Đặt hàng) rồi hủy hoặc xóa."
+            )
+        # Phiếu chi đã hủy của phiếu này giữ lại (còn dấu vết), chỉ bỏ liên kết
+        ket_noi.execute("UPDATE phieu_chi SET phieu_nhap_id = NULL WHERE phieu_nhap_id = ?", (phieu_id,))
+        ket_noi.execute("DELETE FROM chi_tiet_phieu_nhap WHERE phieu_nhap_id = ?", (phieu_id,))
+        ket_noi.execute("DELETE FROM phieu_nhap WHERE id = ?", (phieu_id,))
+        ket_noi.commit()
+    except Exception:
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
 def doi_trang_thai_phieu(phieu_id, trang_thai_moi, thoi_diem=None):
     """Đổi trạng thái phiếu: Hoàn thành, Mở lại hoặc Hủy. Trả về phiếu sau khi đổi.
     Tồn kho tự thay đổi theo vì tồn được tính từ các phiếu đang hoàn thành."""
@@ -447,6 +489,9 @@ def doi_trang_thai_phieu(phieu_id, trang_thai_moi, thoi_diem=None):
         # Hoàn thành thì kiểm tra lại toàn bộ phiếu một lần nữa trước khi tồn tăng
         if trang_thai_moi == "hoan_thanh":
             phieu.kiem_tra()
+        # Phiếu đã trả tiền (còn phiếu chi hiệu lực) thì phải hủy phiếu chi trước khi mở lại
+        if phieu.trang_thai == "hoan_thanh":
+            phieu_chi.chan_neu_con_phieu_chi(ket_noi, phieu)
 
         # Ghi trạng thái mới. Hoàn thành thì ghi lại ngày giờ hoàn thành; mở lại hoặc hủy thì xóa đi
         ngay_gio_hoan_thanh = (
@@ -456,7 +501,11 @@ def doi_trang_thai_phieu(phieu_id, trang_thai_moi, thoi_diem=None):
             "UPDATE phieu_nhap SET trang_thai = ?, ngay_gio_hoan_thanh = ? WHERE id = ?",
             (trang_thai_moi, ngay_gio_hoan_thanh, phieu_id),
         )
-        
+
+        # Chọn "Thanh toán ngay": hoàn thành xong thì tự tạo phiếu chi trả đủ tiền hàng (nếu có tiền để trả)
+        if trang_thai_moi == "hoan_thanh" and phieu.thanh_toan_ngay and phieu.thanh_tien() > 0:
+            phieu_chi.tao_phieu_chi_cho_phieu_nhap(ket_noi, phieu, phieu.thanh_tien(), thoi_diem)
+
         ket_noi.commit()
         return doc_phieu(ket_noi, phieu_id)
     except Exception:
@@ -519,9 +568,11 @@ def luu_sua_phieu(phieu):
 
         # Cập nhật phần đầu phiếu
         ket_noi.execute(
-            """UPDATE phieu_nhap SET nha_cung_cap_id = ?, loai_chiet_khau = ?, gia_tri_chiet_khau = ?, kho_id = ?
+            """UPDATE phieu_nhap SET nha_cung_cap_id = ?, loai_chiet_khau = ?, gia_tri_chiet_khau = ?, kho_id = ?,
+                   thanh_toan_ngay = ?
                WHERE id = ?""",
-            (phieu.nha_cung_cap_id, phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id, phieu.id),
+            (phieu.nha_cung_cap_id, phieu.loai_chiet_khau, phieu.gia_tri_chiet_khau, phieu.kho_id,
+             1 if phieu.thanh_toan_ngay else 0, phieu.id),
         )
 
         # Xóa các dòng hàng cũ rồi ghi lại đúng theo danh sách mới

@@ -109,6 +109,10 @@ def tao_bang():
             -- Nhóm khách hàng (chỉ dùng cho khách hàng); để trống được
             nhom_khach_hang TEXT NOT NULL DEFAULT ''
                 CHECK (nhom_khach_hang IN ('', 'khach_si', 'doanh_nghiep', 'dai_ly', 'cua_hang', 'tieu_dung')),
+            -- Chỉ dành cho nhân viên (đối tượng nội bộ): nơi làm việc (nhập tự do) và chức danh; để trống được
+            don_vi TEXT NOT NULL DEFAULT '',
+            chuc_danh TEXT NOT NULL DEFAULT ''
+                CHECK (chuc_danh IN ('', 'ke_toan', 'admin', 'nhan_vien_ban_hang')),
             -- Phải thuộc ít nhất một loại (cơ sở dữ liệu cũng chặn, ngoài việc kiểm tra bằng code)
             CHECK (la_khach_hang = 1 OR la_nha_cung_cap = 1 OR la_noi_bo = 1)
         );
@@ -284,8 +288,35 @@ def tao_bang():
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_sp', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_ncc', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kh', 0);
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_nv', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kho', 0);
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_pc', 0);
+
+        -- Phiếu chi (tiền chi ra). Phiếu chi trả tiền hàng nối với phiếu nhập bằng phieu_nhap_id (trống nếu chi khác).
+        -- Người chi (nhân viên) và người nhận (nhà cung cấp) có thể chọn từ danh sách (lưu id) hoặc nhập tay (chỉ lưu tên).
+        -- Phiếu chi không xóa mất dấu: hủy thì chuyển sang 'da_huy'.
+        CREATE TABLE IF NOT EXISTS phieu_chi (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_phieu TEXT NOT NULL UNIQUE,
+            ngay_gio TEXT NOT NULL,
+            hang_muc TEXT NOT NULL
+                CHECK (hang_muc IN ('chi_phi_quan_ly', 'tra_tien_hang', 'tra_tien_nhan_cong', 'chi_khac')),
+            dien_giai TEXT NOT NULL DEFAULT '',
+            gia_tri REAL NOT NULL CHECK (gia_tri > 0),
+            hinh_thuc TEXT NOT NULL DEFAULT 'tien_mat' CHECK (hinh_thuc IN ('tien_mat', 'chuyen_khoan')),
+            nguoi_chi_id INTEGER REFERENCES doi_tac(id),
+            nguoi_chi_ten TEXT NOT NULL DEFAULT '',
+            nguoi_nhan_id INTEGER REFERENCES doi_tac(id),
+            nguoi_nhan_ten TEXT NOT NULL DEFAULT '',
+            phieu_nhap_id INTEGER REFERENCES phieu_nhap(id),
+            trang_thai TEXT NOT NULL DEFAULT 'hoan_thanh' CHECK (trang_thai IN ('hoan_thanh', 'da_huy'))
+        );
     """)
+
+    # Phiếu nhập tạo từ trước chưa có cột "thanh toán ngay" thì thêm vào (phiếu cũ coi như chưa chọn)
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_nhap)")]
+    if "thanh_toan_ngay" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_nhap ADD COLUMN thanh_toan_ngay INTEGER NOT NULL DEFAULT 0")
 
     # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(doi_tac)")]
@@ -293,6 +324,15 @@ def tao_bang():
         ket_noi.execute(
             """ALTER TABLE doi_tac ADD COLUMN nhom_khach_hang TEXT NOT NULL DEFAULT ''
                CHECK (nhom_khach_hang IN ('', 'khach_si', 'doanh_nghiep', 'dai_ly', 'cua_hang', 'tieu_dung'))"""
+        )
+
+    # Bảng đối tác tạo từ trước chưa có đơn vị và chức danh (dành cho nhân viên) thì thêm vào, dữ liệu cũ để trống
+    if "don_vi" not in cac_cot:
+        ket_noi.execute("ALTER TABLE doi_tac ADD COLUMN don_vi TEXT NOT NULL DEFAULT ''")
+    if "chuc_danh" not in cac_cot:
+        ket_noi.execute(
+            """ALTER TABLE doi_tac ADD COLUMN chuc_danh TEXT NOT NULL DEFAULT ''
+               CHECK (chuc_danh IN ('', 'ke_toan', 'admin', 'nhan_vien_ban_hang'))"""
         )
 
     # Bảng phiếu nhập tạo từ trước chưa có cột ngày giờ hoàn thành thì thêm vào (dữ liệu cũ giữ nguyên).

@@ -70,8 +70,6 @@
     .cac-tick { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; }
     .canh-bao { color: #b23a2b; font-size: 14px; margin: 8px 0 0; }
     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
-      /* Tab nhà cung cấp: ẩn cột nhóm khách hàng */
-    .an-nhom .c-nhom { display: none; }
   </style>
 </head>
 <body>
@@ -84,27 +82,36 @@
         <div class="menu-xo">
           <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
           <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
         </div>
       </details>
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho">Kho</a>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
       <a href="/trang/phieu-ban">Bán hàng</a>
     </nav>
 
     <h1>Đối tác</h1>
 
-    <!-- Hai tab: tab quyết định việc thêm hồ sơ (loại tick sẵn và tiền tố mã NCC hoặc KH) -->
+    <!-- Ba tab: tab quyết định việc thêm hồ sơ (loại tick sẵn và tiền tố mã NCC, KH hoặc NV) -->
     <div class="tabs" role="tablist">
       <button type="button" class="tab" role="tab" id="tab-nha-cung-cap" data-tab="nha_cung_cap">Nhà cung cấp</button>
       <button type="button" class="tab" role="tab" id="tab-khach-hang" data-tab="khach_hang">Khách hàng</button>
+      <button type="button" class="tab" role="tab" id="tab-nhan-vien" data-tab="nhan_vien">Nhân viên</button>
     </div>
 
     <!-- Thanh tìm kiếm và bộ lọc: tick cả hai ô loại thì chỉ hiện đối tác có cả hai vai -->
     <div class="thanh-tim">
       <input type="search" id="o-tim" placeholder="Tìm theo tên, mã, mã số thuế hoặc số điện thoại" autofocus>
-      <label class="tick"><input type="checkbox" id="loc-nha-cung-cap"> Nhà cung cấp</label>
-      <label class="tick"><input type="checkbox" id="loc-khach-hang"> Khách hàng</label>
+      <label class="tick loc-loai"><input type="checkbox" id="loc-nha-cung-cap"> Nhà cung cấp</label>
+      <label class="tick loc-loai"><input type="checkbox" id="loc-khach-hang"> Khách hàng</label>
       <label class="tick"><input type="checkbox" id="chi-dang-giao-dich"> Chỉ hiện đang giao dịch</label>
       <button class="chinh" id="nut-them">Thêm nhà cung cấp</button>
     </div>
@@ -112,13 +119,7 @@
     <!-- Bảng danh sách; bấm vào một dòng để sửa. Phần thân bảng do JavaScript điền vào -->
     <div class="bang-boc">
       <table id="bang-doi-tac">
-        <thead>
-          <tr>
-            <th>Mã</th><th>Tên đối tác</th><th>Mã số thuế</th><th>Số điện thoại</th>
-            <th>Email</th><th>Loại</th><th class="c-nhom">Nhóm khách hàng</th><th>Trạng thái</th>
-            <th style="text-align:right">Tổng giao dịch</th><th style="text-align:right">Công nợ</th><th>Ghi chú</th>
-          </tr>
-        </thead>
+        <thead id="dau-bang"></thead>
         <tbody id="than-bang"></tbody>
       </table>
     </div>
@@ -130,7 +131,7 @@
     <div class="than-hop">
       <div class="luoi">
         <div>
-          <label for="f-ten">Tên đối tác *</label>
+          <label for="f-ten" id="nhan-ten">Tên đối tác *</label>
           <input type="text" id="f-ten">
         </div>
         <div>
@@ -138,7 +139,7 @@
           <input type="text" id="f-ma">
           <p class="goi-y" id="goi-y-ma"></p>
         </div>
-        <div>
+        <div id="o-mst">
           <label for="f-mst">Mã số thuế</label>
           <input type="text" id="f-mst" inputmode="numeric" placeholder="chỉ gồm chữ số">
         </div>
@@ -153,6 +154,20 @@
         <div>
           <label for="f-dia-chi">Địa chỉ</label>
           <input type="text" id="f-dia-chi">
+        </div>
+        <!-- Chỉ hiện khi tick "Là đối tượng nội bộ": nơi làm việc và chức danh của nhân viên -->
+        <div id="o-don-vi" hidden>
+          <label for="f-don-vi">Đơn vị</label>
+          <input type="text" id="f-don-vi" placeholder="Nơi đang làm việc (có thể để trống)">
+        </div>
+        <div id="o-chuc-danh" hidden>
+          <label for="f-chuc-danh">Chức danh</label>
+          <select id="f-chuc-danh">
+            <option value="">— Để trống —</option>
+            <option value="ke_toan">Kế toán</option>
+            <option value="admin">Admin</option>
+            <option value="nhan_vien_ban_hang">Nhân viên bán hàng</option>
+          </select>
         </div>
         <!-- Chỉ hiện khi tick "Là khách hàng" -->
         <div id="o-nhom-kh" hidden>
@@ -193,6 +208,7 @@
     </div>
   </dialog>
 
+  <script src="/tai-nguyen/thao_tac.js"></script>
   <script>
     // Viết tắt cho document.getElementById
     const $ = (id) => document.getElementById(id);
@@ -207,14 +223,54 @@
     const tieuDeForm = $("tieu-de-form");
     const thongBaoLoi = $("thong-bao-loi");
 
-    // Thông tin của hai tab: tên, tiền tố mã tự tạo, chữ trên nút thêm, và tên dùng trên địa chỉ trang
+    // Thông tin của ba tab: tên, tiền tố mã tự tạo, chữ trên nút thêm, và tên dùng trên địa chỉ trang
     const TAB = {
       nha_cung_cap: { ten: "Nhà cung cấp", maMau: "NCCxxxx", nutThem: "Thêm nhà cung cấp", tenTrenUrl: "nha-cung-cap" },
       khach_hang: { ten: "Khách hàng", maMau: "KHxxxx", nutThem: "Thêm khách hàng", tenTrenUrl: "khach-hang" },
+      nhan_vien: { ten: "Nhân viên", maMau: "NVxxxx", nutThem: "Thêm nhân viên", tenTrenUrl: "nhan-vien" },
     };
 
+    // Các cột của bảng: cột nào hiện ở tab nào. Tab nhân viên không có mã số thuế, loại, nhóm, tổng giao dịch, công nợ
+    // nhưng có địa chỉ, đơn vị, chức danh.
+    const CHUC_DANH = { ke_toan: "Kế toán", admin: "Admin", nhan_vien_ban_hang: "Nhân viên bán hàng" };
+    const DOI_TAC_KH_NCC = ["nha_cung_cap", "khach_hang"];
+    const TAT_CA_TAB = ["nha_cung_cap", "khach_hang", "nhan_vien"];
+    const COT = [
+      { tieuDe: "Mã", tab: TAT_CA_TAB, lay: (dt) => dt.ma_doi_tac },
+      { tieuDe: "Tên đối tác", tieuDeNv: "Tên nhân viên", tab: TAT_CA_TAB, lay: (dt) => dt.ten_doi_tac },
+      { tieuDe: "Mã số thuế", tab: DOI_TAC_KH_NCC, lay: (dt) => dt.ma_so_thue },
+      { tieuDe: "Số điện thoại", tab: TAT_CA_TAB, lay: (dt) => dt.so_dien_thoai },
+      { tieuDe: "Email", tab: TAT_CA_TAB, lay: (dt) => dt.email },
+      { tieuDe: "Địa chỉ", tab: ["nhan_vien"], lay: (dt) => dt.dia_chi },
+      { tieuDe: "Đơn vị", tab: ["nhan_vien"], lay: (dt) => dt.don_vi },
+      { tieuDe: "Chức danh", tab: ["nhan_vien"], lay: (dt) => CHUC_DANH[dt.chuc_danh] || "" },
+      { tieuDe: "Loại", tab: DOI_TAC_KH_NCC, lay: (dt) => chuoiLoai(dt) },
+      { tieuDe: "Nhóm khách hàng", tab: ["khach_hang"], lay: (dt) => NHOM_KHACH_HANG[dt.nhom_khach_hang] || "" },
+      { tieuDe: "Trạng thái", tab: TAT_CA_TAB, lay: (dt) => (dt.dang_giao_dich ? "Đang giao dịch" : "Ngừng giao dịch") },
+      { tieuDe: "Tổng giao dịch", tab: DOI_TAC_KH_NCC, phai: true, lay: (dt) => dinhDangTien(dt.tong_giao_dich) },
+      // Công nợ chưa làm ở máy chủ (luôn null) nên để trống
+      { tieuDe: "Công nợ", tab: DOI_TAC_KH_NCC, phai: true, lay: (dt) => (dt.cong_no === null || dt.cong_no === undefined ? "" : dinhDangTien(dt.cong_no)) },
+      { tieuDe: "Ghi chú", tab: TAT_CA_TAB, lay: (dt) => dt.ghi_chu },
+      { tieuDe: "Thao tác", tab: TAT_CA_TAB, thaoTac: true },
+    ];
+    const cotCuaTab = () => COT.filter((c) => c.tab.includes(tabHienTai));
+
+    // Vẽ lại hàng tiêu đề của bảng theo tab đang mở
+    function veDauBang() {
+      const dong = document.createElement("tr");
+      for (const cot of cotCuaTab()) {
+        const o = document.createElement("th");
+        o.textContent = tabHienTai === "nhan_vien" && cot.tieuDeNv ? cot.tieuDeNv : cot.tieuDe;
+        if (cot.phai) o.style.textAlign = "right";
+        if (cot.thaoTac) o.className = "o-thao-tac";
+        dong.appendChild(o);
+      }
+      $("dau-bang").replaceChildren(dong);
+    }
+
     // Tab đang mở: lấy từ địa chỉ trang (?tab=khach-hang), không có thì là nhà cung cấp
-    let tabHienTai = new URLSearchParams(location.search).get("tab") === "khach-hang" ? "khach_hang" : "nha_cung_cap";
+    const tabTrenUrl = new URLSearchParams(location.search).get("tab");
+    let tabHienTai = Object.keys(TAB).find((k) => TAB[k].tenTrenUrl === tabTrenUrl) || "nha_cung_cap";
 
     // id của đối tác đang sửa; là null khi đang thêm mới
     let doiTacDangSua = null;
@@ -228,13 +284,17 @@
         nut.setAttribute("aria-selected", nut.dataset.tab === tab ? "true" : "false");
       }
       $("nut-them").textContent = TAB[tab].nutThem;
-      // Cột "Nhóm khách hàng" chỉ hiện ở tab khách hàng
-      $("bang-doi-tac").classList.toggle("an-nhom", tab !== "khach_hang");
+      veDauBang();
+      // Tab nhân viên chỉ gồm đối tượng nội bộ nên không cần hai ô lọc nhà cung cấp và khách hàng
+      for (const o of document.querySelectorAll(".loc-loai")) o.hidden = tab === "nhan_vien";
       // Cập nhật địa chỉ trang để tải lại trang vẫn ở đúng tab
       history.replaceState(null, "", "?tab=" + TAB[tab].tenTrenUrl);
       // Bộ lọc tự tick đúng loại của tab (người dùng vẫn tick thêm hoặc bỏ tick được sau đó)
       oLocNcc.checked = tab === "nha_cung_cap";
       oLocKh.checked = tab === "khach_hang";
+      // Nhãn ô tên và ô mã số thuế theo tab (nhân viên không có mã số thuế)
+      $("nhan-ten").textContent = tab === "nhan_vien" ? "Tên nhân viên *" : "Tên đối tác *";
+      $("o-mst").hidden = tab === "nhan_vien";
       taiDanhSach();
     }
 
@@ -271,6 +331,7 @@
         la_nha_cung_cap: oLocNcc.checked,
         la_khach_hang: oLocKh.checked,
         chi_dang_giao_dich: oChiDangGiaoDich.checked,
+        la_noi_bo: tabHienTai === "nhan_vien",
       });
       const phanHoi = await fetch("/doi-tac?" + thamSo);
       const danhSach = await phanHoi.json();
@@ -278,37 +339,28 @@
       // Xóa các dòng cũ trước khi vẽ lại
       thanBang.innerHTML = "";
 
+      const cacCot = cotCuaTab();
+
       // Không có đối tác nào thì hiện một dòng thông báo
       if (danhSach.length === 0) {
-        thanBang.innerHTML = '<tr><td colspan="11" class="trong">Không có đối tác nào.</td></tr>';
+        thanBang.innerHTML = `<tr><td colspan="${cacCot.length}" class="trong">Không có ${tabHienTai === "nhan_vien" ? "nhân viên" : "đối tác"} nào.</td></tr>`;
         return;
       }
 
       // Mỗi đối tác là một dòng của bảng
       for (const dt of danhSach) {
         const dong = document.createElement("tr");
-        const cacO = [
-          dt.ma_doi_tac,
-          dt.ten_doi_tac,
-          dt.ma_so_thue,
-          dt.so_dien_thoai,
-          dt.email,
-          chuoiLoai(dt),
-          NHOM_KHACH_HANG[dt.nhom_khach_hang] || "",
-          dt.dang_giao_dich ? "Đang giao dịch" : "Ngừng giao dịch",
-          dinhDangTien(dt.tong_giao_dich),
-          // Công nợ chưa làm ở máy chủ (luôn null) nên để trống
-          dt.cong_no === null || dt.cong_no === undefined ? "" : dinhDangTien(dt.cong_no),
-          dt.ghi_chu,
-        ];
-        cacO.forEach((noiDung, viTri) => {
+        for (const cot of cacCot) {
+          if (cot.thaoTac) {
+            dong.appendChild(ThaoTac.taoO({ sua: () => moFormSua(dt), xoa: () => xoaDoiTac(dt) }));
+            continue;
+          }
           const o = document.createElement("td");
           // textContent chỉ hiện chữ thuần, nên chữ lạ do người dùng nhập không làm hỏng trang
-          o.textContent = noiDung;
-          if (viTri === 6) o.classList.add("c-nhom");
-          if (viTri === 8 || viTri === 9) o.style.textAlign = "right";
+          o.textContent = cot.lay(dt);
+          if (cot.phai) o.style.textAlign = "right";
           dong.appendChild(o);
-        });
+        }
         // Đối tác ngừng giao dịch thì hiện chữ màu đỏ
         if (!dt.dang_giao_dich) dong.classList.add("ngung");
         // Bấm vào dòng thì mở form sửa, điền sẵn dữ liệu của đối tác này
@@ -331,6 +383,10 @@
       // Nhóm khách hàng chỉ dành cho khách hàng; bỏ tick thì ẩn ô và xóa lựa chọn
       $("o-nhom-kh").hidden = !$("f-khach-hang").checked;
       if (!$("f-khach-hang").checked) $("f-nhom-kh").value = "";
+      // Đơn vị và chức danh chỉ dành cho đối tượng nội bộ (nhân viên); bỏ tick thì ẩn ô và xóa nội dung
+      $("o-don-vi").hidden = !$("f-noi-bo").checked;
+      $("o-chuc-danh").hidden = !$("f-noi-bo").checked;
+      if (!$("f-noi-bo").checked) { $("f-don-vi").value = ""; $("f-chuc-danh").value = ""; }
       $("nut-luu").disabled = !coLoai;
     }
 
@@ -352,6 +408,8 @@
       $("f-khach-hang").checked = !!dt.la_khach_hang;
       $("f-noi-bo").checked = !!dt.la_noi_bo;
       $("f-nhom-kh").value = dt.nhom_khach_hang || "";
+      $("f-don-vi").value = dt.don_vi || "";
+      $("f-chuc-danh").value = dt.chuc_danh || "";
       $("goi-y-ma").textContent = `Để trống thì phần mềm tự tạo mã ${TAB[tabHienTai].maMau} khi lưu.`;
       thongBaoLoi.textContent = "";
       kiemTraLoai();
@@ -366,15 +424,28 @@
         dang_giao_dich: true,
         la_nha_cung_cap: tabHienTai === "nha_cung_cap",
         la_khach_hang: tabHienTai === "khach_hang",
+        la_noi_bo: tabHienTai === "nhan_vien",    // thêm nhân viên: tick sẵn "Là đối tượng nội bộ"
       });
       hopForm.showModal();
       $("f-ten").focus();
     }
 
+    // Xóa đối tác từ nút thùng rác ở danh sách; máy chủ từ chối nếu đã có phiếu nhập hoặc phiếu bán
+    async function xoaDoiTac(dt) {
+      if (!confirm(`Xóa hẳn "${dt.ten_doi_tac}"? Thao tác không thể hoàn tác.`)) return;
+      const phanHoi = await fetch("/doi-tac/" + dt.id, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được đối tác."), "loi");
+        return;
+      }
+      ThaoTac.thongBao("Đã xóa.");
+      taiDanhSach();
+    }
+
     // Mở form điền sẵn dữ liệu để sửa một đối tác đã có
     function moFormSua(dt) {
       doiTacDangSua = dt.id;
-      tieuDeForm.textContent = "Sửa đối tác";
+      tieuDeForm.textContent = tabHienTai === "nhan_vien" ? "Sửa nhân viên" : "Sửa đối tác";
       $("nut-xoa").style.display = "";
       datForm(dt);
       hopForm.showModal();
@@ -397,7 +468,9 @@
         la_khach_hang: $("f-khach-hang").checked,
         la_noi_bo: $("f-noi-bo").checked,
         nhom_khach_hang: $("f-khach-hang").checked ? $("f-nhom-kh").value : "",
-        // Tab đang mở quyết định tiền tố mã (NCC hoặc KH) khi mã để trống
+        don_vi: $("f-noi-bo").checked ? $("f-don-vi").value : "",
+        chuc_danh: $("f-noi-bo").checked ? $("f-chuc-danh").value : "",
+        // Tab đang mở quyết định tiền tố mã (NCC, KH hoặc NV) khi mã để trống
         tab: tabHienTai,
       };
 

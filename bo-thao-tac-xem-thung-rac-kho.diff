@@ -1,0 +1,494 @@
+diff --git a/giao_dien/danh_sach_phieu.html b/giao_dien/danh_sach_phieu.html
+index 9d37a46..223261f 100644
+--- a/giao_dien/danh_sach_phieu.html
++++ b/giao_dien/danh_sach_phieu.html
+@@ -121,9 +121,9 @@
+     // Đường dẫn xóa phiếu của từng loại
+     const API_CUA_LOAI = { nhap_hang: "/phieu-nhap/", ban_le: "/phieu-ban/" };
+ 
+-    // Mở trang của loại phiếu, kèm số phiếu và chế độ (xem hoặc sửa) để trang đó mở đúng phiếu
+-    function moPhieu(phieu, cheDo) {
+-      location.href = `${TRANG_CUA_LOAI[phieu.loai]}?mo=${phieu.id}&che_do=${cheDo}`;
++    // Mở trang của loại phiếu, kèm số phiếu để trang đó mở đúng phiếu (sua = true: như bấm biểu tượng Sửa)
++    function moPhieu(phieu, sua) {
++      location.href = `${TRANG_CUA_LOAI[phieu.loai]}?mo=${phieu.id}` + (sua ? "&che_do=sua" : "");
+     }
+ 
+     // Xóa phiếu; máy chủ từ chối phiếu Hoàn thành (phải hủy hoặc mở lại trước)
+@@ -187,12 +187,11 @@
+         oTt.appendChild(nhan);
+         dong.appendChild(oTt);
+         dong.appendChild(ThaoTac.taoO({
+-          xem: () => moPhieu(phieu, "xem"),
+-          sua: () => moPhieu(phieu, "sua"),
++          sua: () => moPhieu(phieu, true),
+           xoa: () => xoaPhieu(phieu),
+         }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
+-        // Mở trang của loại phiếu đó để xem
+-        dong.addEventListener("click", () => moPhieu(phieu, "xem"));
++        // Bấm vào dòng thì mở trang của loại phiếu đó, đúng phiếu này
++        dong.addEventListener("click", () => moPhieu(phieu, false));
+         thanBang.appendChild(dong);
+       }
+     }
+diff --git a/giao_dien/doi_tac.html b/giao_dien/doi_tac.html
+index 914290d..d5d95f6 100644
+--- a/giao_dien/doi_tac.html
++++ b/giao_dien/doi_tac.html
+@@ -345,7 +345,7 @@
+         const dong = document.createElement("tr");
+         for (const cot of cacCot) {
+           if (cot.thaoTac) {
+-            dong.appendChild(ThaoTac.taoO({ xem: () => moFormXem(dt), sua: () => moFormSua(dt), xoa: () => xoaDoiTac(dt) }));
++            dong.appendChild(ThaoTac.taoO({ sua: () => moFormSua(dt), xoa: () => xoaDoiTac(dt) }));
+             continue;
+           }
+           const o = document.createElement("td");
+@@ -410,7 +410,6 @@
+ 
+     // Mở form trống để thêm đối tác mới: tick sẵn "đang giao dịch" và loại của tab đang mở
+     function moForm() {
+-      ThaoTac.moKhoaForm(hopForm);
+       doiTacDangSua = null;
+       tieuDeForm.textContent = TAB[tabHienTai].nutThem;
+       $("nut-xoa").style.display = "none";
+@@ -424,15 +423,6 @@
+       $("f-ten").focus();
+     }
+ 
+-    // Mở form chỉ để xem (mọi ô bị khóa, không có nút Lưu và Xóa)
+-    function moFormXem(dt) {
+-      doiTacDangSua = dt.id;
+-      tieuDeForm.textContent = tabHienTai === "nhan_vien" ? "Xem nhân viên" : "Xem đối tác";
+-      datForm(dt);
+-      ThaoTac.khoaForm(hopForm, "nut-huy");
+-      hopForm.showModal();
+-    }
+-
+     // Xóa đối tác từ nút thùng rác ở danh sách; máy chủ từ chối nếu đã có phiếu nhập hoặc phiếu bán
+     async function xoaDoiTac(dt) {
+       if (!confirm(`Xóa hẳn "${dt.ten_doi_tac}"? Thao tác không thể hoàn tác.`)) return;
+@@ -444,11 +434,9 @@
+       ThaoTac.thongBao("Đã xóa.");
+       taiDanhSach();
+     }
+-    hopForm.addEventListener("close", () => ThaoTac.moKhoaForm(hopForm));
+ 
+     // Mở form điền sẵn dữ liệu để sửa một đối tác đã có
+     function moFormSua(dt) {
+-      ThaoTac.moKhoaForm(hopForm);
+       doiTacDangSua = dt.id;
+       tieuDeForm.textContent = tabHienTai === "nhan_vien" ? "Sửa nhân viên" : "Sửa đối tác";
+       $("nut-xoa").style.display = "";
+diff --git a/giao_dien/hang_hoa.html b/giao_dien/hang_hoa.html
+index d2917e9..00afb75 100644
+--- a/giao_dien/hang_hoa.html
++++ b/giao_dien/hang_hoa.html
+@@ -268,9 +268,8 @@
+           if (viTri === 6 && sapHet) o.classList.add("sap-het");
+           dong.appendChild(o);
+         });
+-        // Ô thao tác: xem / sửa / xóa
++        // Ô thao tác: sửa / xóa
+         dong.appendChild(ThaoTac.taoO({
+-          xem: () => moFormXem(sp),
+           sua: () => moFormSua(sp),
+           xoa: () => xoaSanPham(sp),
+         }));
+@@ -396,7 +395,6 @@
+ 
+     // Mở form trống để thêm sản phẩm mới
+     function moForm() {
+-      ThaoTac.moKhoaForm(hopForm);
+       sanPhamDangSua = null;
+       tieuDeForm.textContent = "Thêm sản phẩm";
+       document.getElementById("nut-xoa").style.display = "none";
+@@ -405,18 +403,8 @@
+       document.getElementById("f-ten").focus();
+     }
+ 
+-    // Mở form chỉ để xem (mọi ô bị khóa, không có nút Lưu và Xóa)
+-    function moFormXem(sp) {
+-      sanPhamDangSua = sp.id;
+-      tieuDeForm.textContent = "Xem sản phẩm";
+-      datForm(sp);
+-      ThaoTac.khoaForm(hopForm, "nut-huy");
+-      hopForm.showModal();
+-    }
+-
+     // Mở form điền sẵn dữ liệu để sửa một sản phẩm đã có
+     function moFormSua(sp) {
+-      ThaoTac.moKhoaForm(hopForm);
+       sanPhamDangSua = sp.id;
+       tieuDeForm.textContent = "Sửa sản phẩm";
+       document.getElementById("nut-xoa").style.display = "";
+@@ -485,9 +473,6 @@
+       hopForm.close();
+       taiDanhSach();
+     });
+-    // Đóng form (kể cả bằng phím Esc) thì mở khóa lại, lần mở sau lại như thường
+-    hopForm.addEventListener("close", () => ThaoTac.moKhoaForm(hopForm));
+-
+     // Xóa sản phẩm từ nút thùng rác ở danh sách; máy chủ từ chối nếu đã có phát sinh nhập/bán
+     async function xoaSanPham(sp) {
+       if (!confirm(`Xóa hẳn sản phẩm "${sp.ten_san_pham}"? Thao tác không thể hoàn tác.`)) return;
+diff --git a/giao_dien/kho.html b/giao_dien/kho.html
+index 40d926b..b189d01 100644
+--- a/giao_dien/kho.html
++++ b/giao_dien/kho.html
+@@ -48,7 +48,8 @@
+     .ngung { color: #b23a2b; }
+     .mac-dinh { font-size: 12px; color: #0e6655; border: 1px solid #0e6655; border-radius: 10px; padding: 0 7px; margin-left: 6px; font-weight: 500; }
+     .trong { text-align: center; color: #5d6a64; padding: 24px; }
+-    .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
++    .co-the-bam { cursor: pointer; }
++    .co-the-bam:hover { background: #f0f5f2; }
+     .thanh-loi { color: #b23a2b; margin: 0 0 12px; font-size: 14px; min-height: 0; }
+ 
+     /* Hộp thoại: form thêm / sửa kho và form chi tiết kho */
+@@ -172,7 +173,7 @@
+             <tr>
+               <th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Đơn vị tính chính</th>
+               <th class="so">Số lượng tồn</th><th class="so">Giá trị tồn</th><th class="so">Giá vốn bình quân</th>
+-              <th id="ct-cot-xoa" style="width:70px"></th>
++              <th id="ct-cot-xoa" class="o-thao-tac"></th>
+             </tr>
+           </thead>
+           <tbody id="ct-than-bang"></tbody>
+@@ -276,24 +277,19 @@
+         oKho.append(ten, diaChi, trangThai);
+         dong.appendChild(oKho);
+ 
+-        // Cột thao tác: xem chi tiết / sửa / xóa (kho mặc định không xóa được)
++        // Cột thao tác: sửa / xóa (kho mặc định không xóa được)
+         dong.appendChild(ThaoTac.taoO(
+-          { xem: () => moChiTiet(kho.id), sua: () => moFormSua(kho), xoa: () => xoaKho(kho) },
++          { sua: () => moFormSua(kho), xoa: () => xoaKho(kho) },
+           kho.la_mac_dinh ? { xoa: "Không thể xóa kho mặc định" } : {}
+         ));
++        // Bấm vào dòng thì mở chi tiết kho (tồn kho và các sản phẩm trong kho)
++        dong.classList.add("co-the-bam");
++        dong.title = "Bấm để xem chi tiết kho";
++        dong.addEventListener("click", () => moChiTiet(kho.id));
+         thanBang.appendChild(dong);
+       }
+     }
+ 
+-    function taoNut(chu, khiBam) {
+-      const nut = document.createElement("button");
+-      nut.type = "button";
+-      nut.className = "nho";
+-      nut.textContent = chu;
+-      nut.addEventListener("click", khiBam);
+-      return nut;
+-    }
+-
+     // Gõ vào ô tìm thì tải lại sau một nhịp ngắn (khỏi gọi máy chủ sau mỗi phím)
+     let hen = null;
+     $("o-tim").addEventListener("input", () => {
+@@ -414,15 +410,10 @@
+         );
+         // Cột xóa (chỉ kho người dùng thêm); sản phẩm đã có phát sinh trong kho thì không xóa được
+         if (!kho.la_mac_dinh) {
+-          const oXoa = document.createElement("td");
+-          const nutXoa = taoNut("Xóa", () => xoaSanPhamKhoiKho(sp));
+-          nutXoa.classList.add("xoa");
+-          if (sp.da_phat_sinh) {
+-            nutXoa.disabled = true;
+-            nutXoa.title = "Không thể xóa dữ liệu đã phát sinh";
+-          }
+-          oXoa.appendChild(nutXoa);
+-          dong.appendChild(oXoa);
++          dong.appendChild(ThaoTac.taoO(
++            { xoa: () => xoaSanPhamKhoiKho(sp) },
++            sp.da_phat_sinh ? { xoa: "Không thể xóa dữ liệu đã phát sinh" } : {}
++          ));
+         }
+         thanCt.appendChild(dong);
+       }
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index e8d4c58..3f5b083 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -195,11 +195,6 @@
+     .thanh-tim { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+     .thanh-tim input { flex: 1 1 240px; }
+     .bang-boc { overflow-x: auto; border: 1px solid var(--vien); border-radius: 8px; }
+-    /* Thanh báo đang xem hóa đơn (chỉ xem, mọi ô bị khóa) */
+-    .thanh-xem { display: flex; align-items: center; gap: 12px; margin: 8px 16px 0; padding: 8px 12px; background: #eef2fb;
+-      border: 1px solid #c7d4f5; border-radius: 8px; color: #1d2723; font-size: 14px; }
+-    .thanh-xem[hidden] { display: none; }
+-    .thanh-xem .cach { flex: 1; }
+     .bang-ds { width: 100%; border-collapse: collapse; min-width: 620px; }
+     .bang-ds th, .bang-ds td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--vien); }
+     .bang-ds th { font-size: 13px; color: var(--mo); background: var(--tieu-de-bang); }
+@@ -254,11 +249,6 @@
+     </div>
+   </header>
+ 
+-  <div class="thanh-xem" id="thanh-xem" hidden>
+-    <span id="chu-xem"></span><span class="cach"></span>
+-    <button type="button" class="nho" id="nut-sua-tu-xem">Sửa hóa đơn này</button>
+-  </div>
+-
+   <div class="khung-chinh">
+     <!-- ================= Cột trái: tìm sản phẩm và dòng hàng ================= -->
+     <main class="cot-trai">
+@@ -457,7 +447,7 @@
+           <tbody id="ds-than"></tbody>
+         </table>
+       </div>
+-      <p class="mo" style="font-size: 13px; margin: 10px 0 0">Bấm biểu tượng để xem, sửa hoặc xóa hóa đơn. Hóa đơn đã hoàn thành phải hủy hoặc mở lại trước khi xóa.</p>
++      <p class="mo" style="font-size: 13px; margin: 10px 0 0">Bấm vào hóa đơn để mở, hoặc dùng biểu tượng sửa, xóa. Hóa đơn đã hoàn thành phải hủy hoặc mở lại trước khi xóa.</p>
+     </div>
+     <div class="chan-hop"><button type="button" id="ds-dong">Đóng</button></div>
+   </dialog>
+@@ -1468,7 +1458,6 @@
+     // ====================================================================================================
+ 
+     function hoaDonMoi() {
+-      datCheDoXemTat();
+       cacDong = [];
+       thanLuoi.innerHTML = "";
+       hoaDon = hoaDonTrong();
+@@ -1506,7 +1495,7 @@
+     $("nut-hoa-don-moi").addEventListener("click", async () => { if (await chapNhanBoHoaDonDangNhap()) hoaDonMoi(); });
+ 
+     // Mở lại một hóa đơn đã lưu để sửa
+-    async function moHoaDon(id, cheDo) {
++    async function moHoaDon(id) {
+       if (!(await chapNhanBoHoaDonDangNhap())) return;
+       let hd;
+       try { hd = await mayChu.docHoaDon(id); } catch (loi) { thongBaoLoi.textContent = loi.message; return; }
+@@ -1536,25 +1525,7 @@
+       thongBaoLoi.textContent = "";
+       $("hop-danh-sach").close();
+       napTonVaGoiY(cacDong.slice());
+-      // Mở để xem (hoặc phiếu đã hủy): khóa form; còn lại là form sửa như thường
+-      datCheDoXem(cheDo === "xem" || hd.trang_thai === "da_huy");
+-    }
+-
+-    // Chế độ chỉ xem: khóa cột phải và các phần nhập hàng, hiện thanh báo kèm nút chuyển sang sửa
+-    function datCheDoXem(bat) {
+-      const cacPhan = [...document.querySelectorAll(".cot-trai > :not(.chan-trai)"), document.querySelector(".cot-phai")];
+-      for (const o of cacPhan) o.inert = bat;
+-      $("thanh-xem").hidden = !bat;
+-      if (bat) {
+-        $("chu-xem").textContent = `Đang xem hóa đơn ${hoaDon.ma} (${TRANG_THAI[hoaDon.trangThaiGoc].ten}). Các ô đã bị khóa.`;
+-        $("nut-sua-tu-xem").hidden = hoaDon.trangThaiGoc === "da_huy";
+-      }
+-    }
+-    function datCheDoXemTat() {
+-      for (const o of [...document.querySelectorAll(".cot-trai > :not(.chan-trai)"), document.querySelector(".cot-phai")]) o.inert = false;
+-      $("thanh-xem").hidden = true;
+     }
+-    $("nut-sua-tu-xem").addEventListener("click", () => { if (hoaDon.id) moHoaDon(hoaDon.id); });
+ 
+     // Xóa hóa đơn từ danh sách; máy chủ từ chối phiếu Hoàn thành (phải hủy hoặc mở lại trước)
+     async function xoaHoaDon(h) {
+@@ -1586,7 +1557,7 @@
+         tr.append(oMa, tao("td", null, `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`), tao("td", null, h.nhan_vien), oTrangThai,
+           tao("td", "so", dinhDangTien(h.tong_thanh_toan)),
+           ThaoTac.taoO(
+-            { xem: () => moHoaDon(h.id, "xem"), sua: () => moHoaDon(h.id), xoa: () => xoaHoaDon(h) },
++            { sua: () => moHoaDon(h.id), xoa: () => xoaHoaDon(h) },
+             h.trang_thai === "da_huy" ? { sua: "Hóa đơn đã hủy không sửa được" } : {}
+           ));
+         tr.addEventListener("click", () => moHoaDon(h.id));
+@@ -1845,9 +1816,9 @@
+       await taiKhachHang();
+       // Trạng thái chỉ chọn Đặt hàng / Hoàn thành; "Đã hủy" chỉ hiện khi mở phiếu đã hủy
+       hoaDonMoi();
+-      // Mở từ Danh sách phiếu: /trang/phieu-ban?mo=<id>&che_do=xem|sua
++      // Mở từ Danh sách phiếu: /trang/phieu-ban?mo=<id>
+       const thamSo = new URLSearchParams(location.search);
+-      if (thamSo.get("mo")) await moHoaDon(Number(thamSo.get("mo")), thamSo.get("che_do") === "xem" ? "xem" : undefined);
++      if (thamSo.get("mo")) await moHoaDon(Number(thamSo.get("mo")));
+     })();
+ 
+     // Cảnh báo khi đóng trang lúc hóa đơn đang nhập chưa lưu
+diff --git a/giao_dien/phieu_nhap.html b/giao_dien/phieu_nhap.html
+index 685dbf7..a088a65 100644
+--- a/giao_dien/phieu_nhap.html
++++ b/giao_dien/phieu_nhap.html
+@@ -180,7 +180,7 @@
+       <button class="chinh" id="nut-them">Thêm phiếu nhập</button>
+     </div>
+ 
+-    <!-- Bảng danh sách; bấm vào một dòng để xem hoặc sửa phiếu. Phần thân bảng do JavaScript điền vào -->
++    <!-- Bảng danh sách; bấm vào một dòng để mở phiếu. Phần thân bảng do JavaScript điền vào -->
+     <div class="bang-boc">
+       <table>
+         <thead>
+@@ -529,7 +529,6 @@
+ 
+     // Phiếu đang mở trong form; là null khi đang thêm phiếu mới
+     let phieuDangMo = null;
+-    let chiXemCung = false;    // true khi mở bằng biểu tượng Xem: khóa form kể cả phiếu đang Đặt hàng
+ 
+     // ---------------------------------------------------------------- Hàm dùng chung
+ 
+@@ -629,9 +628,8 @@
+         oTrangThaiDong.appendChild(taoNhan(phieu.trang_thai));
+         dong.appendChild(oTrangThaiDong);
+ 
+-        // Ô thao tác: xem / sửa / xóa (phiếu đã hủy không sửa được)
++        // Ô thao tác: sửa / xóa (phiếu đã hủy không sửa được)
+         dong.appendChild(ThaoTac.taoO({
+-          xem: () => moFormXem(phieu.id, true),
+           sua: () => suaPhieu(phieu),
+           xoa: () => xoaPhieu(phieu),
+         }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
+@@ -1197,7 +1195,7 @@
+     function caiCheDo() {
+       const dangMo = phieuDangMo !== null;
+       const trangThai = dangMo ? phieuDangMo.trang_thai : "dat_hang";
+-      const chiXem = chiXemCung || trangThai !== "dat_hang";
++      const chiXem = trangThai !== "dat_hang";
+ 
+       // Khóa hoặc mở khóa mọi ô nhập và nút trong phần thân form
+       for (const o of thanHop.querySelectorAll("input, select, button")) o.disabled = chiXem;
+@@ -1210,15 +1208,14 @@
+         : "Tự tạo khi lưu phiếu.";
+ 
+       // Nút: đặt hàng thì có Hủy phiếu, Lưu, Hoàn thành; hoàn thành thì có Mở lại; đã hủy thì chỉ có Đóng
+-      $("nut-huy-phieu").hidden = chiXemCung || !(dangMo && trangThai === "dat_hang");
+-      $("nut-hoan-thanh").hidden = chiXemCung || !(dangMo && trangThai === "dat_hang");
++      $("nut-huy-phieu").hidden = !(dangMo && trangThai === "dat_hang");
++      $("nut-hoan-thanh").hidden = !(dangMo && trangThai === "dat_hang");
+       $("nut-luu").hidden = chiXem;
+-      $("nut-mo-lai").hidden = chiXemCung || !(dangMo && trangThai === "hoan_thanh");
++      $("nut-mo-lai").hidden = !(dangMo && trangThai === "hoan_thanh");
+     }
+ 
+     // Mở form trống để thêm phiếu nhập mới
+     async function moFormThem() {
+-      chiXemCung = false;
+       phieuDangMo = null;
+       await taiNhaCungCap();
+       await taiKho();
+@@ -1275,8 +1272,7 @@
+     }
+ 
+     // Mở một phiếu từ danh sách để xem hoặc sửa
+-    async function moFormXem(phieuId, chiXem = false) {
+-      chiXemCung = chiXem;
++    async function moFormXem(phieuId) {
+       const phanHoi = await fetch("/phieu-nhap/" + phieuId);
+       if (!phanHoi.ok) {
+         alert("Không tìm thấy phiếu này.");
+@@ -1298,7 +1294,7 @@
+         }
+         taiDanhSach();
+       }
+-      await moFormXem(phieu.id, false);
++      await moFormXem(phieu.id);
+     }
+ 
+     // Biểu tượng Xóa: phiếu Hoàn thành phải mở lại trước (máy chủ cũng chặn)
+@@ -1431,7 +1427,7 @@
+     hopForm.addEventListener("close", anGoiY);
+     thanHop.addEventListener("scroll", anGoiY);
+ 
+-    // Mở từ Danh sách phiếu: /trang/phieu-nhap?mo=<id>&che_do=xem|sua
++    // Mở từ Danh sách phiếu: /trang/phieu-nhap?mo=<id> (mở phiếu) hoặc kèm &che_do=sua (như bấm biểu tượng Sửa)
+     (async function moTheoDiaChi() {
+       const thamSo = new URLSearchParams(location.search);
+       const id = Number(thamSo.get("mo"));
+@@ -1440,7 +1436,7 @@
+         const phanHoi = await fetch("/phieu-nhap/" + id);
+         if (phanHoi.ok) { await suaPhieu(await phanHoi.json()); return; }
+       }
+-      await moFormXem(id, true);
++      await moFormXem(id);
+     })();
+ 
+     // Mở trang là tải danh sách ngay
+diff --git a/giao_dien/thao_tac.js b/giao_dien/thao_tac.js
+index 4e2163f..2cbbb8d 100644
+--- a/giao_dien/thao_tac.js
++++ b/giao_dien/thao_tac.js
+@@ -1,13 +1,12 @@
+-// Cột "Thao tác" (xem / sửa / xóa) dùng chung cho các trang danh sách, cùng vài hàm phụ:
+-// khóa form để chỉ xem, và thông báo nhỏ ở góc trên bên phải.
++// Cột "Thao tác" (sửa / xóa) dùng chung cho các trang danh sách, cùng vài hàm phụ: thông báo nhỏ ở góc trên bên phải
++// và lấy câu báo lỗi từ máy chủ.
+ // Mỗi trang nạp bằng: <script src="/tai-nguyen/thao_tac.js"></script> rồi dùng ThaoTac.xxx
+ (function () {
+   const BIEU_TUONG = {
+-    xem: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 5C6.5 5 2.7 9.2 1.5 12c1.2 2.8 5 7 10.5 7s9.3-4.2 10.5-7C21.3 9.2 17.5 5 12 5zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>',
+     sua: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.95l-3.75-3.75L3 17.25zM20.7 7.05a1 1 0 0 0 0-1.4l-2.35-2.35a1 1 0 0 0-1.4 0l-1.85 1.85 3.75 3.75 1.85-1.85z"/></svg>',
+     xoa: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6v11zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4zM9 10h1.5v9H9v-9zm4.5 0H15v9h-1.5v-9z"/></svg>',
+   };
+-  const TEN = { xem: "Xem", sua: "Sửa", xoa: "Xóa" };
++  const TEN = { sua: "Sửa", xoa: "Xóa" };
+ 
+   // Các kiểu dùng chung, chèn một lần
+   const kieu = document.createElement("style");
+@@ -16,7 +15,7 @@
+     .nhom-thao-tac { display: inline-flex; gap: 2px; }
+     .nut-thao-tac { border: 0; background: none; padding: 6px; border-radius: 6px; line-height: 0; cursor: pointer; }
+     .nut-thao-tac:hover:not(:disabled) { background: #eef2fb; }
+-    .nut-thao-tac.xem, .nut-thao-tac.sua { color: #2563eb; }
++    .nut-thao-tac.sua { color: #2563eb; }
+     .nut-thao-tac.xoa { color: #dc2626; }
+     .nut-thao-tac.xoa:hover:not(:disabled) { background: #fdeceb; }
+     .nut-thao-tac:disabled { opacity: .35; cursor: not-allowed; }
+@@ -26,14 +25,14 @@
+   `;
+   document.head.appendChild(kieu);
+ 
+-  // Tạo ô <td> có 3 biểu tượng. cacHanhDong = { xem, sua, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
++  // Tạo ô <td> có 2 biểu tượng sửa và xóa. cacHanhDong = { sua, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
+   // tat = { sua: "lý do", xoa: "lý do" }: nút bị làm mờ, rê chuột vào thấy lý do.
+   function taoO(cacHanhDong, tat = {}) {
+     const o = document.createElement("td");
+     o.className = "o-thao-tac";
+     const nhom = document.createElement("div");
+     nhom.className = "nhom-thao-tac";
+-    for (const khoa of ["xem", "sua", "xoa"]) {
++    for (const khoa of ["sua", "xoa"]) {
+       if (!cacHanhDong[khoa]) continue;
+       const nut = document.createElement("button");
+       nut.type = "button";
+@@ -50,33 +49,6 @@
+     return o;
+   }
+ 
+-  // Khóa form (hộp thoại) để chỉ xem: mọi ô nhập và nút trong phần thân bị khóa, các nút ở chân form bị ẩn
+-  // trừ nút đóng (đổi chữ thành "Đóng"). moKhoaForm trả mọi thứ về như cũ.
+-  function khoaForm(hop, idNutDong, chuNutDong = "Đóng") {
+-    moKhoaForm(hop);
+-    const daKhoa = [];
+-    for (const o of hop.querySelectorAll(".than-hop input, .than-hop select, .than-hop textarea, .than-hop button")) {
+-      if (!o.disabled) { o.disabled = true; daKhoa.push(o); }
+-    }
+-    const daAn = [];
+-    for (const nut of hop.querySelectorAll(".chan-hop button")) {
+-      if (nut.id === idNutDong || nut.hidden || nut.style.display === "none") continue;
+-      daAn.push([nut, nut.hidden, nut.style.display]);
+-      nut.hidden = true; nut.style.display = "none";
+-    }
+-    const nutDong = idNutDong ? hop.querySelector("#" + idNutDong) : null;
+-    const chuCu = nutDong ? nutDong.textContent : null;
+-    if (nutDong) nutDong.textContent = chuNutDong;
+-    hop._khoiPhuc = () => {
+-      for (const o of daKhoa) o.disabled = false;
+-      for (const [nut, an, hienThi] of daAn) { nut.hidden = an; nut.style.display = hienThi; }
+-      if (nutDong) nutDong.textContent = chuCu;
+-    };
+-  }
+-  function moKhoaForm(hop) {
+-    if (hop._khoiPhuc) { hop._khoiPhuc(); hop._khoiPhuc = null; }
+-  }
+-
+   // Thông báo nhỏ tự tắt sau vài giây (loai = "loi" thì nền đỏ)
+   function thongBao(noiDung, loai) {
+     const o = document.createElement("div");
+@@ -96,5 +68,5 @@
+     return macDinh;
+   }
+ 
+-  window.ThaoTac = { taoO, khoaForm, moKhoaForm, thongBao, layLoi };
++  window.ThaoTac = { taoO, thongBao, layLoi };
+ })();

@@ -89,11 +89,19 @@
         <div class="menu-xo">
           <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
           <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
         </div>
       </details>
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho">Kho</a>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
       <a href="/trang/phieu-ban">Bán hàng</a>
     </nav>
 
@@ -113,7 +121,7 @@
         <thead>
           <tr>
             <th>Tên sản phẩm</th><th>Mã</th><th>Đơn vị chính</th><th>Nhãn hàng</th>
-            <th>Phân loại</th><th>Định mức tồn</th><th>Tồn</th><th>Thuế suất</th><th>Trạng thái</th>
+            <th>Phân loại</th><th>Định mức tồn</th><th>Tồn</th><th>Thuế suất</th><th>Trạng thái</th><th class="o-thao-tac">Thao tác</th>
           </tr>
         </thead>
         <tbody id="than-bang"></tbody>
@@ -183,6 +191,7 @@
     </div>
   </dialog>
 
+  <script src="/tai-nguyen/thao_tac.js"></script>
   <script>
     // Lấy sẵn các phần tử trên trang để dùng bên dưới
     const oTim = document.getElementById("o-tim");
@@ -239,7 +248,7 @@
       // Không có sản phẩm nào thì hiện một dòng thông báo
       if (danhSach.length === 0) {
         const thongBao = oChiSapHet.checked ? "Không có sản phẩm nào sắp hết hàng." : "Không có sản phẩm nào.";
-        thanBang.innerHTML = '<tr><td colspan="9" class="trong"></td></tr>';
+        thanBang.innerHTML = '<tr><td colspan="10" class="trong"></td></tr>';
         thanBang.querySelector("td").textContent = thongBao;
         return;
       }
@@ -266,6 +275,11 @@
           if (viTri === 6 && sapHet) o.classList.add("sap-het");
           dong.appendChild(o);
         });
+        // Ô thao tác: sửa / xóa
+        dong.appendChild(ThaoTac.taoO({
+          sua: () => moFormSua(sp),
+          xoa: () => xoaSanPham(sp),
+        }));
         // Hàng ngừng bán thì hiện chữ màu đỏ
         if (!sp.dang_ban) dong.classList.add("ngung-ban");
         // Bấm vào dòng thì mở form sửa, điền sẵn dữ liệu của sản phẩm này
@@ -466,6 +480,17 @@
       hopForm.close();
       taiDanhSach();
     });
+    // Xóa sản phẩm từ nút thùng rác ở danh sách; máy chủ từ chối nếu đã có phát sinh nhập/bán
+    async function xoaSanPham(sp) {
+      if (!confirm(`Xóa hẳn sản phẩm "${sp.ten_san_pham}"? Thao tác không thể hoàn tác.`)) return;
+      const phanHoi = await fetch("/hang-hoa/" + sp.id, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được sản phẩm."), "loi");
+        return;
+      }
+      ThaoTac.thongBao("Đã xóa sản phẩm.");
+      taiDanhSach();
+    }
     // Dùng mũi tên () => để thêm dòng trống (nếu truyền thẳng tên hàm, thông tin cú nhấp chuột sẽ bị hiểu nhầm là dữ liệu)
     document.getElementById("nut-them-dvt").addEventListener("click", () => themDongDvt());
 

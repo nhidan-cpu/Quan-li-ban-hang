@@ -57,6 +57,14 @@
     .nhan.hoan_thanh { background: #e0f1e6; color: #1e7a3c; }
     .nhan.da_huy { background: #f6e0dc; color: #b23a2b; }
     .thanh-tim select { width: auto; }
+    /* Nhãn thanh toán của phiếu nhập */
+    .nhan.chua_thanh_toan { background: #f6e0dc; color: #b23a2b; }
+    .nhan.thanh_toan_mot_phan { background: #fdf3d8; color: #8a6100; }
+    .nhan.da_thanh_toan { background: #e0f1e6; color: #1e7a3c; }
+    td.o-tra-tien { white-space: nowrap; width: 1%; }
+    tbody td:first-child, tbody td:nth-child(2) { white-space: nowrap; }
+    .nut-tra-tien { padding: 3px 10px; font-size: 13px; color: #0e6655; border-color: #0e6655; font-weight: 600; }
+    .nut-tra-tien:hover { background: #e8f3ee; }
   </style>
 </head>
 <body>
@@ -68,11 +76,19 @@
         <div class="menu-xo">
           <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
           <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
         </div>
       </details>
       <a href="/trang/phieu-nhap">Nhập hàng</a>
       <a href="/trang/kho">Kho</a>
       <a href="/trang/danh-sach-phieu" class="hien-tai">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
       <a href="/trang/phieu-ban">Bán hàng</a>
     </nav>
 
@@ -86,6 +102,7 @@
         <option value="">Tất cả loại phiếu</option>
         <option value="nhap_hang">Nhập hàng</option>
         <option value="ban_le">Bán lẻ</option>
+        <option value="phieu_chi">Phiếu chi</option>
       </select>
       <select id="o-trang-thai" aria-label="Lọc theo trạng thái">
         <option value="">Tất cả trạng thái</option>
@@ -101,7 +118,7 @@
         <thead>
           <tr>
             <th>Mã phiếu</th><th>Loại phiếu</th><th>Ngày giờ</th><th>Đối tác</th>
-            <th class="so">Số dòng</th><th class="so">Thành tiền</th><th>Trạng thái</th>
+            <th class="so">Số dòng</th><th class="so">Thành tiền</th><th>Trạng thái</th><th>TT thanh toán</th><th></th><th class="o-thao-tac">Thao tác</th>
           </tr>
         </thead>
         <tbody id="than-bang"></tbody>
@@ -109,13 +126,36 @@
     </div>
   </div>
 
+  <script src="/tai-nguyen/thao_tac.js"></script>
+  <script src="/tai-nguyen/phieu_chi.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const thanBang = $("than-bang");
     const thanhLoi = $("thanh-loi");
 
     // Trang để xem / sửa từng loại phiếu
-    const TRANG_CUA_LOAI = { nhap_hang: "/trang/phieu-nhap", ban_le: "/trang/phieu-ban" };
+    const TRANG_CUA_LOAI = { nhap_hang: "/trang/phieu-nhap", ban_le: "/trang/phieu-ban" };    // phiếu chi mở ngay form tại trang này
+    // Đường dẫn xóa phiếu của từng loại
+    const API_CUA_LOAI = { nhap_hang: "/phieu-nhap/", ban_le: "/phieu-ban/", phieu_chi: "/phieu-chi/" };
+
+    // Mở trang của loại phiếu, kèm số phiếu để trang đó mở đúng phiếu (sua = true: như bấm biểu tượng Sửa)
+    function moPhieu(phieu, sua) {
+      if (phieu.loai === "phieu_chi") { PhieuChiForm.moSua(phieu.id, taiDanhSach); return; }
+      location.href = `${TRANG_CUA_LOAI[phieu.loai]}?mo=${phieu.id}` + (sua ? "&che_do=sua" : "");
+    }
+
+    // Xóa phiếu; máy chủ từ chối phiếu Hoàn thành (phải hủy hoặc mở lại trước)
+    async function xoaPhieu(phieu) {
+      if (phieu.loai === "phieu_chi") { PhieuChiForm.xoa(phieu, taiDanhSach); return; }
+      if (!confirm(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`)) return;
+      const phanHoi = await fetch(API_CUA_LOAI[phieu.loai] + phieu.id, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
+        return;
+      }
+      ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
+      taiDanhSach();
+    }
 
     // Đổi "2026-11-25 16:28:16" thành "25/11/2026 16:28"
     function dinhDangNgayGio(chuoi) {
@@ -144,7 +184,7 @@
       if (danhSach.length === 0) {
         const dong = document.createElement("tr");
         const o = oChu("Chưa có phiếu nào.", "trong");
-        o.colSpan = 7;
+        o.colSpan = 10;
         dong.appendChild(o);
         thanBang.appendChild(dong);
         return;
@@ -152,12 +192,12 @@
       for (const phieu of danhSach) {
         const dong = document.createElement("tr");
         dong.style.cursor = "pointer";
-        dong.title = "Mở trang " + phieu.ten_loai.toLowerCase();
+        dong.title = phieu.loai === "phieu_chi" ? "Mở phiếu chi" : "Mở trang " + phieu.ten_loai.toLowerCase();
         dong.appendChild(oChu(phieu.ma_phieu));
         dong.appendChild(oChu(phieu.ten_loai));
         dong.appendChild(oChu(dinhDangNgayGio(phieu.ngay_gio)));
         dong.appendChild(oChu(phieu.doi_tac || ""));
-        dong.appendChild(oChu(phieu.so_dong, "so"));
+        dong.appendChild(oChu(phieu.so_dong == null ? "" : phieu.so_dong, "so"));
         dong.appendChild(oChu(Number(phieu.thanh_tien).toLocaleString("vi-VN"), "so"));
         const oTt = document.createElement("td");
         const nhan = document.createElement("span");
@@ -165,8 +205,36 @@
         nhan.textContent = phieu.ten_trang_thai;
         oTt.appendChild(nhan);
         dong.appendChild(oTt);
-        // Mở trang của loại phiếu đó để xem / sửa
-        dong.addEventListener("click", () => { location.href = TRANG_CUA_LOAI[phieu.loai]; });
+        // Cột "TT thanh toán" (chỉ phiếu nhập đã hoàn thành) và cột không tên chứa nút "Trả tiền" khi còn nợ
+        const oTtt = document.createElement("td");
+        if (phieu.tt_thanh_toan) {
+          const nhanTt = document.createElement("span");
+          nhanTt.className = "nhan " + phieu.tt_thanh_toan;
+          nhanTt.textContent = phieu.ten_tt_thanh_toan;
+          oTtt.appendChild(nhanTt);
+          if (phieu.tt_thanh_toan === "thanh_toan_mot_phan") {
+            const ghi = document.createElement("div");
+            ghi.style.cssText = "font-size:12px;color:#5d6a64;margin-top:2px";
+            ghi.textContent = "Còn nợ " + Number(phieu.con_no).toLocaleString("vi-VN");
+            oTtt.appendChild(ghi);
+          }
+        } else oTtt.textContent = "—";
+        dong.appendChild(oTtt);
+        const oTra = document.createElement("td");
+        oTra.className = "o-tra-tien";
+        if (phieu.loai === "nhap_hang" && phieu.con_no > 0) {
+          const nut = document.createElement("button");
+          nut.type = "button"; nut.className = "nut-tra-tien"; nut.textContent = "Trả tiền";
+          nut.addEventListener("click", (suKien) => { suKien.stopPropagation(); PhieuChiForm.moThem({ phieuNhapId: phieu.id }, taiDanhSach); });
+          oTra.appendChild(nut);
+        }
+        dong.appendChild(oTra);
+        dong.appendChild(ThaoTac.taoO({
+          sua: () => moPhieu(phieu, true),
+          xoa: () => xoaPhieu(phieu),
+        }, phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
+        // Bấm vào dòng thì mở trang của loại phiếu đó, đúng phiếu này
+        dong.addEventListener("click", () => moPhieu(phieu, false));
         thanBang.appendChild(dong);
       }
     }

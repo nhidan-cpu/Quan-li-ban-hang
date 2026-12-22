@@ -100,6 +100,19 @@
     .co-nut-cong { display: flex; gap: 6px; align-items: stretch; }
     .co-nut-cong > input, .co-nut-cong > select { flex: 1; min-width: 0; }
     .nut-cong { padding: 0 10px; font-weight: 700; font-size: 16px; color: #0e6655; border-color: #0e6655; }
+
+    /* Ô tìm và chọn đối tác (nhà cung cấp / khách hàng): gõ mã hoặc tên, chọn trong danh sách gợi ý */
+    .chon-dt { position: relative; flex: 1; min-width: 0; }
+    .chon-dt > input[type=search] { width: 100%; padding: 8px 10px 8px 34px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; background: #fff; color: #1d2723; }
+    .chon-dt .icon-tim-dt { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; color: #5d6a64; pointer-events: none; }
+    .chon-dt .ds-goi-y { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 2px); max-height: 260px; overflow-y: auto; background: #fff;
+      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+    .chon-dt .ds-goi-y[hidden] { display: none; }
+    .chon-dt .muc { padding: 7px 12px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; font-size: 15px; }
+    .chon-dt .muc small { color: #5d6a64; font-size: 12px; white-space: nowrap; }
+    .chon-dt .muc.dang-chon, .chon-dt .muc:hover { background: #e8f3ee; }
+    .chon-dt .muc b { color: #0e6655; font-weight: 700; }
+    .chon-dt .khong-co { padding: 9px 12px; color: #5d6a64; font-size: 13px; }
     /* Hai form thêm nhanh (NCC, sản phẩm) dùng đúng kiểu của trang Đối tác và Hàng hóa */
     dialog.hop-nho { width: min(640px, 94vw); }
     .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -112,6 +125,10 @@
     .the-ma { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: #e9f1ed; border: 1px solid #c9dcd3; border-radius: 999px; font-size: 13px; }
     .the-ma button { border: 0; background: none; padding: 0 6px; font-size: 15px; }
     .dong-dvt { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+
+    .chon-tt { display: flex; gap: 18px; flex-wrap: wrap; }
+    .chon-tt label.tick { padding-top: 4px; }
+    .chon-tt input[type=radio] { width: auto; accent-color: #0e6655; }
 
     /* Dòng báo lỗi ở chân form */
     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
@@ -144,11 +161,19 @@
         <div class="menu-xo">
           <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
           <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
         </div>
       </details>
       <a href="/trang/phieu-nhap" class="hien-tai">Nhập hàng</a>
       <a href="/trang/kho">Kho</a>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
       <a href="/trang/phieu-ban">Bán hàng</a>
     </nav>
 
@@ -166,13 +191,13 @@
       <button class="chinh" id="nut-them">Thêm phiếu nhập</button>
     </div>
 
-    <!-- Bảng danh sách; bấm vào một dòng để xem hoặc sửa phiếu. Phần thân bảng do JavaScript điền vào -->
+    <!-- Bảng danh sách; bấm vào một dòng để mở phiếu. Phần thân bảng do JavaScript điền vào -->
     <div class="bang-boc">
       <table>
         <thead>
           <tr>
             <th>Mã phiếu</th><th>Ngày giờ</th><th>Nhà cung cấp</th>
-            <th class="so">Số dòng</th><th class="so">Thành tiền</th><th>Trạng thái</th>
+            <th class="so">Số dòng</th><th class="so">Thành tiền</th><th>Trạng thái</th><th class="o-thao-tac">Thao tác</th>
           </tr>
         </thead>
         <tbody id="than-bang"></tbody>
@@ -187,9 +212,14 @@
       <!-- Đầu phiếu: nhà cung cấp, mã phiếu và ngày giờ -->
       <div class="luoi-dau">
         <div>
-          <label for="f-ncc">Nhà cung cấp *</label>
+          <label for="f-ncc-tim">Nhà cung cấp *</label>
           <div class="co-nut-cong">
-            <select id="f-ncc"></select>
+            <div class="chon-dt">
+              <svg class="icon-tim-dt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input type="search" id="f-ncc-tim" placeholder="Gõ mã hoặc tên nhà cung cấp để chọn" autocomplete="off">
+              <input type="hidden" id="f-ncc">
+              <div class="ds-goi-y" id="ds-ncc" hidden></div>
+            </div>
             <button type="button" class="nut-cong" id="nut-them-ncc" title="Thêm nhà cung cấp mới" aria-label="Thêm nhà cung cấp mới">+</button>
           </div>
           <p class="ghi-chu" id="ghi-chu-ncc"></p>
@@ -198,6 +228,14 @@
           <label for="f-kho">Kho nhập *</label>
           <select id="f-kho"></select>
           <p class="ghi-chu">Phiếu hoàn thành thì cộng tồn vào kho này.</p>
+        </div>
+        <div>
+          <label>Thanh toán</label>
+          <div class="chon-tt">
+            <label class="tick"><input type="radio" name="f-thanh-toan" id="f-chua-tt" value="chua" checked> Chưa thanh toán</label>
+            <label class="tick"><input type="radio" name="f-thanh-toan" id="f-tt-ngay" value="ngay"> Thanh toán ngay</label>
+          </div>
+          <p class="ghi-chu">Thanh toán ngay: khi hoàn thành phiếu, tự tạo phiếu chi trả đủ tiền hàng.</p>
         </div>
         <div>
           <label>Mã phiếu và ngày giờ</label>
@@ -386,6 +424,7 @@
     </div>
   </dialog>
 
+  <script src="/tai-nguyen/thao_tac.js"></script>
   <script>
     // Viết tắt cho document.getElementById
     const $ = (id) => document.getElementById(id);
@@ -400,6 +439,102 @@
     const thanHop = $("than-hop");
     const tieuDeForm = $("tieu-de-form");
     const oNcc = $("f-ncc");
+
+    // ====================================================================================================
+    // Ô tìm và chọn đối tác: gõ mã hoặc tên (không cần gõ dấu), chọn bằng chuột hoặc phím mũi tên + Enter.
+    // oAn là ô ẩn giữ id đã chọn (đọc và gán .value như ô chọn thường, đổi do người dùng chọn thì có sự kiện "change");
+    // oTim là ô gõ chữ; oDs là khung danh sách gợi ý.
+    // ====================================================================================================
+    function taoOChonDoiTac(oAn, oTim, oDs) {
+      let danhSach = [];      // các đối tác chọn được
+      let rieng = null;       // đối tác của phiếu cũ không còn trong danh sách (đã ngừng giao dịch): chỉ để hiện tên
+      let viTri = -1;         // mục đang tô sáng trong danh sách gợi ý
+      let cacMuc = [];        // các mục đang hiện
+      const moTa = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      const nhan = (d) => `${d.ten_doi_tac} (${d.ma_doi_tac})`;
+      const boDau = (chu) => [...String(chu || "").toLowerCase()].map((c) => {
+        const x = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+        return x.length === 1 ? x : "~";
+      }).join("");
+
+      // Hiện chữ của đối tác đang chọn trong ô gõ (hoặc để trống nếu chưa chọn)
+      function veChu() {
+        const id = moTa.get.call(oAn);
+        const d = id ? (danhSach.find((x) => String(x.id) === id) || rieng) : null;
+        oTim.value = d ? (d.nhan || nhan(d)) : "";
+      }
+      // Gán .value từ chương trình thì ô gõ cũng đổi theo
+      Object.defineProperty(oAn, "value", {
+        get() { return moTa.get.call(oAn); },
+        set(v) { moTa.set.call(oAn, v == null ? "" : String(v)); veChu(); },
+      });
+
+      function datGiaTri(id) {
+        moTa.set.call(oAn, id == null ? "" : String(id));
+        veChu();
+        oAn.dispatchEvent(new Event("change"));
+      }
+      function dong() { oDs.hidden = true; viTri = -1; }
+
+      // Viết một đoạn chữ, in đậm phần khớp với từ khóa
+      function chuDam(cha, chu, tuKhoa) {
+        const goc = [...chu];
+        const vt = tuKhoa ? boDau(chu).indexOf(tuKhoa) : -1;
+        if (vt < 0) { cha.append(chu); return; }
+        cha.append(goc.slice(0, vt).join(""));
+        const dam = document.createElement("b"); dam.textContent = goc.slice(vt, vt + tuKhoa.length).join(""); cha.append(dam);
+        cha.append(goc.slice(vt + tuKhoa.length).join(""));
+      }
+
+      function hien() {
+        const tuKhoa = boDau(oTim.value).trim();
+        cacMuc = danhSach.filter((d) => !tuKhoa || boDau(`${d.ma_doi_tac} ${d.ten_doi_tac} ${d.so_dien_thoai || ""}`).includes(tuKhoa)).slice(0, 30);
+        oDs.replaceChildren();
+        if (cacMuc.length === 0) {
+          const o = document.createElement("div"); o.className = "khong-co";
+          o.textContent = danhSach.length === 0 ? "Chưa có đối tác phù hợp. Bấm dấu + để thêm mới." : "Không tìm thấy.";
+          oDs.append(o);
+        }
+        cacMuc.forEach((d, i) => {
+          const muc = document.createElement("div"); muc.className = "muc";
+          const ma = document.createElement("small"); chuDam(ma, d.ma_doi_tac, tuKhoa);
+          const ten = document.createElement("span"); chuDam(ten, d.ten_doi_tac, tuKhoa);
+          muc.append(ma, "|", ten);
+          if (d.so_dien_thoai) { const sdt = document.createElement("small"); sdt.textContent = d.so_dien_thoai; muc.append(sdt); }
+          // mousedown (không phải click) để chọn được trước khi ô gõ mất con trỏ
+          muc.addEventListener("mousedown", (e) => { e.preventDefault(); datGiaTri(d.id); dong(); });
+          oDs.append(muc);
+        });
+        viTri = cacMuc.length > 0 ? 0 : -1;
+        toSang();
+        oDs.hidden = false;
+      }
+      function toSang() {
+        [...oDs.querySelectorAll(".muc")].forEach((m, i) => m.classList.toggle("dang-chon", i === viTri));
+        const m = oDs.querySelectorAll(".muc")[viTri]; if (m && m.scrollIntoView) m.scrollIntoView({ block: "nearest" });
+      }
+
+      oTim.addEventListener("focus", () => { oTim.select(); hien(); });
+      oTim.addEventListener("click", () => { if (oDs.hidden) hien(); });
+      oTim.addEventListener("input", () => {
+        // Gõ lại chữ thì bỏ lựa chọn cũ (chưa chọn ai) cho đến khi chọn một mục trong danh sách
+        if (moTa.get.call(oAn) !== "") { moTa.set.call(oAn, ""); oAn.dispatchEvent(new Event("change")); }
+        hien();
+      });
+      oTim.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") { e.preventDefault(); if (oDs.hidden) hien(); else if (cacMuc.length) { viTri = (viTri + 1) % cacMuc.length; toSang(); } }
+        else if (e.key === "ArrowUp") { e.preventDefault(); if (cacMuc.length) { viTri = (viTri - 1 + cacMuc.length) % cacMuc.length; toSang(); } }
+        else if (e.key === "Enter") { if (!oDs.hidden && viTri >= 0) { e.preventDefault(); datGiaTri(cacMuc[viTri].id); dong(); } }
+        else if (e.key === "Escape") { if (!oDs.hidden) { e.stopPropagation(); dong(); veChu(); } }
+      });
+      oTim.addEventListener("blur", () => { dong(); veChu(); });
+
+      return {
+        // Nạp danh sách chọn được; "rieng" là đối tác đang gắn với phiếu cũ nhưng không còn chọn được
+        datDanhSach(ds, khac) { danhSach = ds; rieng = khac || null; veChu(); },
+      };
+    }
+    const chonNcc = taoOChonDoiTac(oNcc, $("f-ncc-tim"), $("ds-ncc"));
     const ghiChuNcc = $("ghi-chu-ncc");
     const oMaPhieu = $("o-ma-phieu");
     const vungDong = $("cac-dong");
@@ -494,7 +629,7 @@
 
       thanBang.innerHTML = "";
       if (danhSach.length === 0) {
-        thanBang.innerHTML = '<tr><td colspan="6" class="trong">Không có phiếu nhập nào.</td></tr>';
+        thanBang.innerHTML = '<tr><td colspan="7" class="trong">Không có phiếu nhập nào.</td></tr>';
         return;
       }
 
@@ -511,6 +646,12 @@
         const oTrangThaiDong = document.createElement("td");
         oTrangThaiDong.appendChild(taoNhan(phieu.trang_thai));
         dong.appendChild(oTrangThaiDong);
+
+        // Ô thao tác: sửa / xóa (phiếu đã hủy không sửa được)
+        dong.appendChild(ThaoTac.taoO({
+          sua: () => suaPhieu(phieu),
+          xoa: () => xoaPhieu(phieu),
+        }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
 
         // Bấm vào dòng thì mở phiếu đó
         dong.classList.add("co-the-bam");
@@ -554,24 +695,11 @@
       const phanHoi = await fetch("/doi-tac?la_nha_cung_cap=true&chi_dang_giao_dich=true");
       const danhSach = await phanHoi.json();
 
-      oNcc.innerHTML = "";
-      const oMacDinh = document.createElement("option");
-      oMacDinh.value = "";
-      oMacDinh.textContent = "— Chọn nhà cung cấp —";
-      oNcc.appendChild(oMacDinh);
-      for (const ncc of danhSach) {
-        const o = document.createElement("option");
-        o.value = ncc.id;
-        o.textContent = `${ncc.ten_doi_tac} (${ncc.ma_doi_tac})`;
-        oNcc.appendChild(o);
-      }
-      // Nhà cung cấp của phiếu cũ đã ngừng giao dịch: vẫn hiện để xem và giữ nguyên
-      if (idHienTai && !danhSach.some((ncc) => ncc.id === idHienTai)) {
-        const o = document.createElement("option");
-        o.value = idHienTai;
-        o.textContent = `${tenHienTai} (đã ngừng giao dịch hoặc không còn là nhà cung cấp)`;
-        oNcc.appendChild(o);
-      }
+      // Nhà cung cấp của phiếu cũ đã ngừng giao dịch: vẫn hiện tên để xem và giữ nguyên
+      const khac = idHienTai && !danhSach.some((ncc) => ncc.id === idHienTai)
+        ? { id: idHienTai, nhan: `${tenHienTai} (đã ngừng giao dịch hoặc không còn là nhà cung cấp)` } : null;
+      oNcc.value = "";    // nạp lại danh sách thì chưa chọn ai (như ô chọn trước đây)
+      chonNcc.datDanhSach(danhSach, khac);
       ghiChuNcc.textContent = danhSach.length === 0
         ? "Chưa có nhà cung cấp đang giao dịch. Hãy thêm ở trang Đối tác."
         : "";
@@ -638,7 +766,7 @@
       const moi = await phanHoi.json();
       // Tải lại danh sách nhà cung cấp rồi chọn người vừa thêm (nếu họ là nhà cung cấp đang giao dịch)
       await taiNhaCungCap();
-      if ([...oNcc.options].some((o) => o.value === String(moi.id))) oNcc.value = String(moi.id);
+      if (moi.la_nha_cung_cap && moi.dang_giao_dich) oNcc.value = String(moi.id);
       $("hop-ncc").close();
     });
 
@@ -1114,6 +1242,7 @@
       cacDong = [];
       oLoaiCk.value = "phan_tram";
       oGiaTriCk.value = "";
+      $("f-chua-tt").checked = true;
       const dongDau = themDong();
       tinhTong();
       thongBaoLoi.textContent = "";
@@ -1157,6 +1286,8 @@
 
       oLoaiCk.value = phieu.loai_chiet_khau;
       oGiaTriCk.value = phieu.gia_tri_chiet_khau;
+      $("f-tt-ngay").checked = !!phieu.thanh_toan_ngay;
+      $("f-chua-tt").checked = !phieu.thanh_toan_ngay;
       tinhTong();
       thongBaoLoi.textContent = "";
       caiCheDo();
@@ -1172,6 +1303,32 @@
       }
       await datFormTuPhieu(await phanHoi.json());
       if (!hopForm.open) hopForm.showModal();
+    }
+
+    // Biểu tượng Sửa: phiếu Đặt hàng mở để sửa ngay; phiếu Hoàn thành phải mở lại về Đặt hàng (tồn kho trừ lại) rồi mới sửa
+    async function suaPhieu(phieu) {
+      if (phieu.trang_thai === "hoan_thanh") {
+        if (!confirm(`Phiếu ${phieu.ma_phieu} đã hoàn thành. Mở lại về Đặt hàng để sửa? Tồn kho sẽ được trừ lại cho đến khi bạn hoàn thành phiếu lần nữa.`)) return;
+        const phanHoi = await fetch("/phieu-nhap/" + phieu.id + "/mo-lai", { method: "POST" });
+        if (!phanHoi.ok) {
+          ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không mở lại được phiếu."), "loi");
+          return;
+        }
+        taiDanhSach();
+      }
+      await moFormXem(phieu.id);
+    }
+
+    // Biểu tượng Xóa: phiếu Hoàn thành phải mở lại trước (máy chủ cũng chặn)
+    async function xoaPhieu(phieu) {
+      if (!confirm(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`)) return;
+      const phanHoi = await fetch("/phieu-nhap/" + phieu.id, { method: "DELETE" });
+      if (!phanHoi.ok) {
+        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
+        return;
+      }
+      ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
+      taiDanhSach();
     }
 
     // ---------------------------------------------------------------- Lưu và đổi trạng thái
@@ -1205,6 +1362,7 @@
         cac_dong: cacDongGui,
         loai_chiet_khau: oLoaiCk.value,
         gia_tri_chiet_khau: Number(oGiaTriCk.value || 0),
+        thanh_toan_ngay: $("f-tt-ngay").checked,
       };
     }
 
@@ -1291,6 +1449,18 @@
     // Đóng form hoặc cuộn nội dung thì ẩn bảng gợi ý
     hopForm.addEventListener("close", anGoiY);
     thanHop.addEventListener("scroll", anGoiY);
+
+    // Mở từ Danh sách phiếu: /trang/phieu-nhap?mo=<id> (mở phiếu) hoặc kèm &che_do=sua (như bấm biểu tượng Sửa)
+    (async function moTheoDiaChi() {
+      const thamSo = new URLSearchParams(location.search);
+      const id = Number(thamSo.get("mo"));
+      if (!id) return;
+      if (thamSo.get("che_do") === "sua") {
+        const phanHoi = await fetch("/phieu-nhap/" + id);
+        if (phanHoi.ok) { await suaPhieu(await phanHoi.json()); return; }
+      }
+      await moFormXem(id);
+    })();
 
     // Mở trang là tải danh sách ngay
     taiDanhSach();

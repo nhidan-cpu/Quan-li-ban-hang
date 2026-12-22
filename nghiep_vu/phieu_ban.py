@@ -946,7 +946,7 @@ def luu_sua_phieu_ban(phieu):
 
 def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
     """Đổi trạng thái phiếu bán theo các bước được phép (Đặt hàng sang Hoàn thành hoặc Hủy; Hoàn thành mở lại
-    về Đặt hàng). Trả về phiếu sau khi đổi. Phiếu không bao giờ bị xóa thật."""
+    về Đặt hàng). Trả về phiếu sau khi đổi. Hủy phiếu chỉ đổi trạng thái; muốn xóa hẳn dùng xoa_phieu_ban."""
     ket_noi = mo_ket_noi()
     try:
         # Phiếu phải tồn tại
@@ -976,6 +976,32 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
         return doc_phieu_ban(ket_noi, phieu_id)
     except Exception:
         # Có lỗi thì hủy hết, phiếu giữ nguyên như cũ
+        ket_noi.rollback()
+        raise
+    finally:
+        ket_noi.close()
+
+
+def xoa_phieu_ban(phieu_id):
+    """Xóa hẳn một phiếu bán cùng các dòng hàng và khối định mức của nó. Chỉ xóa được phiếu đang Đặt hàng hoặc
+    đã Hủy (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải hủy phiếu (tồn kho được trả lại)
+    hoặc mở lại rồi mới xóa được."""
+    ket_noi = mo_ket_noi()
+    try:
+        phieu = doc_phieu_ban(ket_noi, phieu_id)
+        if phieu is None:
+            raise ValueError("Không tìm thấy phiếu bán cần xóa.")
+        if phieu["trang_thai"] == "hoan_thanh":
+            raise ValueError(
+                f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
+                "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
+            )
+        # Xóa các bảng con trước (khóa ngoại), rồi xóa phiếu
+        for bang in ("chi_tiet_phieu_ban", "khoi_dinh_muc_phieu_ban"):
+            ket_noi.execute(f"DELETE FROM {bang} WHERE phieu_ban_id = ?", (phieu_id,))
+        ket_noi.execute("DELETE FROM phieu_ban WHERE id = ?", (phieu_id,))
+        ket_noi.commit()
+    except Exception:
         ket_noi.rollback()
         raise
     finally:

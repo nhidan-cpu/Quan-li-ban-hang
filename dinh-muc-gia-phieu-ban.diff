@@ -1,0 +1,118 @@
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index 3f5b083..7b35c28 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -90,6 +90,11 @@
+     .ten-sp { font-weight: 600; }
+     .khung-khoi { margin: 8px 0 0; display: grid; gap: 6px; }
+     .khung-khoi .khoi { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px dashed var(--vien); border-radius: 8px; background: var(--luc-nhat); font-size: 13px; }
++    .ghi-khoi { font-size: 12px; color: var(--luc-chu); margin-bottom: 3px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
++    .ghi-khoi label { display: inline-flex; gap: 4px; align-items: center; margin: 0; color: var(--mo); white-space: nowrap; }
++    tr.dau-khoi td { background: var(--luc-nhat); padding: 6px 12px; border-top: 2px solid var(--luc-chu); }
++    tr.trong-khoi > td:first-child { box-shadow: inset 3px 0 0 var(--luc-chu); }
++    tr.khoi-tat > td:first-child, tr.khoi-tat.trong-khoi > td:first-child { box-shadow: inset 3px 0 0 var(--vien); }
+     .khung-khoi .khoi.tat { background: var(--tieu-de-bang); color: var(--mo); }
+     .khung-khoi .khoi label { margin: 0 0 0 auto; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+     /* Link "Xem gợi ý giá vốn nhập gần nhất": hiện khi rê chuột vào vùng tên sản phẩm (màn hình cảm ứng thì luôn hiện) */
+@@ -895,6 +900,8 @@
+       // Tên, tồn kho và ghi chú của dòng
+       const oTen = tao("td");
+       const dongTen = tao("div");
++      d.ghiKhoi = tao("div", "ghi-khoi"); d.ghiKhoi.hidden = true;    // ghi chú định mức khi khối chỉ có 1 dòng
++      oTen.appendChild(d.ghiKhoi);
+       dongTen.appendChild(tao("span", "ten-sp", dong.ten));
+       d.nutGoiY = tao("button", "goi-y-link", "Xem gợi ý giá vốn nhập gần nhất");
+       d.nutGoiY.type = "button";
+@@ -1064,27 +1071,73 @@
+       veKhoi();
+     }
+ 
++    // Mỗi khối định mức hiện ngay trên lưới: khối 1 dòng có ghi chú phía trên tên sản phẩm; khối nhiều dòng được gộp
++    // liền nhau dưới một dòng tiêu đề. Giá đã giảm do máy chủ tính và ghi thẳng vào ô giá của từng dòng.
++    function noiDungKhoi(k) {
++      const mucDat = `đạt mức ${hienSo(k.so_luong_dat, 3)}: ${k.phep_tinh === "tru" ? "giảm" : (k.phep_tinh === "cong" ? "tăng" : "nhân")} ${hienSo(k.gia_tri, 2)}${k.kieu_so === "phan_tram" ? "%" : (k.kieu_so === "he_so" ? "" : "đ")} mỗi đơn vị`;
++      return `Định mức ${k.nhan_hang} / ${k.phan_loai}: gộp ${hienSo(k.so_luong_gop, 3)}, ${mucDat}${k.khong_ap_dung ? " (đang tắt)" : ""}`;
++    }
++
++    function taoONhanTat(k) {
++      const nhan = tao("label");
++      const o = tao("input"); o.type = "checkbox"; o.checked = !!k.khong_ap_dung;
++      o.addEventListener("change", () => {
++        const id = k.bang_dinh_muc_id;
++        hoaDon.khoiTat = o.checked ? [...new Set([...hoaDon.khoiTat, id])] : hoaDon.khoiTat.filter((x) => x !== id);
++        danhDauDaSua(); henTinhLai();
++      });
++      nhan.append(o, "Không áp dụng");
++      return nhan;
++    }
++
+     function veKhoi() {
+-      const khung = $("khung-khoi");
+-      khung.innerHTML = "";
+-      const ds = hoaDon.cacKhoi || [];
+-      khung.hidden = ds.length === 0;
++      $("khung-khoi").hidden = true;
++      const than = $("than-luoi");
++      const ds = (hoaDon.cacKhoi || []).filter((k) => (k.san_pham_ids || []).length > 0);
++      than.querySelectorAll("tr.dau-khoi").forEach((tr) => tr.remove());
++      for (const dong of cacDong) {
++        dong.dom.hang.classList.remove("trong-khoi", "khoi-tat");
++        dong.dom.ghiKhoi.hidden = true; dong.dom.ghiKhoi.textContent = "";
++      }
++      // Đưa các dòng cùng khối về liền nhau (theo vị trí dòng đầu tiên của khối)
++      const dangFocus = document.activeElement;
++      let thuTuMoi = cacDong.slice();
+       for (const k of ds) {
+-        const hang = tao("div", "khoi" + (k.khong_ap_dung ? " tat" : ""));
+-        const mucDat = k.so_luong_dat
+-          ? `đạt mức ${hienSo(k.so_luong_dat, 3)}: ${k.phep_tinh === "tru" ? "giảm" : "tăng"} ${hienSo(k.gia_tri, 2)}${k.kieu_so === "phan_tram" ? "%" : "đ"} mỗi đơn vị`
+-          : "chưa đạt mức nào";
+-        hang.appendChild(tao("span", null, `Định mức ${k.nhan_hang} / ${k.phan_loai}: gộp ${hienSo(k.so_luong_gop, 3)}, ${mucDat}`));
+-        const nhan = tao("label");
+-        const o = tao("input"); o.type = "checkbox"; o.checked = !!k.khong_ap_dung;
+-        o.addEventListener("change", () => {
+-          const id = k.bang_dinh_muc_id;
+-          hoaDon.khoiTat = o.checked ? [...new Set([...hoaDon.khoiTat, id])] : hoaDon.khoiTat.filter((x) => x !== id);
+-          danhDauDaSua(); henTinhLai();
+-        });
+-        nhan.append(o, "Không áp dụng");
+-        hang.appendChild(nhan);
+-        khung.appendChild(hang);
++        const thanhVien = thuTuMoi.filter((x) => k.san_pham_ids.includes(x.sanPhamId) && !x.giaTay);
++        if (thanhVien.length < 2) continue;
++        const truoc = thuTuMoi.slice(0, thuTuMoi.indexOf(thanhVien[0])).filter((x) => !thanhVien.includes(x));
++        const sau = thuTuMoi.filter((x) => !thanhVien.includes(x)).slice(truoc.length);
++        thuTuMoi = [...truoc, ...thanhVien, ...sau];
++      }
++      if (thuTuMoi.some((x, i) => x !== cacDong[i])) {
++        cacDong = thuTuMoi;
++        for (const dong of cacDong) than.appendChild(dong.dom.hang);
++        danhSoThuTu();
++        if (dangFocus && dangFocus.isConnected && dangFocus !== document.body) {
++          const bd = dangFocus.selectionStart, kt = dangFocus.selectionEnd;
++          dangFocus.focus();
++          try { if (bd != null) dangFocus.setSelectionRange(bd, kt); } catch (e) { /* ô không hỗ trợ chọn */ }
++        }
++      }
++      for (const k of ds) {
++        const thanhVien = cacDong.filter((x) => k.san_pham_ids.includes(x.sanPhamId) && !x.giaTay);
++        if (thanhVien.length === 0) continue;
++        for (const x of thanhVien) {
++          x.dom.hang.classList.add("trong-khoi");
++          x.dom.hang.classList.toggle("khoi-tat", !!k.khong_ap_dung);
++        }
++        if (thanhVien.length === 1) {
++          const g = thanhVien[0].dom.ghiKhoi;
++          g.hidden = false; g.textContent = "";
++          g.append(tao("span", null, noiDungKhoi(k)), taoONhanTat(k));
++        } else {
++          const tr = tao("tr", "dau-khoi");
++          const td = tao("td"); td.colSpan = 7;
++          const g = tao("div", "ghi-khoi");
++          g.append(tao("span", null, `${noiDungKhoi(k)} — gộp ${thanhVien.length} dòng`), taoONhanTat(k));
++          td.appendChild(g); tr.appendChild(td);
++          than.insertBefore(tr, thanhVien[0].dom.hang);
++        }
+       }
+     }
+ 
