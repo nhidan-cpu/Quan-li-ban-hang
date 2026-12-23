@@ -291,6 +291,26 @@ def tao_bang():
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_nv', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_kho', 0);
         INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_pc', 0);
+        INSERT OR IGNORE INTO bo_dem (ten, gia_tri) VALUES ('ma_pt', 0);
+
+        -- Phiếu thu (tiền thu vào), làm giống phiếu chi. Phiếu thu tiền hàng nối với phiếu bán bằng phieu_ban_id.
+        -- Người thu (nhân viên) và người nộp (khách hàng) chọn từ danh sách (lưu id) hoặc nhập tay (chỉ lưu tên).
+        CREATE TABLE IF NOT EXISTS phieu_thu (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_phieu TEXT NOT NULL UNIQUE,
+            ngay_gio TEXT NOT NULL,
+            hang_muc TEXT NOT NULL CHECK (hang_muc IN ('thu_tien_hang', 'thu_khac')),
+            dien_giai TEXT NOT NULL DEFAULT '',
+            gia_tri REAL NOT NULL CHECK (gia_tri > 0),
+            hinh_thuc TEXT NOT NULL DEFAULT 'tien_mat' CHECK (hinh_thuc IN ('tien_mat', 'chuyen_khoan')),
+            nguoi_thu_id INTEGER REFERENCES doi_tac(id),
+            nguoi_thu_ten TEXT NOT NULL DEFAULT '',
+            nguoi_nop_id INTEGER REFERENCES doi_tac(id),
+            nguoi_nop_ten TEXT NOT NULL DEFAULT '',
+            phieu_ban_id INTEGER REFERENCES phieu_ban(id),
+            giam_tru REAL NOT NULL DEFAULT 0 CHECK (giam_tru >= 0),
+            trang_thai TEXT NOT NULL DEFAULT 'hoan_thanh' CHECK (trang_thai IN ('hoan_thanh', 'da_huy'))
+        );
 
         -- Phiếu chi (tiền chi ra). Phiếu chi trả tiền hàng nối với phiếu nhập bằng phieu_nhap_id (trống nếu chi khác).
         -- Người chi (nhân viên) và người nhận (nhà cung cấp) có thể chọn từ danh sách (lưu id) hoặc nhập tay (chỉ lưu tên).
@@ -309,7 +329,38 @@ def tao_bang():
             nguoi_nhan_id INTEGER REFERENCES doi_tac(id),
             nguoi_nhan_ten TEXT NOT NULL DEFAULT '',
             phieu_nhap_id INTEGER REFERENCES phieu_nhap(id),
+            giam_tru REAL NOT NULL DEFAULT 0 CHECK (giam_tru >= 0),
             trang_thai TEXT NOT NULL DEFAULT 'hoan_thanh' CHECK (trang_thai IN ('hoan_thanh', 'da_huy'))
+        );
+
+        -- Phiếu trả hàng: loai 'da_ban' (khách trả hàng đã mua, tồn tăng) hoặc 'da_nhap' (trả hàng cho nhà cung cấp, tồn giảm).
+        -- Trả theo hóa đơn thì có phieu_ban_id / phieu_nhap_id; không theo hóa đơn thì để trống và chọn kho.
+        -- Dòng hàng là "ảnh chụp" lúc trả (mã, tên, đơn vị, hệ số quy đổi, đơn giá) và có kho riêng của dòng.
+        CREATE TABLE IF NOT EXISTS phieu_tra_hang (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_phieu TEXT NOT NULL UNIQUE,
+            loai TEXT NOT NULL CHECK (loai IN ('da_ban', 'da_nhap')),
+            ngay_gio TEXT NOT NULL,
+            trang_thai TEXT NOT NULL DEFAULT 'hoan_thanh' CHECK (trang_thai IN ('hoan_thanh', 'da_huy')),
+            phieu_ban_id INTEGER REFERENCES phieu_ban(id),
+            phieu_nhap_id INTEGER REFERENCES phieu_nhap(id),
+            doi_tac_id INTEGER REFERENCES doi_tac(id),
+            kho_id INTEGER NOT NULL REFERENCES kho(id),
+            ghi_chu TEXT NOT NULL DEFAULT '',
+            tong_tien REAL NOT NULL DEFAULT 0 CHECK (tong_tien >= 0)
+        );
+        CREATE TABLE IF NOT EXISTS chi_tiet_phieu_tra_hang (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            phieu_tra_hang_id INTEGER NOT NULL REFERENCES phieu_tra_hang(id),
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            ma_san_pham TEXT NOT NULL DEFAULT '',
+            ten_san_pham TEXT NOT NULL,
+            ten_don_vi TEXT NOT NULL,
+            he_so_quy_doi REAL NOT NULL CHECK (he_so_quy_doi > 0),
+            so_luong REAL NOT NULL CHECK (so_luong > 0),
+            don_gia REAL NOT NULL CHECK (don_gia >= 0),
+            thanh_tien REAL NOT NULL CHECK (thanh_tien >= 0),
+            kho_id INTEGER REFERENCES kho(id)
         );
     """)
 
@@ -317,6 +368,15 @@ def tao_bang():
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_nhap)")]
     if "thanh_toan_ngay" not in cac_cot:
         ket_noi.execute("ALTER TABLE phieu_nhap ADD COLUMN thanh_toan_ngay INTEGER NOT NULL DEFAULT 0")
+    # Phiếu chi / phiếu thu đã có từ trước chưa có cột "làm tròn / giảm trừ" thì thêm vào (phiếu cũ là 0)
+    for bang in ("phieu_chi", "phieu_thu"):
+        cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
+        if "giam_tru" not in cac_cot:
+            ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN giam_tru REAL NOT NULL DEFAULT 0")
+    # Phiếu bán tạo từ trước chưa có cột "thu tiền ngay" thì thêm vào (phiếu cũ coi như chưa chọn)
+    cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+    if "thu_tien_ngay" not in cac_cot:
+        ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN thu_tien_ngay INTEGER NOT NULL DEFAULT 0")
 
     # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(doi_tac)")]

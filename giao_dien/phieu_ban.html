@@ -88,6 +88,9 @@
     .ma-sp { font-weight: 650; margin-bottom: 4px; }
     .o-dvt { width: 100%; max-width: 150px; padding: 4px 6px; font-size: 13px; }
     .ten-sp { font-weight: 600; }
+    .chon-tt { display: flex; gap: 18px; flex-wrap: wrap; }
+    .chon-tt label.tick { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--chu); margin: 0; padding: 4px 0; }
+    .chon-tt input[type=radio] { width: auto; accent-color: var(--xanh); }
     .khung-khoi { margin: 8px 0 0; display: grid; gap: 6px; }
     .khung-khoi .khoi { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px dashed var(--vien); border-radius: 8px; background: var(--luc-nhat); font-size: 13px; }
     .ghi-khoi { font-size: 12px; color: var(--luc-chu); margin-bottom: 3px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -299,6 +302,7 @@
 
       <div class="chan-trai">
         <button type="button" id="nut-danh-sach">Danh sách hóa đơn</button>
+        <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
         <!-- Khi ghép vào dự án: đổi thành trang chủ (dashboard) -->
         <a href="/">← Quay lại trang chủ</a>
       </div>
@@ -342,6 +346,14 @@
             <option value="hoan_thanh">Hoàn thành</option>
             <option value="da_huy">Đã hủy</option>
           </select>
+        </div>
+        <div style="margin-top: 10px">
+          <label>Thanh toán</label>
+          <div class="chon-tt">
+            <label class="tick"><input type="radio" name="f-thu-tien" id="f-chua-thu" value="chua"> Chưa thu tiền</label>
+            <label class="tick"><input type="radio" name="f-thu-tien" id="f-thu-ngay" value="ngay" checked> Thu tiền ngay</label>
+          </div>
+          <div class="goi-y-form">Thu tiền ngay: khi hoàn thành, tự tạo phiếu thu thu đủ tiền hàng. Chưa thu tiền: thu sau ở Danh sách phiếu.</div>
         </div>
       </section>
 
@@ -577,7 +589,7 @@
         }
         return {
           id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
-          trang_thai: ph.trang_thai, ck_kieu: ph.chiet_khau_kieu, ck_gia_tri: ph.chiet_khau_gia_tri, hinh_thuc: ph.hinh_thuc_thanh_toan, khach_tra: ph.khach_tra,
+          trang_thai: ph.trang_thai, ck_kieu: ph.chiet_khau_kieu, ck_gia_tri: ph.chiet_khau_gia_tri, hinh_thuc: ph.hinh_thuc_thanh_toan, khach_tra: ph.khach_tra, thu_tien_ngay: ph.thu_tien_ngay,
           khach_hang_id: ph.khach_hang_id, ten_khach_hang: ph.ten_khach_hang, cac_khoi: ph.cac_khoi || [], cac_dong: cacDongMo,
           kho_id: ph.kho_da_chon ? String(ph.kho_id) : "", ten_kho: ph.kho_da_chon ? ph.ten_kho : "",
         };
@@ -590,7 +602,7 @@
           ngay_gio: hd.ngay_gio, bang_gia_id: hd.bang_gia_id, trang_thai: hd.trang_thai,
           kho_id: hd.kho_id, bo_chon_kho: hd.kho_id == null,
           chiet_khau_kieu: hd.chiet_khau_kieu, chiet_khau_gia_tri: hd.chiet_khau_gia_tri,
-          hinh_thuc_thanh_toan: hd.hinh_thuc_thanh_toan, khach_tra: hd.khach_tra,
+          hinh_thuc_thanh_toan: hd.hinh_thuc_thanh_toan, khach_tra: hd.khach_tra, thu_tien_ngay: hd.thu_tien_ngay,
           cac_khoi_khong_ap_dung: hd.cac_khoi_khong_ap_dung, lam_moi_dinh_muc: false,
         });
         return hd.id ? goiApi("/phieu-ban/" + hd.id, { method: "PUT", body: thân }) : goiApi("/phieu-ban", { method: "POST", body: thân });
@@ -693,6 +705,7 @@
         ngay, gio, ghiChu: "", trangThai: "hoan_thanh",    // phiếu mới mặc định Hoàn thành; mở lại phiếu thì theo trạng thái đã lưu
         ckKieu: "phan_tram", ckGiaTri: 0,
         hinhThuc: "tien_mat", khachTra: 0, khachTraTuDong: true,
+        thuNgay: true,    // giữ cách bán tại quầy như cũ: hoàn thành là thu tiền ngay
       };
     }
 
@@ -1181,7 +1194,8 @@
       if (!hoaDon.ngay || !hoaDon.gio) return "Hãy chọn ngày và giờ của hóa đơn.";
       const ngoaiKho = cacDong.filter((d) => d.trongKho === false);
       if (ngoaiKho.length > 0) return `Không lưu được: ${ngoaiKho.map((d) => `"${d.ten}"`).join(", ")} không tồn tại trong kho ${tenKhoDangChon()}.`;
-      if (hoaDon.trangThai === "hoan_thanh") {
+      // Chưa thu tiền thì phiếu hoàn thành vẫn lưu được (khách nợ, thu sau); chỉ kiểm tiền khách trả khi thu tiền ngay
+      if (hoaDon.trangThai === "hoan_thanh" && hoaDon.thuNgay) {
         const t = tinhTong();
         if (hoaDon.khachTra < t.tong) return "Tiền khách trả chưa đủ.";
       }
@@ -1197,7 +1211,8 @@
         kho_id: hoaDon.khoId ? Number(hoaDon.khoId) : null,
         chiet_khau_kieu: hoaDon.ckKieu, chiet_khau_gia_tri: hoaDon.ckGiaTri,
         hinh_thuc_thanh_toan: hoaDon.hinhThuc === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
-        khach_tra: hoaDon.khachTraTuDong ? tinhTongHoaDon(cacDong.map(dongSangDuLieuTinh), hoaDon.ckKieu, hoaDon.ckGiaTri).tong : (Number(hoaDon.khachTra) || 0),
+        khach_tra: !hoaDon.thuNgay ? 0 : hoaDon.khachTraTuDong ? tinhTongHoaDon(cacDong.map(dongSangDuLieuTinh), hoaDon.ckKieu, hoaDon.ckGiaTri).tong : (Number(hoaDon.khachTra) || 0),
+        thu_tien_ngay: !!hoaDon.thuNgay,
         trang_thai: hoaDon.trangThai === "hoan_thanh" ? "hoan_thanh" : "dat_hang",
         cac_khoi_khong_ap_dung: hoaDon.khoiTat,
         cac_dong: cacDong.map((d) => ({
@@ -1210,7 +1225,7 @@
 
     function capNhatKhoiThanhToan() {
       const hoanThanh = hoaDon.trangThai === "hoan_thanh";
-      $("khoi-thanh-toan").hidden = !hoanThanh;
+      $("khoi-thanh-toan").hidden = !hoanThanh || !hoaDon.thuNgay;
       $("nut-thanh-toan").textContent = hoaDon.trangThai === "da_huy" ? "Hủy phiếu" : hoanThanh ? "Thanh toán" : "Lưu và in phiếu";
     }
 
@@ -1426,6 +1441,9 @@
     $("f-ck-kieu").addEventListener("change", () => { hoaDon.ckKieu = $("f-ck-kieu").value; danhDauDaSua(); tinhTong(); });
 
     // Thanh toán: hình thức, tiền khách trả (không nhập thì bằng tổng thanh toán)
+    for (const id of ["f-chua-thu", "f-thu-ngay"]) {
+      $(id).addEventListener("change", () => { hoaDon.thuNgay = $("f-thu-ngay").checked; danhDauDaSua(); capNhatKhoiThanhToan(); });
+    }
     $("f-hinh-thuc").addEventListener("change", () => { hoaDon.hinhThuc = $("f-hinh-thuc").value; danhDauDaSua(); });
     $("f-khach-tra").addEventListener("focus", () => $("f-khach-tra").select());
     $("f-khach-tra").addEventListener("input", () => {
@@ -1501,6 +1519,8 @@
       $("f-ck").value = hienSo(hoaDon.ckGiaTri, 2);
       $("f-ck-kieu").value = hoaDon.ckKieu;
       $("f-hinh-thuc").value = hoaDon.hinhThuc;
+      $("f-thu-ngay").checked = !!hoaDon.thuNgay;
+      $("f-chua-thu").checked = !hoaDon.thuNgay;
       $("f-khach-tra").value = hienSo(hoaDon.khachTra, 0);
       capNhatKhoiThanhToan();
       capNhatTieuDe();
@@ -1560,6 +1580,7 @@
         khachHangId: hd.khach_hang_id, khoId: hd.kho_id, tenKho: hd.ten_kho, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
         ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
         hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > 0),
+        thuNgay: !!hd.thu_tien_ngay,
       };
       await taiKhachHang(hd.khach_hang_id, hd.ten_khach_hang);
       veCotPhai();

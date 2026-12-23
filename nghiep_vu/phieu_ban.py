@@ -15,6 +15,8 @@ from nghiep_vu.ton_kho import tinh_ton_kho
 # Công thức tính giá (cộng, trừ, nhân theo % hoặc giá trị) và cách chọn mức định mức theo số lượng
 from nghiep_vu.bang_gia import tinh_mot_gia
 from nghiep_vu.dinh_muc_gia import chon_cong_thuc
+# Phiếu thu: thu tiền cho phiếu bán (số đã thu, còn nợ, thu tiền ngay)
+from nghiep_vu import phieu_thu, tra_hang
 # Kiểm tra kho được chọn (tồn tại, đang hoạt động; để trống là kho mặc định) dùng chung với phiếu nhập
 from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
 
@@ -73,6 +75,9 @@ class PhieuBan:
     # Để trống: phiếu mới là tiền mặt và 0 đồng, khi sửa giữ như cũ.
     hinh_thuc_thanh_toan: str = None
     khach_tra: float = None
+    # True là "Thu tiền ngay" (khi phiếu hoàn thành thì tự tạo phiếu thu thu đủ), False là "Chưa thu tiền".
+    # Để trống: phiếu mới là chưa thu, khi sửa giữ như cũ.
+    thu_tien_ngay: bool = None
     # Chiết khấu cả hóa đơn: kiểu "phan_tram" (% của cộng tiền hàng, tối đa 100) hoặc "gia_tri" (số tiền, không vượt
     # cộng tiền hàng). Để trống: phiếu mới không chiết khấu, khi sửa giữ như cũ.
     chiet_khau_kieu: str = None
@@ -707,12 +712,16 @@ def doc_cac_khoi(ket_noi, phieu_id, cac_dong):
 # Câu lệnh đọc phiếu kèm mã và tên khách hàng, số dòng và tổng thanh toán
 CAU_LENH_DOC_PHIEU = """
     SELECT p.id, p.ma_phieu, p.ngay_gio, p.ngay_gio_hoan_thanh, p.trang_thai, p.loai_hinh, p.khach_hang_id, p.ghi_chu,
-           p.chiet_khau_kieu, p.chiet_khau_gia_tri, p.hinh_thuc_thanh_toan, p.khach_tra,
+           p.chiet_khau_kieu, p.chiet_khau_gia_tri, p.hinh_thuc_thanh_toan, p.khach_tra, p.thu_tien_ngay,
            p.kho_id, p.kho_da_chon, k.ten_kho, p.bang_gia_id, bg.ten_bang_gia, bg.ma_mac_dinh AS ma_bang_gia_mac_dinh,
            d.ma_doi_tac, d.ten_doi_tac,
            (SELECT COUNT(*) FROM chi_tiet_phieu_ban c WHERE c.phieu_ban_id = p.id) AS so_dong,
            (SELECT COALESCE(SUM(c.thanh_tien), 0) FROM chi_tiet_phieu_ban c WHERE c.phieu_ban_id = p.id)
-               AS tong_thanh_toan
+               AS tong_thanh_toan,
+           (SELECT COALESCE(SUM(t.gia_tri + t.giam_tru), 0) FROM phieu_thu t WHERE t.phieu_ban_id = p.id AND t.trang_thai = 'hoan_thanh')
+               AS da_thu_phieu_thu,
+           (SELECT COALESCE(SUM(r.tong_tien), 0) FROM phieu_tra_hang r WHERE r.phieu_ban_id = p.id AND r.loai = 'da_ban' AND r.trang_thai = 'hoan_thanh')
+               AS da_tra_hang
     FROM phieu_ban p LEFT JOIN doi_tac d ON d.id = p.khach_hang_id LEFT JOIN kho k ON k.id = p.kho_id
          LEFT JOIN bang_gia bg ON bg.id = p.bang_gia_id
 """
@@ -721,7 +730,7 @@ CAU_LENH_DOC_PHIEU = """
 def dong_thanh_phieu(dong):
     """Đổi một dòng đọc từ cơ sở dữ liệu thành dict của phiếu. Không có khách hàng thì mã và tên khách để trống."""
     co_khach = dong["khach_hang_id"] is not None
-    return {
+    ket_qua = {
         "id": dong["id"],
         "ma_phieu": dong["ma_phieu"],
         "ngay_gio": dong["ngay_gio"],
@@ -754,6 +763,14 @@ def dong_thanh_phieu(dong):
         "tong_thanh_toan": int(round(dong["tong_thanh_toan"])) - tinh_chiet_khau_hoa_don(
             int(round(dong["tong_thanh_toan"])), dong["chiet_khau_kieu"], dong["chiet_khau_gia_tri"]),
     }
+    # Thu tiền: số đã thu (các phiếu thu còn hiệu lực), còn nợ và tình trạng thanh toán (chỉ phiếu Hoàn thành có)
+    ket_qua["thu_tien_ngay"] = bool(dong["thu_tien_ngay"])
+    da_thu = dong["da_thu_phieu_thu"] + dong["da_tra_hang"]   # phiếu thu + hàng khách trả lại
+    ket_qua["da_thu"] = da_thu
+    ket_qua["con_no"] = max(0, ket_qua["tong_thanh_toan"] - da_thu) if dong["trang_thai"] == "hoan_thanh" else 0
+    ket_qua["tt_thanh_toan"] = phieu_thu.tt_thanh_toan(dong["trang_thai"], ket_qua["tong_thanh_toan"], da_thu)
+    ket_qua["ten_tt_thanh_toan"] = phieu_thu.TEN_TT_THANH_TOAN[ket_qua["tt_thanh_toan"]]
+    return ket_qua
 
 
 def doc_phieu_ban(ket_noi, phieu_id):
@@ -805,6 +822,14 @@ def kiem_tra_co_the_hoan_thanh(ket_noi, phieu_id):
         raise ValueError("Phiếu chưa có dòng hàng nào nên chưa thể hoàn thành.")
 
 
+def tao_phieu_thu_ngay(ket_noi, phieu_id):
+    """Phiếu vừa hoàn thành mà đã chọn "Thu tiền ngay" thì tự tạo phiếu thu thu đủ (nếu chưa có phiếu thu nào và có tiền
+    để thu). Không commit."""
+    pb = doc_phieu_ban(ket_noi, phieu_id)
+    if pb["thu_tien_ngay"] and pb["tong_thanh_toan"] > 0 and phieu_thu.so_phieu_thu_hieu_luc(ket_noi, phieu_id) == 0:
+        phieu_thu.tao_phieu_thu_cho_phieu_ban(ket_noi, pb, pb["tong_thanh_toan"])
+
+
 def luu_phieu_ban_moi(phieu, thoi_diem=None):
     """Lưu một phiếu bán mới: tự tạo mã phiếu theo ngày của phiếu, ngày giờ lấy theo phieu.ngay_gio (để trống là
     giờ hiện tại), trạng thái Đặt hàng (hoặc Hoàn thành nếu phieu.trang_thai là hoan_thanh), kèm các dòng hàng
@@ -828,10 +853,10 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
         con_tro = ket_noi.execute(
             """INSERT INTO phieu_ban
                    (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu, kho_id, kho_da_chon, bang_gia_id,
-                    chiet_khau_kieu, chiet_khau_gia_tri, hinh_thuc_thanh_toan, khach_tra)
-               VALUES (?, ?, 'dat_hang', 'nguoi_tieu_dung', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    chiet_khau_kieu, chiet_khau_gia_tri, hinh_thuc_thanh_toan, khach_tra, thu_tien_ngay)
+               VALUES (?, ?, 'dat_hang', 'nguoi_tieu_dung', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (ma_phieu, ngay_gio, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id,
-             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra),
+             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, 1 if phieu.thu_tien_ngay else 0),
         )
         phieu_id = con_tro.lastrowid
         if phieu.cac_dong:
@@ -847,6 +872,7 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
                 "UPDATE phieu_ban SET trang_thai = 'hoan_thanh', ngay_gio_hoan_thanh = ? WHERE id = ?",
                 (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), phieu_id),
             )
+            tao_phieu_thu_ngay(ket_noi, phieu_id)
         ket_noi.commit()
         phieu.kho_id = kho_phieu_id
         phieu.bang_gia_id = bang_id
@@ -897,14 +923,19 @@ def luu_sua_phieu_ban(phieu):
         ngay_gio = phieu.ngay_gio or cu["ngay_gio"]
         ck_kieu, ck_gia_tri = chot_chiet_khau(phieu, cu)
         hinh_thuc, khach_tra = chot_thanh_toan(phieu, cu)
+        # Phiếu đã thu tiền (còn phiếu thu hiệu lực) thì phải hủy phiếu thu trước khi mở lại để sửa
+        if mo_lai:
+            phieu_thu.chan_neu_con_phieu_thu(ket_noi, cu["id"], cu["ma_phieu"])
+            tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_ban", cu["id"], cu["ma_phieu"])
+        thu_ngay = int(cu["thu_tien_ngay"]) if phieu.thu_tien_ngay is None else (1 if phieu.thu_tien_ngay else 0)
         # Phiếu bán sỉ cũ (nếu có) sửa lại thì thành phiếu bán thường
         ket_noi.execute(
             """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, kho_da_chon = ?, bang_gia_id = ?,
                       ngay_gio = ?, chiet_khau_kieu = ?, chiet_khau_gia_tri = ?, hinh_thuc_thanh_toan = ?,
-                      khach_tra = ?, loai_hinh = 'nguoi_tieu_dung'
+                      khach_tra = ?, thu_tien_ngay = ?, loai_hinh = 'nguoi_tieu_dung'
                WHERE id = ?""",
             (phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id, ngay_gio,
-             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, phieu.id),
+             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, thu_ngay, phieu.id),
         )
         # Đổi kho chung mà không gửi lại dòng hàng thì các dòng đã lưu cũng chuyển sang kho mới
         if phieu.cac_dong is None and kho_phieu_id != cu["kho_id"]:
@@ -928,6 +959,7 @@ def luu_sua_phieu_ban(phieu):
                 "UPDATE phieu_ban SET trang_thai = 'hoan_thanh', ngay_gio_hoan_thanh = ? WHERE id = ?",
                 (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), phieu.id),
             )
+            tao_phieu_thu_ngay(ket_noi, phieu.id)
             trang_thai_sau = "hoan_thanh"
         ket_noi.commit()
         phieu.kho_id = kho_phieu_id
@@ -965,6 +997,10 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
             kiem_tra_co_the_hoan_thanh(ket_noi, phieu_id)
             if phieu["kho_da_chon"]:
                 kiem_tra_san_pham_trong_kho(ket_noi, phieu_id, phieu["kho_id"])
+        # Phiếu hoàn thành đã có phiếu thu thì chưa mở lại / hủy được
+        if phieu["trang_thai"] == "hoan_thanh":
+            phieu_thu.chan_neu_con_phieu_thu(ket_noi, phieu_id, phieu["ma_phieu"])
+            tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_ban", phieu_id, phieu["ma_phieu"])
 
         # Ghi ngày giờ hoàn thành khi hoàn thành; mở lại hoặc hủy thì xóa
         gio_hoan_thanh = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if trang_thai_moi == "hoan_thanh" else None
@@ -972,6 +1008,8 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
             "UPDATE phieu_ban SET trang_thai = ?, ngay_gio_hoan_thanh = ? WHERE id = ?",
             (trang_thai_moi, gio_hoan_thanh, phieu_id),
         )
+        if trang_thai_moi == "hoan_thanh":
+            tao_phieu_thu_ngay(ket_noi, phieu_id)
         ket_noi.commit()
         return doc_phieu_ban(ket_noi, phieu_id)
     except Exception:
@@ -996,6 +1034,8 @@ def xoa_phieu_ban(phieu_id):
                 f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
                 "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
             )
+        # Phiếu thu đã hủy của phiếu này giữ lại (còn dấu vết), chỉ bỏ liên kết
+        ket_noi.execute("UPDATE phieu_thu SET phieu_ban_id = NULL WHERE phieu_ban_id = ?", (phieu_id,))
         # Xóa các bảng con trước (khóa ngoại), rồi xóa phiếu
         for bang in ("chi_tiet_phieu_ban", "khoi_dinh_muc_phieu_ban"):
             ket_noi.execute(f"DELETE FROM {bang} WHERE phieu_ban_id = ?", (phieu_id,))

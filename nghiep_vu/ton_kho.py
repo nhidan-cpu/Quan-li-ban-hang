@@ -1,6 +1,6 @@
 """Tồn kho. Tồn không lưu thành một số riêng mà được tính từ các phiếu, nên không bao giờ lệch.
 Tồn = tổng nhập (phiếu nhập Hoàn thành) trừ tổng bán (phiếu bán Hoàn thành), theo đơn vị chính.
-Phiếu Đặt hàng hoặc Đã hủy không ảnh hưởng tồn; mở lại phiếu Hoàn thành thì tồn tự trả về. Bán nhiều hơn tồn thì tồn âm
+Phiếu trả hàng (khách trả: cộng, trả nhà cung cấp: trừ) cũng tính. Phiếu Đặt hàng hoặc Đã hủy không ảnh hưởng tồn; mở lại phiếu Hoàn thành thì tồn tự trả về. Bán nhiều hơn tồn thì tồn âm
 (đang cho phép; sau này sẽ có tùy chọn chặn trong phần Cài đặt).
 Mỗi phiếu thuộc một kho; truyền kho_id để chỉ tính tồn của kho đó, không truyền thì tính tất cả các kho."""
 
@@ -35,6 +35,18 @@ def tinh_ton_kho(ket_noi, kho_id=None):
     ).fetchall()
     for dong in cac_dong_ban:
         ton[dong["san_pham_id"]] = ton.get(dong["san_pham_id"], 0) - dong["ban"]
+
+    # Phiếu trả hàng còn hiệu lực: trả hàng đã bán (khách trả) làm tồn tăng, trả hàng đã nhập (trả nhà cung cấp) làm tồn giảm.
+    # Kho lấy theo dòng, không có thì theo phiếu.
+    for dong in ket_noi.execute(
+        """SELECT c.san_pham_id, t.loai, SUM(c.so_luong * c.he_so_quy_doi) AS so
+           FROM chi_tiet_phieu_tra_hang c JOIN phieu_tra_hang t ON t.id = c.phieu_tra_hang_id
+           WHERE t.trang_thai = 'hoan_thanh' AND (? IS NULL OR COALESCE(c.kho_id, t.kho_id) = ?)
+           GROUP BY c.san_pham_id, t.loai""",
+        (kho_id, kho_id),
+    ):
+        dau = 1 if dong["loai"] == "da_ban" else -1
+        ton[dong["san_pham_id"]] = ton.get(dong["san_pham_id"], 0) + dau * dong["so"]
 
     # round(..., 6) bỏ sai số rất nhỏ của số thập phân
     return {san_pham_id: round(so, 6) for san_pham_id, so in ton.items()}

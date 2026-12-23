@@ -14,7 +14,7 @@ from nghiep_vu.co_so_du_lieu import mo_ket_noi
 from nghiep_vu.doi_tac import doc_doi_tac
 
 # Phiếu chi: trả tiền cho phiếu nhập (số đã trả, còn nợ, thanh toán ngay)
-from nghiep_vu import phieu_chi
+from nghiep_vu import phieu_chi, tra_hang
 
 
 def lam_tron_dong(so_tien):
@@ -492,6 +492,7 @@ def doi_trang_thai_phieu(phieu_id, trang_thai_moi, thoi_diem=None):
         # Phiếu đã trả tiền (còn phiếu chi hiệu lực) thì phải hủy phiếu chi trước khi mở lại
         if phieu.trang_thai == "hoan_thanh":
             phieu_chi.chan_neu_con_phieu_chi(ket_noi, phieu)
+            tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_nhap", phieu.id, phieu.ma_phieu)
 
         # Ghi trạng thái mới. Hoàn thành thì ghi lại ngày giờ hoàn thành; mở lại hoặc hủy thì xóa đi
         ngay_gio_hoan_thanh = (

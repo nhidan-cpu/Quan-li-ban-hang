@@ -83,7 +83,13 @@
           <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
         </div>
       </details>
-      <a href="/trang/phieu-nhap">Nhập hàng</a>
+      <details class="menu-con">
+        <summary>Nhập hàng ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/phieu-nhap">Phiếu nhập</a>
+          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+        </div>
+      </details>
       <a href="/trang/kho">Kho</a>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
       <details class="menu-con">
@@ -93,7 +99,20 @@
           <a href="/trang/thu-chi?tab=thu">Thu</a>
         </div>
       </details>
-      <a href="/trang/phieu-ban">Bán hàng</a>
+      <details class="menu-con">
+        <summary>Công nợ ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/cong-no?tab=thu">Phải thu</a>
+          <a href="/trang/cong-no?tab=chi">Phải chi</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Bán hàng ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/phieu-ban">Phiếu bán</a>
+          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
+        </div>
+      </details>
     </nav>
 
     <h1>Thu &amp; chi</h1>
@@ -135,14 +154,39 @@
       </div>
     </section>
 
-    <!-- Tab Thu: sẽ làm sau -->
-    <section id="khung-thu" class="khung-thu" hidden>
-      <strong>Thu tiền</strong><br>Phần thu tiền (phiếu thu) sẽ được làm sau.
+    <!-- Tab Thu: danh sách phiếu thu; bấm một dòng để mở phiếu -->
+    <section id="khung-thu" hidden>
+      <div class="thanh-tim">
+        <input type="search" id="thu-tim" placeholder="Tìm theo mã phiếu, diễn giải, người nộp hoặc người thu">
+        <select id="thu-hang-muc" aria-label="Lọc theo hạng mục thu">
+          <option value="">Tất cả hạng mục</option>
+          <option value="thu_tien_hang">Thu tiền hàng</option>
+          <option value="thu_khac">Thu khác</option>
+        </select>
+        <select id="thu-trang-thai" aria-label="Lọc theo trạng thái">
+          <option value="">Tất cả trạng thái</option>
+          <option value="hoan_thanh">Hoàn thành</option>
+          <option value="da_huy">Đã hủy</option>
+        </select>
+        <button class="chinh" id="thu-nut-them">Thêm phiếu thu</button>
+      </div>
+      <div class="bang-boc">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã phiếu</th><th>Ngày giờ</th><th>Hạng mục</th><th>Diễn giải</th><th>Người nộp</th>
+              <th class="so">Giá trị</th><th>Trạng thái</th><th class="o-thao-tac">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="thu-than-bang"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
   <script src="/tai-nguyen/thao_tac.js"></script>
   <script src="/tai-nguyen/phieu_chi.js"></script>
+  <script src="/tai-nguyen/phieu_thu.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const thanBang = $("than-bang");
@@ -202,13 +246,57 @@
       }
     }
 
+    // Tab Thu: cùng cách làm với tab Chi
+    async function taiDanhSachThu() {
+      const tham = new URLSearchParams({ tu_khoa: $("thu-tim").value.trim(), hang_muc: $("thu-hang-muc").value, trang_thai: $("thu-trang-thai").value });
+      const phanHoi = await fetch("/phieu-thu?" + tham);
+      if (!phanHoi.ok) { thanhLoi.textContent = "Không tải được danh sách phiếu thu."; return; }
+      thanhLoi.textContent = "";
+      const danhSach = await phanHoi.json();
+      const than = $("thu-than-bang");
+      than.innerHTML = "";
+      if (danhSach.length === 0) {
+        const dong = document.createElement("tr");
+        const o = oChu("Chưa có phiếu thu nào.", "trong");
+        o.colSpan = 8;
+        dong.appendChild(o);
+        than.appendChild(dong);
+        return;
+      }
+      for (const p of danhSach) {
+        const dong = document.createElement("tr");
+        dong.style.cursor = "pointer";
+        dong.title = "Mở phiếu thu";
+        dong.appendChild(oChu(p.ma_phieu));
+        dong.appendChild(oChu(dinhDangNgayGio(p.ngay_gio)));
+        dong.appendChild(oChu(p.ten_hang_muc));
+        const oDg = oChu(p.dien_giai);
+        if (p.ma_phieu_ban && !p.dien_giai) oDg.textContent = "Thu tiền phiếu bán " + p.ma_phieu_ban;
+        dong.appendChild(oDg);
+        dong.appendChild(oChu(p.nguoi_nop_ten));
+        dong.appendChild(oChu(Number(p.gia_tri).toLocaleString("vi-VN"), "so"));
+        const oTt = document.createElement("td");
+        const nhan = document.createElement("span");
+        nhan.className = "nhan " + p.trang_thai;
+        nhan.textContent = p.ten_trang_thai;
+        oTt.appendChild(nhan);
+        dong.appendChild(oTt);
+        dong.appendChild(ThaoTac.taoO({
+          sua: () => PhieuThuForm.moSua(p.id, taiDanhSachThu),
+          xoa: () => PhieuThuForm.xoa(p, taiDanhSachThu),
+        }, p.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
+        dong.addEventListener("click", () => PhieuThuForm.moSua(p.id, taiDanhSachThu));
+        than.appendChild(dong);
+      }
+    }
+
     // Hai tab Chi / Thu (mở bằng ?tab=chi hoặc ?tab=thu)
     function chonTab(tab) {
       for (const nut of document.querySelectorAll(".tab")) nut.setAttribute("aria-selected", String(nut.dataset.tab === tab));
       $("khung-chi").hidden = tab !== "chi";
       $("khung-thu").hidden = tab !== "thu";
       history.replaceState(null, "", "?tab=" + tab);
-      if (tab === "chi") taiDanhSach();
+      if (tab === "chi") taiDanhSach(); else taiDanhSachThu();
     }
     for (const nut of document.querySelectorAll(".tab")) nut.addEventListener("click", () => chonTab(nut.dataset.tab));
 
@@ -216,6 +304,11 @@
     $("o-tim").addEventListener("input", () => { clearTimeout(henGio); henGio = setTimeout(taiDanhSach, 250); });
     $("o-hang-muc").addEventListener("change", taiDanhSach);
     $("o-trang-thai").addEventListener("change", taiDanhSach);
+    let henGioThu = null;
+    $("thu-tim").addEventListener("input", () => { clearTimeout(henGioThu); henGioThu = setTimeout(taiDanhSachThu, 250); });
+    $("thu-hang-muc").addEventListener("change", taiDanhSachThu);
+    $("thu-trang-thai").addEventListener("change", taiDanhSachThu);
+    $("thu-nut-them").addEventListener("click", () => PhieuThuForm.moThem({}, taiDanhSachThu));
     // Phiếu chi mới từ tab Chi: đa số field để trống cho người dùng nhập
     $("nut-them").addEventListener("click", () => PhieuChiForm.moThem({}, taiDanhSach));
     chonTab(new URLSearchParams(location.search).get("tab") === "thu" ? "thu" : "chi");

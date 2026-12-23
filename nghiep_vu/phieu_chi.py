@@ -18,6 +18,8 @@ HANG_MUC = {
 }
 HINH_THUC = {"tien_mat": "Tiền mặt", "chuyen_khoan": "Chuyển khoản"}
 TRANG_THAI = {"hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
+# "Làm tròn / giảm trừ": phần nhỏ (tối đa ngần này đồng) nhà cung cấp bớt để tất toán phiếu nhập; không vào quỹ
+NGUONG_GIAM_TRU = 10000
 
 
 def tao_ma_phieu(ket_noi):
@@ -44,6 +46,8 @@ class PhieuChi:
     nguoi_nhan_ten: str = ""
     # Phiếu nhập đang được trả tiền (chỉ khi hạng mục là Trả tiền hàng)
     phieu_nhap_id: int = None
+    # Làm tròn / giảm trừ: tiền KHÔNG chi nhưng vẫn trừ vào nợ của phiếu nhập (chỉ khi trả nốt để hết nợ, tối đa NGUONG_GIAM_TRU)
+    giam_tru: float = 0
     trang_thai: str = "hoan_thanh"
     ma_phieu: str = ""
     id: int = None
@@ -63,6 +67,14 @@ class PhieuChi:
         if not math.isfinite(self.gia_tri) or self.gia_tri <= 0:
             raise ValueError("Giá trị chi phải lớn hơn 0.")
         self.gia_tri = round(self.gia_tri, 2)
+        try:
+            self.giam_tru = round(float(self.giam_tru or 0), 2)
+        except (TypeError, ValueError):
+            raise ValueError("Giá trị làm tròn / giảm trừ phải là số.")
+        if not math.isfinite(self.giam_tru) or self.giam_tru < 0:
+            raise ValueError("Giá trị làm tròn / giảm trừ không được âm.")
+        if self.giam_tru > NGUONG_GIAM_TRU:
+            raise ValueError(f"Làm tròn / giảm trừ tối đa {NGUONG_GIAM_TRU:,} đ; phần còn lại phải ghi nhận công nợ.".replace(",", "."))
         self.dien_giai = (self.dien_giai or "").strip()
         self.nguoi_chi_ten = (self.nguoi_chi_ten or "").strip()
         self.nguoi_nhan_ten = (self.nguoi_nhan_ten or "").strip()
@@ -76,7 +88,7 @@ class PhieuChi:
             "hinh_thuc": self.hinh_thuc, "ten_hinh_thuc": HINH_THUC[self.hinh_thuc],
             "nguoi_chi_id": self.nguoi_chi_id, "nguoi_chi_ten": self.nguoi_chi_ten,
             "nguoi_nhan_id": self.nguoi_nhan_id, "nguoi_nhan_ten": self.nguoi_nhan_ten,
-            "phieu_nhap_id": self.phieu_nhap_id, "ma_phieu_nhap": self.ma_phieu_nhap,
+            "phieu_nhap_id": self.phieu_nhap_id, "ma_phieu_nhap": self.ma_phieu_nhap, "giam_tru": self.giam_tru,
             "trang_thai": self.trang_thai, "ten_trang_thai": TRANG_THAI[self.trang_thai],
         }
 
@@ -102,11 +114,13 @@ def chuan_hoa_ngay_gio(chuoi):
 def tong_da_tra(ket_noi, phieu_nhap_id, tru_phieu_chi_id=None):
     """Tổng các phiếu chi còn hiệu lực gắn với phiếu nhập (tru_phieu_chi_id: bỏ qua phiếu chi này, dùng khi sửa)."""
     dong = ket_noi.execute(
-        """SELECT COALESCE(SUM(gia_tri), 0) AS tong FROM phieu_chi
+        """SELECT COALESCE(SUM(gia_tri + giam_tru), 0) AS tong FROM phieu_chi
            WHERE phieu_nhap_id = ? AND trang_thai = 'hoan_thanh' AND id IS NOT ?""",
         (phieu_nhap_id, tru_phieu_chi_id),
     ).fetchone()
-    return dong["tong"]
+    # Phiếu trả hàng đã nhập gắn với phiếu nhập cũng là một khoản trừ vào số phải trả
+    from nghiep_vu import tra_hang
+    return dong["tong"] + tra_hang.tong_tra_hang(ket_noi, "da_nhap", phieu_nhap_id)
 
 
 def so_phieu_chi_hieu_luc(ket_noi, phieu_nhap_id):
@@ -167,6 +181,8 @@ def _chot_nguoi(ket_noi, phieu):
 def _chot_phieu_nhap(ket_noi, phieu, tru_phieu_chi_id=None):
     """Phiếu chi gắn phiếu nhập: phiếu nhập phải Hoàn thành, hạng mục là Trả tiền hàng, giá trị không vượt số còn nợ."""
     if phieu.phieu_nhap_id is None:
+        if phieu.giam_tru > 0:
+            raise ValueError("Làm tròn / giảm trừ chỉ dùng khi trả tiền cho một phiếu nhập.")
         return
     from nghiep_vu import phieu_nhap
     pn = phieu_nhap.doc_phieu(ket_noi, phieu.phieu_nhap_id)
@@ -177,7 +193,10 @@ def _chot_phieu_nhap(ket_noi, phieu, tru_phieu_chi_id=None):
     if phieu.hang_muc != "tra_tien_hang":
         raise ValueError('Phiếu chi cho phiếu nhập phải có hạng mục "Trả tiền hàng".')
     con_no = pn.thanh_tien() - tong_da_tra(ket_noi, pn.id, tru_phieu_chi_id)
-    if phieu.gia_tri > con_no + 0.005:
+    # Làm tròn / giảm trừ chỉ để tất toán: tiền chi + giảm trừ phải đúng bằng số còn nợ
+    if phieu.giam_tru > 0 and abs(phieu.gia_tri + phieu.giam_tru - con_no) > 0.005:
+        raise ValueError("Làm tròn / giảm trừ chỉ dùng khi trả nốt để phiếu hết nợ (tiền chi + giảm trừ = số còn nợ).")
+    if phieu.gia_tri + phieu.giam_tru > con_no + 0.005:
         raise ValueError(f"Giá trị chi vượt số còn nợ của phiếu {pn.ma_phieu} ({int(round(con_no)):,} đ).".replace(",", "."))
     phieu.ma_phieu_nhap = pn.ma_phieu
 
@@ -191,10 +210,11 @@ def them_trong(ket_noi, phieu):
     phieu.trang_thai = "hoan_thanh"
     con_tro = ket_noi.execute(
         """INSERT INTO phieu_chi (ma_phieu, ngay_gio, hang_muc, dien_giai, gia_tri, hinh_thuc, nguoi_chi_id, nguoi_chi_ten,
-               nguoi_nhan_id, nguoi_nhan_ten, phieu_nhap_id, trang_thai)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hoan_thanh')""",
+               nguoi_nhan_id, nguoi_nhan_ten, phieu_nhap_id, giam_tru, trang_thai)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hoan_thanh')""",
         (phieu.ma_phieu, phieu.ngay_gio, phieu.hang_muc, phieu.dien_giai, phieu.gia_tri, phieu.hinh_thuc,
-         phieu.nguoi_chi_id, phieu.nguoi_chi_ten, phieu.nguoi_nhan_id, phieu.nguoi_nhan_ten, phieu.phieu_nhap_id),
+         phieu.nguoi_chi_id, phieu.nguoi_chi_ten, phieu.nguoi_nhan_id, phieu.nguoi_nhan_ten, phieu.phieu_nhap_id,
+         phieu.giam_tru),
     )
     phieu.id = con_tro.lastrowid
     return phieu
@@ -230,7 +250,7 @@ def _tu_dong(d):
     return PhieuChi(
         id=d["id"], ma_phieu=d["ma_phieu"], ngay_gio=d["ngay_gio"], hang_muc=d["hang_muc"], dien_giai=d["dien_giai"],
         gia_tri=d["gia_tri"], hinh_thuc=d["hinh_thuc"], nguoi_chi_id=d["nguoi_chi_id"], nguoi_chi_ten=d["nguoi_chi_ten"],
-        nguoi_nhan_id=d["nguoi_nhan_id"], nguoi_nhan_ten=d["nguoi_nhan_ten"], phieu_nhap_id=d["phieu_nhap_id"],
+        nguoi_nhan_id=d["nguoi_nhan_id"], nguoi_nhan_ten=d["nguoi_nhan_ten"], phieu_nhap_id=d["phieu_nhap_id"], giam_tru=d["giam_tru"],
         trang_thai=d["trang_thai"], ma_phieu_nhap=d["ma_phieu_nhap"] or "",
     )
 
@@ -280,9 +300,9 @@ def sua_phieu_chi(phieu):
         _chot_phieu_nhap(ket_noi, phieu, tru_phieu_chi_id=phieu.id)
         ket_noi.execute(
             """UPDATE phieu_chi SET ngay_gio = ?, hang_muc = ?, dien_giai = ?, gia_tri = ?, hinh_thuc = ?,
-                   nguoi_chi_id = ?, nguoi_chi_ten = ?, nguoi_nhan_id = ?, nguoi_nhan_ten = ? WHERE id = ?""",
+                   nguoi_chi_id = ?, nguoi_chi_ten = ?, nguoi_nhan_id = ?, nguoi_nhan_ten = ?, giam_tru = ? WHERE id = ?""",
             (phieu.ngay_gio, phieu.hang_muc, phieu.dien_giai, phieu.gia_tri, phieu.hinh_thuc,
-             phieu.nguoi_chi_id, phieu.nguoi_chi_ten, phieu.nguoi_nhan_id, phieu.nguoi_nhan_ten, phieu.id),
+             phieu.nguoi_chi_id, phieu.nguoi_chi_ten, phieu.nguoi_nhan_id, phieu.nguoi_nhan_ten, phieu.giam_tru, phieu.id),
         )
         ket_noi.commit()
         return doc_phieu_chi(ket_noi, phieu.id)

@@ -239,12 +239,16 @@
     { ten: "Tổng quan", icon: "nha", href: "/trang/tong-quan", khoa: "tong-quan" },
     { ten: "Hàng hóa", icon: "hop", con: [
         { ten: "Hàng hóa", href: "/" }, { ten: "Bảng giá", href: "/trang/bang-gia" }, { ten: "Định mức giá", href: "/trang/dinh-muc-gia" } ] },
-    { ten: "Nhập hàng", icon: "xe", href: "/trang/phieu-nhap" },
-    { ten: "Bán hàng", icon: "gio", href: "/trang/phieu-ban" },
+    { ten: "Nhập hàng", icon: "xe", con: [
+        { ten: "Phiếu nhập", href: "/trang/phieu-nhap" }, { ten: "Trả hàng đã bán", href: "/trang/tra-hang?loai=da_ban" } ] },
+    { ten: "Bán hàng", icon: "gio", con: [
+        { ten: "Phiếu bán", href: "/trang/phieu-ban" }, { ten: "Trả hàng đã nhập", href: "/trang/tra-hang?loai=da_nhap" } ] },
     { ten: "Đối tác", icon: "nguoi", con: [
         { ten: "Khách hàng", href: "/trang/doi-tac?tab=khach-hang" }, { ten: "Nhà cung cấp", href: "/trang/doi-tac?tab=nha-cung-cap" }, { ten: "Nhân viên", href: "/trang/doi-tac?tab=nhan-vien" } ] },
     { ten: "Thu chi", icon: "vi", con: [
         { ten: "Chi", href: "/trang/thu-chi?tab=chi" }, { ten: "Thu", href: "/trang/thu-chi?tab=thu" } ] },
+    { ten: "Công nợ", icon: "vi", con: [
+        { ten: "Phải thu", href: "/trang/cong-no?tab=thu" }, { ten: "Phải chi", href: "/trang/cong-no?tab=chi" } ] },
     { ten: "Kho", icon: "kho", href: "/trang/kho" },
     { ten: "Danh sách phiếu", icon: "bao-cao", href: "/trang/danh-sach-phieu" },
     { ten: "Báo cáo", icon: "bao-cao", href: sapRaMat("Báo cáo") },

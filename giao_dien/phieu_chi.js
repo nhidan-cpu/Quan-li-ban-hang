@@ -147,6 +147,7 @@
         ? `Trả tiền cho phiếu nhập ${maPn}. Còn nợ: ${dinhDangTien(phieuNhap.con_no)} đ (có thể trả một phần).`
         : `Trả tiền cho phiếu nhập ${maPn}.`;
     }
+    if (p && Number(p.giam_tru) > 0) { o.ghiChu.hidden = false; o.ghiChu.textContent += ` Làm tròn / giảm trừ: ${dinhDangTien(p.giam_tru)} đ (không tính vào số tiền thực).`; }
     for (const e of [o.ngay, o.hangMuc, o.giaTri, o.hinhThuc, o.dienGiai, o.chi.chon, o.chi.tay, o.nhan.chon, o.nhan.tay]) e.disabled = !!huy;
     o.nutLuu.hidden = !!huy;
     if (!hop.open) hop.showModal();
@@ -171,6 +172,7 @@
       }
     }
     o.phieuNhapId = phieuNhap ? phieuNhap.id : null;
+    o.conNo = phieuNhap ? Number(phieuNhap.con_no) : 0;
     dat(null, macDinh, phieuNhap);
     o.giaTri.focus();
   }
@@ -180,8 +182,30 @@
     const r = await fetch("/phieu-chi/" + id);
     if (!r.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(r, "Không tìm thấy phiếu chi."), "loi"); return; }
     await taiDanhSachNguoi();
-    o.phieuNhapId = null;
+    o.phieuNhapId = null; o.conNo = 0;
     dat(await r.json(), null, null);
+  }
+
+  // Hỏi khi tiền thực chi nhỏ hơn số còn nợ một khoản nhỏ (<= 10.000 đ): giữ công nợ hay làm tròn.
+  // Trả về "no" (giữ công nợ), "giam" (làm tròn / giảm trừ phần chênh) hoặc null (quay lại).
+  function hoiGhiNhanNo(chenh, vietLai) {
+    return new Promise((xong) => {
+      const h = tao("dialog"); h.id = "hop-hoi-no";
+      h.style.cssText = "width:min(460px,92vw);padding:0;border:1px solid #d6dad3;border-radius:10px;color:#1d2723;font-family:inherit";
+      const t = tao("div", "", ""); t.style.cssText = "padding:16px 20px;line-height:1.5";
+      t.textContent = `Tiền thực chi < giá trị còn nợ ${dinhDangTien(chenh)} đ, bạn có muốn ghi nhận công nợ không?`;
+      const c = tao("div", ""); c.style.cssText = "padding:12px 20px;border-top:1px solid #d6dad3;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap";
+      let kq = null;
+      const nut = (chu, v, chinh) => {
+        const b = tao("button", chinh ? "chinh" : "", chu); b.type = "button";
+        b.style.cssText = "padding:8px 14px;border:1px solid " + (chinh ? "#0e6655" : "#d6dad3") + ";border-radius:6px;font:inherit;cursor:pointer;background:" + (chinh ? "#0e6655;color:#fff;font-weight:600" : "#fff");
+        b.addEventListener("click", () => { kq = v; h.close(); }); return b;
+      };
+      c.append(nut("Quay lại", null), nut("Không – làm tròn", "giam"), nut("Ghi nhận công nợ", "no", true));
+      h.append(t, c); document.body.appendChild(h);
+      h.addEventListener("close", () => { h.remove(); xong(kq); });
+      h.showModal();
+    });
   }
 
   async function luu() {
@@ -192,7 +216,17 @@
       dien_giai: o.dienGiai.value, hinh_thuc: o.hinhThuc.value,
       nguoi_chi_id: chi.id, nguoi_chi_ten: chi.ten, nguoi_nhan_id: nhan.id, nguoi_nhan_ten: nhan.ten,
       phieu_nhap_id: dangMo ? dangMo.phieu_nhap_id : o.phieuNhapId,
+      giam_tru: dangMo ? Number(dangMo.giam_tru || 0) : 0,
     };
+    // Phiếu mới gắn với phiếu còn nợ: thiếu một khoản nhỏ (<= 10.000 đ) thì hỏi giữ công nợ hay làm tròn
+    if (!dangMo && noiDung.phieu_nhap_id && o.conNo > 0) {
+      const chenh = Math.round((o.conNo - noiDung.gia_tri) * 100) / 100;
+      if (noiDung.gia_tri > 0 && chenh > 0 && chenh <= 10000) {
+        const lua = await hoiGhiNhanNo(chenh);
+        if (lua === null) return;
+        if (lua === "giam") noiDung.giam_tru = chenh;
+      }
+    }
     o.nutLuu.disabled = true;
     try {
       const r = await fetch(dangMo ? "/phieu-chi/" + dangMo.id : "/phieu-chi", {

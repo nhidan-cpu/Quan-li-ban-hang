@@ -43,6 +43,20 @@ def tinh_gia_tri_nhap(ket_noi, kho_id=None):
             tong_gia_tri[san_pham_id] = tong_gia_tri.get(san_pham_id, 0) + gia_tri
             tong_so_luong[san_pham_id] = tong_so_luong.get(san_pham_id, 0) + so_luong
 
+    # Hàng đã trả lại nhà cung cấp (phiếu trả hàng đã nhập còn hiệu lực): trừ cả số lượng và giá trị theo giá trả,
+    # nên giá vốn bình quân chỉ còn tính trên phần hàng giữ lại.
+    for dong in ket_noi.execute(
+        """SELECT c.san_pham_id, SUM(c.so_luong * c.he_so_quy_doi) AS so, SUM(c.thanh_tien) AS tien
+           FROM chi_tiet_phieu_tra_hang c JOIN phieu_tra_hang t ON t.id = c.phieu_tra_hang_id
+           WHERE t.loai = 'da_nhap' AND t.trang_thai = 'hoan_thanh'
+             AND (? IS NULL OR COALESCE(c.kho_id, t.kho_id) = ?)
+           GROUP BY c.san_pham_id""",
+        (kho_id, kho_id),
+    ):
+        san_pham_id = dong["san_pham_id"]
+        tong_gia_tri[san_pham_id] = tong_gia_tri.get(san_pham_id, 0) - dong["tien"]
+        tong_so_luong[san_pham_id] = tong_so_luong.get(san_pham_id, 0) - dong["so"]
+
     return tong_gia_tri, tong_so_luong
 
 
@@ -75,7 +89,7 @@ def tinh_gia_von_kho(ket_noi, kho_id):
     ket_qua = {}
     for san_pham_id in so_luong_nhap:
         so_luong_ton = ton.get(san_pham_id, 0)
-        if so_luong_ton > 0:
+        if so_luong_ton > 0 and so_luong_nhap[san_pham_id] > 0:
             ket_qua[san_pham_id] = gia_tri[san_pham_id] / so_luong_nhap[san_pham_id]
         elif san_pham_id in gan_nhat:
             ket_qua[san_pham_id] = gan_nhat[san_pham_id]["gia_sau_chiet_khau"]

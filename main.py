@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -62,6 +62,24 @@ def tai_nguyen_phieu_chi():
 @app.get("/trang/thu-chi")
 def trang_thu_chi():
     return FileResponse(THU_MUC_GIAO_DIEN / "thu_chi.html")
+
+
+@app.get("/tai-nguyen/phieu_thu.js")
+def tai_nguyen_phieu_thu():
+    return FileResponse(THU_MUC_GIAO_DIEN / "phieu_thu.js", media_type="text/javascript")
+
+
+# Trang công nợ ("/trang/cong-no"): tab phải thu / phải chi. Mở bằng ?tab=thu hoặc ?tab=chi
+@app.get("/trang/cong-no")
+def trang_cong_no():
+    return FileResponse(THU_MUC_GIAO_DIEN / "cong_no.html")
+
+
+# Trang trả hàng ("/trang/tra-hang"): ?loai=da_ban (Trả hàng đã bán, nằm trong menu Nhập hàng)
+# hoặc ?loai=da_nhap (Trả hàng đã nhập, nằm trong menu Bán hàng)
+@app.get("/trang/tra-hang")
+def trang_tra_hang():
+    return FileResponse(THU_MUC_GIAO_DIEN / "tra_hang.html")
 
 
 @app.get("/tai-nguyen/thao_tac.js")
@@ -916,6 +934,8 @@ class PhieuBanNhap(BaseModel):
     # Thanh toán: "tien_mat" hoặc "chuyen_khoan" và tiền khách trả (trống: phiếu mới tiền mặt, 0 đồng; khi sửa giữ cũ)
     hinh_thuc_thanh_toan: str | None = None
     khach_tra: float | None = None
+    # True là "Thu tiền ngay" (hoàn thành thì tự tạo phiếu thu), False là "Chưa thu tiền" (trống: mới là chưa, sửa giữ cũ)
+    thu_tien_ngay: bool | None = None
     # True: bỏ chọn kho xuất (về "chưa chọn kho xuất"). Đã chọn kho thì mọi sản phẩm trên phiếu phải thuộc kho đó.
     bo_chon_kho: bool = False
 
@@ -989,7 +1009,7 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
         kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
-        hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+        hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, thu_tien_ngay=du_lieu.thu_tien_ngay, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
         trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
@@ -1007,7 +1027,7 @@ def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
         kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
-        hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+        hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, thu_tien_ngay=du_lieu.thu_tien_ngay, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
         trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
         cac_khoi_khong_ap_dung=du_lieu.cac_khoi_khong_ap_dung, lam_moi_dinh_muc=du_lieu.lam_moi_dinh_muc,
     )
@@ -1114,7 +1134,7 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
 # Danh sách phiếu (chỉ đọc: gom phiếu nhập và phiếu bán)
 # ---------------------------------------------------------------------------
 
-# /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|phieu_chi&trang_thai=dat_hang|hoan_thanh|da_huy
+# /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|phieu_chi|phieu_thu&trang_thai=dat_hang|hoan_thanh|da_huy
 @app.get("/danh-sach-phieu")
 def liet_ke_danh_sach_phieu(tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
     ket_noi = mo_ket_noi()
@@ -1143,6 +1163,8 @@ class PhieuChiNhap(BaseModel):
     nguoi_nhan_ten: str = ""
     # Phiếu nhập được trả tiền (chỉ khi thêm mới; sửa thì giữ liên kết cũ)
     phieu_nhap_id: int | None = None
+    # Làm tròn / giảm trừ (tối đa 10.000 đ, chỉ khi trả nốt để phiếu nhập hết nợ)
+    giam_tru: float = 0
 
 
 def tao_phieu_chi_tu_du_lieu(du_lieu, phieu_id=None):
@@ -1150,7 +1172,7 @@ def tao_phieu_chi_tu_du_lieu(du_lieu, phieu_id=None):
         hang_muc=du_lieu.hang_muc, gia_tri=du_lieu.gia_tri, ngay_gio=du_lieu.ngay_gio, dien_giai=du_lieu.dien_giai,
         hinh_thuc=du_lieu.hinh_thuc, nguoi_chi_id=du_lieu.nguoi_chi_id, nguoi_chi_ten=du_lieu.nguoi_chi_ten,
         nguoi_nhan_id=du_lieu.nguoi_nhan_id, nguoi_nhan_ten=du_lieu.nguoi_nhan_ten,
-        phieu_nhap_id=du_lieu.phieu_nhap_id, id=phieu_id,
+        phieu_nhap_id=du_lieu.phieu_nhap_id, giam_tru=du_lieu.giam_tru, id=phieu_id,
     )
 
 
@@ -1204,3 +1226,262 @@ def xoa_phieu_chi(phieu_id: int):
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     return {ket_qua: True}
+
+
+# ---------------------------------------------------------------------------
+# Phiếu thu (tab Thu của Thu & chi; cũng là nơi thu tiền cho phiếu bán). Làm giống phiếu chi.
+# ---------------------------------------------------------------------------
+
+class PhieuThuNhap(BaseModel):
+    hang_muc: str = "thu_khac"
+    gia_tri: float = 0
+    # Để trống thì lấy giờ hiện tại; dạng 2026-12-22 19:30 hoặc 2026-12-22T19:30
+    ngay_gio: str = ""
+    dien_giai: str = ""
+    hinh_thuc: str = "tien_mat"
+    nguoi_thu_id: int | None = None
+    nguoi_thu_ten: str = ""
+    nguoi_nop_id: int | None = None
+    nguoi_nop_ten: str = ""
+    # Phiếu bán được thu tiền (chỉ khi thêm mới; sửa thì giữ liên kết cũ)
+    phieu_ban_id: int | None = None
+    # Làm tròn / giảm trừ (tối đa 10.000 đ, chỉ khi thu nốt để phiếu bán hết nợ)
+    giam_tru: float = 0
+
+
+def tao_phieu_thu_tu_du_lieu(du_lieu, phieu_id=None):
+    return phieu_thu.PhieuThu(
+        hang_muc=du_lieu.hang_muc, gia_tri=du_lieu.gia_tri, ngay_gio=du_lieu.ngay_gio, dien_giai=du_lieu.dien_giai,
+        hinh_thuc=du_lieu.hinh_thuc, nguoi_thu_id=du_lieu.nguoi_thu_id, nguoi_thu_ten=du_lieu.nguoi_thu_ten,
+        nguoi_nop_id=du_lieu.nguoi_nop_id, nguoi_nop_ten=du_lieu.nguoi_nop_ten,
+        phieu_ban_id=du_lieu.phieu_ban_id, giam_tru=du_lieu.giam_tru, id=phieu_id,
+    )
+
+
+# /phieu-thu?tu_khoa=pt&trang_thai=hoan_thanh|da_huy&hang_muc=thu_tien_hang
+@app.get("/phieu-thu")
+def tim_kiem_phieu_thu(tu_khoa: str = "", trang_thai: str = "", hang_muc: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return [p.thanh_dict() for p in phieu_thu.tim_kiem(ket_noi, tu_khoa, trang_thai, hang_muc)]
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    finally:
+        ket_noi.close()
+
+
+@app.get("/phieu-thu/{phieu_id}")
+def xem_phieu_thu(phieu_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        phieu = phieu_thu.doc_phieu_thu(ket_noi, phieu_id)
+    finally:
+        ket_noi.close()
+    if phieu is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu thu.")
+    return phieu.thanh_dict()
+
+
+@app.post("/phieu-thu", status_code=201)
+def them_phieu_thu(du_lieu: PhieuThuNhap):
+    try:
+        phieu = phieu_thu.them_phieu_thu(tao_phieu_thu_tu_du_lieu(du_lieu))
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return phieu.thanh_dict()
+
+
+@app.put("/phieu-thu/{phieu_id}")
+def sua_phieu_thu(phieu_id: int, du_lieu: PhieuThuNhap):
+    try:
+        phieu = phieu_thu.sua_phieu_thu(tao_phieu_thu_tu_du_lieu(du_lieu, phieu_id))
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return phieu.thanh_dict()
+
+
+# Xóa: phiếu đang hoàn thành thì chuyển sang Đã hủy; phiếu đã hủy thì xóa hẳn
+@app.delete("/phieu-thu/{phieu_id}")
+def xoa_phieu_thu(phieu_id: int):
+    try:
+        ket_qua = phieu_thu.xoa_phieu_thu(phieu_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {ket_qua: True}
+
+
+# ---------------------------------------------------------------------------
+# Công nợ: loai là phai_thu (khách hàng nợ mình) hoặc phai_chi (mình nợ nhà cung cấp)
+# ---------------------------------------------------------------------------
+
+class PhanBoNhap(BaseModel):
+    phieu_id: int
+    gia_tri: float = 0
+    # Làm tròn / giảm trừ (tối đa 10.000 đ, chỉ khi khoản này trả nốt để phiếu hết nợ)
+    giam_tru: float = 0
+
+
+class XemTruocCongNoNhap(BaseModel):
+    # None là khách lẻ (phiếu bán không chọn khách)
+    doi_tac_id: int | None = None
+    so_tien: float = 0
+
+
+class ThanhToanCongNoNhap(BaseModel):
+    doi_tac_id: int | None = None
+    # Nhập số tiền thì chia theo phiếu cũ trước; hoặc gửi phan_bo (đã chỉnh tay) thay cho số tiền
+    so_tien: float | None = None
+    phan_bo: list[PhanBoNhap] | None = None
+    ngay_gio: str = ""
+    hinh_thuc: str = "tien_mat"
+    # Người thu (phải thu) hoặc người chi (phải chi): chọn nhân viên hoặc nhập tay
+    nguoi_id: int | None = None
+    nguoi_ten: str = ""
+    dien_giai: str = ""
+
+
+# /cong-no/phai_thu?tu_khoa=an
+@app.get("/cong-no/{loai}")
+def xem_cong_no(loai: str, tu_khoa: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return cong_no.danh_sach_cong_no(ket_noi, loai, tu_khoa)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    finally:
+        ket_noi.close()
+
+
+# Xem trước cách chia một số tiền cho các phiếu của đối tác (chưa ghi gì)
+@app.post("/cong-no/{loai}/xem-truoc")
+def xem_truoc_cong_no(loai: str, du_lieu: XemTruocCongNoNhap):
+    ket_noi = mo_ket_noi()
+    try:
+        return cong_no.xem_truoc(ket_noi, loai, du_lieu.doi_tac_id, du_lieu.so_tien)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    finally:
+        ket_noi.close()
+
+
+# Thu / trả tiền cả đối tác: tạo mỗi phiếu được chia tiền một phiếu thu (hoặc chi)
+@app.post("/cong-no/{loai}/thanh-toan", status_code=201)
+def thanh_toan_cong_no(loai: str, du_lieu: ThanhToanCongNoNhap):
+    try:
+        return cong_no.thanh_toan(
+            loai, du_lieu.doi_tac_id, so_tien=du_lieu.so_tien,
+            phan_bo=None if du_lieu.phan_bo is None else [d.model_dump() for d in du_lieu.phan_bo],
+            ngay_gio=du_lieu.ngay_gio, hinh_thuc=du_lieu.hinh_thuc, nguoi_id=du_lieu.nguoi_id,
+            nguoi_ten=du_lieu.nguoi_ten, dien_giai=du_lieu.dien_giai,
+        )
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+
+
+# ---------------------------------------------------------------------------
+# Trả hàng: "da_ban" (khách trả hàng đã mua, tồn tăng) và "da_nhap" (trả hàng cho nhà cung cấp, tồn giảm)
+# ---------------------------------------------------------------------------
+
+class DongTraHangNhap(BaseModel):
+    san_pham_id: int
+    so_luong: float = 0
+    don_gia: float = 0
+    # Để trống là đơn vị chính (trả theo hóa đơn thì lấy theo dòng của hóa đơn)
+    ten_don_vi: str = ""
+
+
+class PhieuTraHangNhap(BaseModel):
+    # Chỉ cần khi thêm mới: "da_ban" hoặc "da_nhap"; sửa thì giữ loại cũ
+    loai: str = ""
+    cac_dong: list[DongTraHangNhap] = []
+    # Để trống thì lấy giờ hiện tại; dạng 2026-12-22 19:30 hoặc 2026-12-22T19:30
+    ngay_gio: str = ""
+    phieu_ban_id: int | None = None
+    phieu_nhap_id: int | None = None
+    doi_tac_id: int | None = None
+    kho_id: int | None = None
+    ghi_chu: str = ""
+
+
+def tao_phieu_tra_hang_tu_du_lieu(du_lieu):
+    return tra_hang.PhieuTraHang(
+        loai=du_lieu.loai, ngay_gio=du_lieu.ngay_gio, phieu_ban_id=du_lieu.phieu_ban_id, phieu_nhap_id=du_lieu.phieu_nhap_id,
+        doi_tac_id=du_lieu.doi_tac_id, kho_id=du_lieu.kho_id, ghi_chu=du_lieu.ghi_chu,
+        cac_dong=[tra_hang.DongTraHang(d.san_pham_id, d.so_luong, d.don_gia, d.ten_don_vi) for d in du_lieu.cac_dong],
+    )
+
+
+def _chay_tra_hang(ham, *tham_so):
+    try:
+        return ham(*tham_so)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+
+
+# Các hóa đơn đã hoàn thành để chọn: /tra-hang/hoa-don?loai=da_ban&tu_khoa=BH
+@app.get("/tra-hang/hoa-don")
+def tra_hang_danh_sach_hoa_don(loai: str, tu_khoa: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return _chay_tra_hang(tra_hang.danh_sach_hoa_don, ket_noi, loai, tu_khoa)
+    finally:
+        ket_noi.close()
+
+
+# Các dòng hàng của một hóa đơn, kèm số đã trả và số còn trả được: /tra-hang/hoa-don/da_ban/5
+@app.get("/tra-hang/hoa-don/{loai}/{phieu_id}")
+def tra_hang_doc_hoa_don(loai: str, phieu_id: int, tru_phieu_tra_id: int | None = None):
+    ket_noi = mo_ket_noi()
+    try:
+        return _chay_tra_hang(tra_hang.doc_hoa_don, ket_noi, loai, phieu_id, tru_phieu_tra_id)
+    finally:
+        ket_noi.close()
+
+
+# Sản phẩm để trả hàng không theo hóa đơn, kèm đơn vị và đơn giá mặc định: /tra-hang/san-pham?loai=da_nhap&tu_khoa=
+@app.get("/tra-hang/san-pham")
+def tra_hang_tim_san_pham(loai: str, tu_khoa: str = "", kho_id: int | None = None):
+    ket_noi = mo_ket_noi()
+    try:
+        return _chay_tra_hang(tra_hang.tim_san_pham, ket_noi, loai, tu_khoa, kho_id)
+    finally:
+        ket_noi.close()
+
+
+# /tra-hang?loai=da_ban&tu_khoa=th&trang_thai=hoan_thanh|da_huy
+@app.get("/tra-hang")
+def tra_hang_tim_kiem(loai: str, tu_khoa: str = "", trang_thai: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return tra_hang.tim_kiem(ket_noi, loai, tu_khoa, trang_thai)
+    finally:
+        ket_noi.close()
+
+
+@app.get("/tra-hang/{phieu_id}")
+def tra_hang_xem(phieu_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        phieu = tra_hang.doc_phieu(ket_noi, phieu_id)
+    finally:
+        ket_noi.close()
+    if phieu is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu trả hàng.")
+    return phieu
+
+
+@app.post("/tra-hang", status_code=201)
+def tra_hang_them(du_lieu: PhieuTraHangNhap):
+    return _chay_tra_hang(tra_hang.them_phieu, tao_phieu_tra_hang_tu_du_lieu(du_lieu))
+
+
+@app.put("/tra-hang/{phieu_id}")
+def tra_hang_sua(phieu_id: int, du_lieu: PhieuTraHangNhap):
+    return _chay_tra_hang(tra_hang.sua_phieu, phieu_id, tao_phieu_tra_hang_tu_du_lieu(du_lieu))
+
+
+# "Xóa": phiếu đang hoàn thành thì chuyển sang Đã hủy (tồn kho trả lại); phiếu đã hủy thì xóa hẳn
+@app.delete("/tra-hang/{phieu_id}")
+def tra_hang_xoa(phieu_id: int):
+    phieu, da_xoa_han = _chay_tra_hang(tra_hang.xoa_phieu, phieu_id)
+    return {"da_xoa_han": da_xoa_han, "ma_phieu": phieu["ma_phieu"]}

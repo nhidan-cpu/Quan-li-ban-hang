@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Trả hàng</title>
+  <style>
+    /* Chữ và màu nền cơ bản của cả trang (giống các trang Hàng hóa, Đối tác) */
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
+    .trang { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+
+    /* Thanh chuyển giữa các trang ở đầu trang */
+    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
+    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
+    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
+    .menu-con { position: relative; }
+    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
+    .menu-con summary::-webkit-details-marker { display: none; }
+    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
+      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
+    .menu-xo a { display: block; padding: 8px 14px; }
+    .menu-xo a:hover { background: #f0f5f2; }
+
+    /* Ô nhập chữ và nút bấm dùng chung kiểu */
+    input[type=text], input[type=search], select {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
+      border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
+    }
+    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    button.nho { padding: 4px 10px; font-size: 13px; }
+    button.xoa { color: #b23a2b; }
+
+    /* Thanh phía trên: ô tìm kiếm và nút thêm kho */
+    .thanh-tim { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .thanh-tim input[type=search] { flex: 1 1 260px; width: auto; }
+
+    /* Bảng danh sách kho */
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
+    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    td.so, th.so { text-align: right; }
+    .ten-kho { font-weight: 650; }
+    .phu { font-size: 13px; color: #5d6a64; margin-top: 2px; }
+    .ngung { color: #b23a2b; }
+    .mac-dinh { font-size: 12px; color: #0e6655; border: 1px solid #0e6655; border-radius: 10px; padding: 0 7px; margin-left: 6px; font-weight: 500; }
+    .trong { text-align: center; color: #5d6a64; padding: 24px; }
+    .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+    .thanh-loi { color: #b23a2b; margin: 0 0 12px; font-size: 14px; min-height: 0; }
+
+    /* Nhãn trạng thái: mỗi trạng thái một màu (giống trang Nhập hàng) */
+    .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .nhan.dat_hang { background: #fdf3d8; color: #8a6100; }
+    .nhan.hoan_thanh { background: #e0f1e6; color: #1e7a3c; }
+    .nhan.da_huy { background: #f6e0dc; color: #b23a2b; }
+    .thanh-tim select { width: auto; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #d6dad3; }
+    .tab { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 16px; font-weight: 500; color: #5d6a64; }
+    .tab[aria-selected="true"] { color: #0e6655; font-weight: 650; border-bottom-color: #0e6655; }
+    .khung-thu { background: #fff; border: 1px dashed #d6dad3; border-radius: 8px; padding: 28px; text-align: center; color: #5d6a64; }
+    .nhan.hoan_thanh { background: #e0f1e6; color: #1e7a3c; }
+    /* Nhãn thanh toán của phiếu nhập */
+    .nhan.chua_thanh_toan { background: #f6e0dc; color: #b23a2b; }
+    .nhan.thanh_toan_mot_phan { background: #fdf3d8; color: #8a6100; }
+    .nhan.da_thanh_toan { background: #e0f1e6; color: #1e7a3c; }
+    td.o-tra-tien { white-space: nowrap; width: 1%; }
+    .nut-tra-tien { padding: 3px 10px; font-size: 13px; color: #0e6655; border-color: #0e6655; font-weight: 600; }
+    .nut-tra-tien:hover { background: #e8f3ee; }
+    td.chon, th.chon { width: 34px; text-align: center; }
+    .thanh-tim .nut-phai { margin-left: auto; }
+    .nhan.hoan_thanh { background: #e0f1e6; color: #1e7a3c; }
+    #hop-th { width: min(900px, 96vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; font-family: inherit; }
+    #hop-th::backdrop { background: rgba(20, 30, 26, .45); }
+    #hop-th .th-dau { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+    #hop-th .th-than { padding: 16px 20px; max-height: 74vh; overflow-y: auto; }
+    #hop-th .th-chan { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+    #hop-th .th-luoi { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-bottom: 12px; }
+    #hop-th label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
+    #hop-th input[type=text], #hop-th input[type=number], #hop-th input[type=datetime-local], #hop-th input[type=search], #hop-th select, #hop-th textarea {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; background: #fff; color: #1d2723; }
+    #hop-th input:disabled, #hop-th select:disabled, #hop-th textarea:disabled { background: #f3f4f0; color: #5d6a64; }
+    #hop-th .th-kieu { display: flex; gap: 22px; margin-bottom: 12px; }
+    #hop-th .th-kieu label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #1d2723; margin: 0; cursor: pointer; }
+    #hop-th .th-ghi { font-size: 14px; color: #0e6655; background: #e8f3ee; border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; }
+    #hop-th .th-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+    #hop-th .th-hoan { font-size: 14px; color: #8a6100; background: #fdf3d8; border-radius: 6px; padding: 8px 10px; margin-top: 10px; }
+    #hop-th .th-chon-hd { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    #hop-th .th-chon-hd b { font-weight: 650; }
+    #hop-th td input[type=number] { width: 110px; text-align: right; }
+    #hop-th .th-chan-bang { margin-top: 14px; }
+    #hop-th .th-chan-bang h3 { font-size: 14px; margin: 0 0 6px; color: #0e6655; }
+    #hop-th tr.tong td { font-weight: 650; background: #fafbf8; }
+    #hop-hd { width: min(640px, 94vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; font-family: inherit; }
+    #hop-hd::backdrop { background: rgba(20, 30, 26, .45); }
+    #hop-hd .th-dau { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; }
+    #hop-hd .th-than { padding: 14px 20px; max-height: 60vh; overflow-y: auto; }
+    #hop-hd .th-chan { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; justify-content: flex-end; }
+    #hop-hd tr.chon-hd { cursor: pointer; }
+    #hop-hd tr.chon-hd:hover td { background: #f0f5f2; }
+    @media (max-width: 560px) { #hop-th .th-luoi { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="trang">
+    <nav class="menu">
+      <a href="/">Hàng hóa</a>
+      <details class="menu-con">
+        <summary>Đối tác ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
+          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary id="mn-nhap">Nhập hàng ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/phieu-nhap">Phiếu nhập</a>
+          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+        </div>
+      </details>
+      <a href="/trang/kho">Kho</a>
+      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Công nợ ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/cong-no?tab=thu">Phải thu</a>
+          <a href="/trang/cong-no?tab=chi">Phải chi</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary id="mn-ban">Bán hàng ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/phieu-ban">Phiếu bán</a>
+          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
+        </div>
+      </details>
+    </nav>
+
+    <h1 id="tieu-de">Trả hàng</h1>
+    <p class="thanh-loi" id="thanh-loi" role="alert"></p>
+
+    <div class="thanh-tim">
+      <input type="search" id="o-tim" placeholder="Tìm theo mã phiếu, hóa đơn hoặc đối tác" autofocus>
+      <select id="o-trang-thai" aria-label="Lọc theo trạng thái">
+        <option value="">Tất cả trạng thái</option>
+        <option value="hoan_thanh">Hoàn thành</option>
+        <option value="da_huy">Đã hủy</option>
+      </select>
+      <button class="chinh" id="nut-them">Thêm phiếu trả hàng</button>
+    </div>
+    <div class="bang-boc">
+      <table>
+        <thead><tr><th>Mã phiếu</th><th>Ngày giờ</th><th>Hóa đơn</th><th id="cot-dt">Khách hàng</th><th class="so">Số dòng</th><th class="so">Tổng tiền</th><th>Trạng thái</th><th class="o-thao-tac">Thao tác</th></tr></thead>
+        <tbody id="than-bang"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Form phiếu trả hàng -->
+  <dialog id="hop-th">
+    <div class="th-dau" id="th-tieu-de"></div>
+    <div class="th-than">
+      <div class="th-luoi">
+        <div><label for="th-ma">Mã phiếu</label><input type="text" id="th-ma" disabled></div>
+        <div><label for="th-ngay">Ngày giờ</label><input type="datetime-local" id="th-ngay"></div>
+      </div>
+      <div class="th-kieu" id="th-kieu">
+        <label><input type="radio" name="th-kieu" value="hoa_don" checked> Trả hàng theo hóa đơn</label>
+        <label><input type="radio" name="th-kieu" value="khong"> Trả hàng không theo hóa đơn</label>
+      </div>
+
+      <div id="th-khung-hd">
+        <div class="th-chon-hd">
+          <button type="button" id="th-nut-hd">Chọn hóa đơn…</button>
+          <span id="th-ten-hd">Chưa chọn hóa đơn.</span>
+        </div>
+      </div>
+      <div id="th-khung-khong" hidden>
+        <div class="th-luoi">
+          <div><label for="th-kho">Kho</label><select id="th-kho"></select></div>
+          <div><label for="th-doi-tac" id="th-nhan-dt">Khách hàng (không bắt buộc)</label><select id="th-doi-tac"></select></div>
+          <div style="grid-column:1/-1"><label for="th-tim-sp">Tìm sản phẩm</label><input type="search" id="th-tim-sp" placeholder="Gõ tên hoặc mã sản phẩm"></div>
+        </div>
+      </div>
+
+      <p class="th-ghi" id="th-ghi-chon">Hãy chọn dòng sản phẩm bạn muốn trả hàng.</p>
+      <div class="bang-boc">
+        <table>
+          <thead id="th-dau-bang"></thead>
+          <tbody id="th-bang"></tbody>
+        </table>
+      </div>
+
+      <!-- Phần chân form: hiện ra khi đã tick dòng hàng -->
+      <div class="th-chan-bang" id="th-chan-bang" hidden>
+        <h3>Hàng trả</h3>
+        <div class="bang-boc">
+          <table>
+            <thead><tr><th>Sản phẩm</th><th>ĐVT</th><th class="so">Số lượng</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th></tr></thead>
+            <tbody id="th-chan"></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="margin-top:12px"><label for="th-ghi-chu">Ghi chú</label><textarea id="th-ghi-chu" rows="2" placeholder="Có thể để trống"></textarea></div>
+      <div class="th-hoan" id="th-hoan" hidden></div>
+    </div>
+    <div class="th-chan">
+      <span class="th-loi" id="th-loi" role="alert"></span>
+      <button type="button" id="th-dong">Đóng</button>
+      <button type="button" class="chinh" id="th-luu">Lưu</button>
+    </div>
+  </dialog>
+
+  <!-- Chọn hóa đơn -->
+  <dialog id="hop-hd">
+    <div class="th-dau" id="hd-tieu-de">Chọn hóa đơn</div>
+    <div class="th-than">
+      <input type="search" id="hd-tim" placeholder="Tìm theo mã hóa đơn hoặc đối tác" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d6dad3;border-radius:6px;font:inherit;margin-bottom:10px">
+      <div class="bang-boc"><table>
+        <thead><tr><th>Mã hóa đơn</th><th>Ngày giờ</th><th id="hd-cot-dt">Khách hàng</th><th class="so">Tổng tiền</th></tr></thead>
+        <tbody id="hd-bang"></tbody>
+      </table></div>
+    </div>
+    <div class="th-chan"><button type="button" id="hd-dong">Đóng</button></div>
+  </dialog>
+
+  <script src="/tai-nguyen/thao_tac.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const LOAI = new URLSearchParams(location.search).get("loai") === "da_nhap" ? "da_nhap" : "da_ban";
+    const TEN = LOAI === "da_ban"
+      ? { tieu: "Trả hàng đã bán", doiTac: "Khách hàng", hoaDon: "phiếu bán", dtNhan: "Khách hàng (không bắt buộc)" }
+      : { tieu: "Trả hàng đã nhập", doiTac: "Nhà cung cấp", hoaDon: "phiếu nhập", dtNhan: "Nhà cung cấp (không bắt buộc)" };
+    const tien = (so) => Number(so).toLocaleString("vi-VN");
+    const so = (v) => Number(v || 0);
+    function el(the, lop, chu) { const e = document.createElement(the); if (lop) e.className = lop; if (chu != null) e.textContent = chu; return e; }
+    function bayGio() { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+    // ---- Tiêu đề, menu, danh sách
+    document.title = "Quản lý bán hàng - " + TEN.tieu;
+    $("tieu-de").textContent = TEN.tieu;
+    $("cot-dt").textContent = TEN.doiTac;
+    $("hd-cot-dt").textContent = TEN.doiTac;
+    $(LOAI === "da_ban" ? "mn-nhap" : "mn-ban").style.cssText = "font-weight:650;border-bottom:2px solid #0e6655";
+    let hen = null;
+    async function tai() {
+      $("thanh-loi").textContent = "";
+      const q = new URLSearchParams({ loai: LOAI, tu_khoa: $("o-tim").value.trim(), trang_thai: $("o-trang-thai").value });
+      const r = await fetch("/tra-hang?" + q);
+      if (!r.ok) { $("thanh-loi").textContent = await ThaoTac.layLoi(r, "Không tải được danh sách."); return; }
+      const ds = await r.json(), tb = $("than-bang"); tb.innerHTML = "";
+      if (!ds.length) { const tr = el("tr"), td = el("td", "trong", "Chưa có phiếu trả hàng nào."); td.colSpan = 8; tr.appendChild(td); tb.appendChild(tr); return; }
+      for (const p of ds) {
+        const tr = el("tr"); tr.style.cursor = "pointer";
+        const nhan = el("span", "nhan " + p.trang_thai, p.ten_trang_thai);
+        const oTt = el("td"); oTt.appendChild(nhan);
+        const oTac = el("td", "thao-tac");
+        const sua = el("button", "nho", "Sửa"); sua.type = "button"; sua.addEventListener("click", (e) => { e.stopPropagation(); moForm(p.id); });
+        const xoa = el("button", "nho xoa", "Xóa"); xoa.type = "button"; xoa.addEventListener("click", (e) => { e.stopPropagation(); xoaPhieu(p); });
+        if (p.trang_thai !== "da_huy") oTac.appendChild(sua);
+        oTac.appendChild(xoa);
+        tr.append(el("td", "", p.ma_phieu), el("td", "", (p.ngay_gio || "").slice(0, 16)), el("td", "", p.ma_phieu_goc || "Không theo hóa đơn"),
+          el("td", "", p.ten_doi_tac), el("td", "so", p.so_dong), el("td", "so", tien(p.tong_tien) + " đ"), oTt, oTac);
+        tr.addEventListener("click", () => moForm(p.id));
+        tb.appendChild(tr);
+      }
+    }
+    async function xoaPhieu(p) {
+      const huy = p.trang_thai === "da_huy";
+      const hoi = huy ? `Xóa hẳn phiếu ${p.ma_phieu}? Thao tác không thể hoàn tác.`
+        : `Hủy phiếu ${p.ma_phieu}? Phiếu vẫn nằm trong danh sách với trạng thái Đã hủy, tồn kho và công nợ được tính lại.`;
+      if (!confirm(hoi)) return;
+      const r = await fetch("/tra-hang/" + p.id, { method: "DELETE" });
+      if (!r.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(r, "Không xóa được phiếu."), "loi"); return; }
+      ThaoTac.thongBao(huy ? `Đã xóa phiếu ${p.ma_phieu}.` : `Đã hủy phiếu ${p.ma_phieu}.`);
+      tai();
+    }
+
+    // ---- Form phiếu trả hàng
+    // rows: các dòng hàng đang hiện trong bảng chọn. Mỗi dòng: san_pham_id, ma, ten, don_vi (danh sách đơn vị),
+    // dv (đơn vị đang chọn), tick, so_luong, don_gia, kho; theo hóa đơn còn có goc, da_tra, con (còn trả được)
+    let rows = [], dangSua = null, hoaDon = null, kieu = "hoa_don", khoMacDinh = null;
+    const doiTacCache = {};
+
+    async function napKhoVaDoiTac() {
+      const khos = await fetch("/kho?chi_hoat_dong=true").then((r) => r.json()).catch(() => []);
+      $("th-kho").innerHTML = "";
+      for (const k of khos) {
+        const op = el("option", "", k.ten_kho); op.value = k.id; $("th-kho").appendChild(op);
+        if (k.la_mac_dinh) khoMacDinh = k.id;
+      }
+      if (khoMacDinh) $("th-kho").value = khoMacDinh;
+      const url = LOAI === "da_ban" ? "/doi-tac?la_khach_hang=true&chi_dang_giao_dich=true" : "/doi-tac?la_nha_cung_cap=true&chi_dang_giao_dich=true";
+      const ds = await fetch(url).then((r) => r.json()).catch(() => []);
+      $("th-doi-tac").innerHTML = "";
+      const trong = el("option", "", "— Để trống —"); trong.value = ""; $("th-doi-tac").appendChild(trong);
+      for (const d of ds) { const op = el("option", "", `${d.ma_doi_tac} · ${d.ten_doi_tac}`); op.value = d.id; $("th-doi-tac").appendChild(op); }
+    }
+
+    function dongTuHoaDon(d) {
+      return { san_pham_id: d.san_pham_id, ma: d.ma_san_pham, ten: d.ten_san_pham, don_vi: [{ ten_don_vi: d.ten_don_vi, he_so_quy_doi: d.he_so_quy_doi, don_gia: d.don_gia }],
+        dv: 0, tick: false, so_luong: d.con_tra_duoc, don_gia: d.don_gia, goc: d.so_luong_goc, da_tra: d.da_tra, con: d.con_tra_duoc };
+    }
+    function dongTuSanPham(s) {
+      return { san_pham_id: s.san_pham_id, ma: s.ma_san_pham, ten: s.ten_san_pham, don_vi: s.cac_don_vi, dv: 0, tick: false, so_luong: 1, don_gia: s.cac_don_vi[0].don_gia };
+    }
+
+    async function moForm(id) {
+      dangSua = null; hoaDon = null; rows = []; $("th-loi").textContent = ""; $("th-hoan").hidden = true;
+      await napKhoVaDoiTac();
+      $("th-nhan-dt").textContent = TEN.dtNhan;
+      let p = null;
+      if (id) {
+        const r = await fetch("/tra-hang/" + id);
+        if (!r.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(r, "Không tìm thấy phiếu."), "loi"); return; }
+        p = await r.json(); dangSua = p;
+      }
+      const huy = p && p.trang_thai === "da_huy";
+      $("th-tieu-de").textContent = p ? `Phiếu ${p.ma_phieu}` : "Thêm phiếu " + TEN.tieu.toLowerCase();
+      if (huy) $("th-tieu-de").appendChild(el("span", "nhan da_huy", "Đã hủy"));
+      $("th-ma").value = p ? p.ma_phieu : "Tự tạo khi lưu";
+      $("th-ngay").value = p ? (p.ngay_gio || "").replace(" ", "T").slice(0, 16) : bayGio();
+      $("th-ghi-chu").value = p ? p.ghi_chu : ""; $("th-tim-sp").value = "";
+      $("th-kieu").hidden = !!p;
+      kieu = p ? (p.phieu_goc_id ? "hoa_don" : "khong") : "hoa_don";
+      document.querySelector(`input[name=th-kieu][value=${kieu}]`).checked = true;
+      if (p && !p.phieu_goc_id) { $("th-kho").value = p.kho_id; $("th-doi-tac").value = p.doi_tac_id || ""; }
+      if (p && p.phieu_goc_id) {
+        await chonHoaDon(p.phieu_goc_id, p);
+      } else if (p) {
+        rows = p.cac_dong.map((d) => ({ san_pham_id: d.san_pham_id, ma: d.ma_san_pham, ten: d.ten_san_pham,
+          don_vi: [{ ten_don_vi: d.ten_don_vi, he_so_quy_doi: d.he_so_quy_doi, don_gia: d.don_gia }], dv: 0, tick: true, so_luong: d.so_luong, don_gia: d.don_gia }));
+      }
+      giaoDienKieu();
+      if (!p) { rows = []; ve(); }
+      for (const e of [$("th-ngay"), $("th-kho"), $("th-doi-tac"), $("th-tim-sp"), $("th-ghi-chu"), $("th-nut-hd")]) e.disabled = !!huy;
+      $("th-luu").hidden = !!huy;
+      if (p && p.hoan_lai > 0) {
+        $("th-hoan").hidden = false;
+        $("th-hoan").textContent = `Số tiền trả hàng lớn hơn số còn nợ của ${p.ma_phieu_goc}: cần hoàn lại ${tien(p.hoan_lai)} đ. ` +
+          (LOAI === "da_ban" ? "Hãy lập phiếu chi hạng mục \"Chi khác\" để hoàn tiền cho khách." : "Hãy lập phiếu thu hạng mục \"Thu khác\" khi nhà cung cấp hoàn tiền.");
+      }
+      if (!$("hop-th").open) $("hop-th").showModal();
+    }
+
+    function giaoDienKieu() {
+      $("th-khung-hd").hidden = kieu !== "hoa_don"; $("th-khung-khong").hidden = kieu !== "khong";
+      ve();
+    }
+    async function chonHoaDon(idHd, phieuCu) {
+      const r = await fetch(`/tra-hang/hoa-don/${LOAI}/${idHd}` + (phieuCu ? "?tru_phieu_tra_id=" + phieuCu.id : ""));
+      if (!r.ok) { $("th-loi").textContent = await ThaoTac.layLoi(r, "Không đọc được hóa đơn."); return; }
+      hoaDon = await r.json();
+      $("th-ten-hd").innerHTML = "";
+      const b = el("b", "", hoaDon.ma_phieu);
+      $("th-ten-hd").append(b, document.createTextNode(` · ${hoaDon.ten_doi_tac || "—"} · ${(hoaDon.ngay_gio || "").slice(0, 10)}`));
+      rows = hoaDon.cac_dong.map(dongTuHoaDon);
+      if (phieuCu) for (const d of phieuCu.cac_dong) {
+        const dong = rows.find((x) => x.san_pham_id === d.san_pham_id);
+        if (dong) { dong.tick = true; dong.so_luong = d.so_luong; dong.don_gia = d.don_gia; }
+      }
+      $("th-loi").textContent = ""; ve();
+    }
+
+    // Vẽ bảng chọn (có cột tick) và phần chân form (hàng trả)
+    function ve() {
+      const dau = $("th-dau-bang"), tb = $("th-bang"); tb.innerHTML = "";
+      const huy = dangSua && dangSua.trang_thai === "da_huy";
+      dau.innerHTML = kieu === "hoa_don"
+        ? '<tr><th class="chon"></th><th>Sản phẩm</th><th>ĐVT</th><th class="so">SL trên hóa đơn</th><th class="so">Đã trả</th><th class="so">Còn trả được</th><th class="so">Đơn giá</th></tr>'
+        : '<tr><th class="chon"></th><th>Sản phẩm</th><th>ĐVT</th><th class="so">Đơn giá</th></tr>';
+      if (kieu === "hoa_don" && !hoaDon) {
+        const tr = el("tr"), td = el("td", "trong", "Hãy chọn hóa đơn để hiện các dòng hàng."); td.colSpan = 7; tr.appendChild(td); tb.appendChild(tr);
+      } else if (!rows.length) {
+        const tr = el("tr"), td = el("td", "trong", "Gõ tên hoặc mã sản phẩm ở ô tìm để hiện sản phẩm."); td.colSpan = 4; tr.appendChild(td); tb.appendChild(tr);
+      }
+      for (const d of rows) {
+        const tr = el("tr");
+        const c = el("input"); c.type = "checkbox"; c.checked = d.tick; c.disabled = !!huy || (kieu === "hoa_don" && d.con <= 0);
+        c.addEventListener("change", () => { d.tick = c.checked; veChan(); });
+        const oc = el("td", "chon"); oc.appendChild(c);
+        const oTen = el("td"); oTen.append(el("div", "ten-kho", d.ten), el("div", "phu", d.ma));
+        const oDv = el("td");
+        if (kieu === "hoa_don" || d.don_vi.length === 1) oDv.textContent = d.don_vi[d.dv].ten_don_vi;
+        else {
+          const s = el("select"); s.style.width = "auto";
+          d.don_vi.forEach((u, i) => { const op = el("option", "", u.ten_don_vi); op.value = i; s.appendChild(op); });
+          s.value = d.dv; s.disabled = !!huy;
+          s.addEventListener("change", () => { d.dv = Number(s.value); d.don_gia = d.don_vi[d.dv].don_gia; ve(); });
+          oDv.appendChild(s);
+        }
+        tr.append(oc, oTen, oDv);
+        if (kieu === "hoa_don") tr.append(el("td", "so", d.goc), el("td", "so", d.da_tra), el("td", "so", d.con), el("td", "so", tien(d.don_gia)));
+        else tr.append(el("td", "so", tien(d.don_vi[d.dv].don_gia)));
+        tb.appendChild(tr);
+      }
+      veChan();
+    }
+
+    function veChan() {
+      const dong = rows.filter((d) => d.tick), tb = $("th-chan"); tb.innerHTML = "";
+      $("th-chan-bang").hidden = !dong.length;
+      const huy = dangSua && dangSua.trang_thai === "da_huy";
+      let tong = 0;
+      const oTong = el("td", "so", "");
+      const capNhat = () => { tong = dong.reduce((a, d) => a + Math.round(so(d.so_luong) * so(d.don_gia)), 0); oTong.textContent = tien(tong) + " đ"; };
+      for (const d of dong) {
+        const tr = el("tr");
+        const sl = el("input"); sl.type = "number"; sl.min = "0"; sl.step = "any"; sl.value = d.so_luong; sl.disabled = !!huy;
+        const dg = el("input"); dg.type = "number"; dg.min = "0"; dg.step = "any"; dg.value = d.don_gia; dg.disabled = !!huy;
+        const tt = el("td", "so", tien(Math.round(so(d.so_luong) * so(d.don_gia))));
+        sl.addEventListener("input", () => { d.so_luong = so(sl.value); tt.textContent = tien(Math.round(so(d.so_luong) * so(d.don_gia))); capNhat(); });
+        dg.addEventListener("input", () => { d.don_gia = so(dg.value); tt.textContent = tien(Math.round(so(d.so_luong) * so(d.don_gia))); capNhat(); });
+        const o1 = el("td", "so"); o1.appendChild(sl); const o2 = el("td", "so"); o2.appendChild(dg);
+        tr.append(el("td", "", d.ten), el("td", "", d.don_vi[d.dv].ten_don_vi), o1, o2, tt);
+        tb.appendChild(tr);
+      }
+      const t = el("tr", "tong"); const c = el("td", "", "Tổng tiền trả hàng"); c.colSpan = 4; t.append(c, oTong); tb.appendChild(t);
+      capNhat();
+    }
+
+    async function timSanPham() {
+      const q = new URLSearchParams({ loai: LOAI, tu_khoa: $("th-tim-sp").value.trim() });
+      if ($("th-kho").value) q.set("kho_id", $("th-kho").value);
+      const r = await fetch("/tra-hang/san-pham?" + q);
+      if (!r.ok) return;
+      const ds = await r.json(), giu = rows.filter((d) => d.tick);
+      const them = ds.filter((s) => !giu.some((d) => d.san_pham_id === s.san_pham_id)).map(dongTuSanPham);
+      rows = giu.concat(them); ve();
+    }
+
+    async function luu() {
+      $("th-loi").textContent = "";
+      const chon = rows.filter((d) => d.tick);
+      if (kieu === "hoa_don" && !hoaDon) { $("th-loi").textContent = "Hãy chọn hóa đơn cần trả hàng."; return; }
+      if (!chon.length) { $("th-loi").textContent = "Hãy tick chọn ít nhất một dòng sản phẩm để trả hàng."; return; }
+      const noiDung = {
+        loai: LOAI, ngay_gio: $("th-ngay").value, ghi_chu: $("th-ghi-chu").value,
+        phieu_ban_id: kieu === "hoa_don" && LOAI === "da_ban" ? hoaDon.id : null,
+        phieu_nhap_id: kieu === "hoa_don" && LOAI === "da_nhap" ? hoaDon.id : null,
+        doi_tac_id: kieu === "khong" && $("th-doi-tac").value ? Number($("th-doi-tac").value) : null,
+        kho_id: kieu === "khong" && $("th-kho").value ? Number($("th-kho").value) : null,
+        cac_dong: chon.map((d) => ({ san_pham_id: d.san_pham_id, so_luong: so(d.so_luong), don_gia: so(d.don_gia), ten_don_vi: d.don_vi[d.dv].ten_don_vi })),
+      };
+      $("th-luu").disabled = true;
+      try {
+        const r = await fetch(dangSua ? "/tra-hang/" + dangSua.id : "/tra-hang", {
+          method: dangSua ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(noiDung) });
+        if (!r.ok) { $("th-loi").textContent = await ThaoTac.layLoi(r, "Không lưu được phiếu."); return; }
+        const p = await r.json();
+        $("hop-th").close();
+        let tin = dangSua ? `Đã lưu phiếu ${p.ma_phieu}.` : `Đã tạo phiếu ${p.ma_phieu}.`;
+        if (p.hoan_lai > 0) tin += ` Cần hoàn lại ${tien(p.hoan_lai)} đ (lập phiếu ${LOAI === "da_ban" ? "chi" : "thu"} khác).`;
+        ThaoTac.thongBao(tin); tai();
+      } finally { $("th-luu").disabled = false; }
+    }
+
+    // ---- Chọn hóa đơn
+    async function taiHoaDon() {
+      const r = await fetch(`/tra-hang/hoa-don?loai=${LOAI}&tu_khoa=${encodeURIComponent($("hd-tim").value.trim())}`);
+      if (!r.ok) return;
+      const ds = await r.json(), tb = $("hd-bang"); tb.innerHTML = "";
+      if (!ds.length) { const tr = el("tr"), td = el("td", "trong", "Không có " + TEN.hoaDon + " đã hoàn thành nào."); td.colSpan = 4; tr.appendChild(td); tb.appendChild(tr); return; }
+      for (const h of ds) {
+        const tr = el("tr", "chon-hd");
+        tr.append(el("td", "", h.ma_phieu), el("td", "", (h.ngay_gio || "").slice(0, 16)), el("td", "", h.ten_doi_tac), el("td", "so", tien(h.tong) + " đ"));
+        tr.addEventListener("click", async () => { $("hop-hd").close(); await chonHoaDon(h.id, null); });
+        tb.appendChild(tr);
+      }
+    }
+
+    // ---- Sự kiện
+    $("nut-them").addEventListener("click", () => moForm(null));
+    $("th-dong").addEventListener("click", () => $("hop-th").close());
+    $("th-luu").addEventListener("click", luu);
+    $("th-nut-hd").addEventListener("click", () => { $("hd-tim").value = ""; $("hop-hd").showModal(); taiHoaDon(); });
+    $("hd-dong").addEventListener("click", () => $("hop-hd").close());
+    $("hd-tim").addEventListener("input", () => { clearTimeout(hen); hen = setTimeout(taiHoaDon, 250); });
+    document.querySelectorAll("input[name=th-kieu]").forEach((r) => r.addEventListener("change", () => {
+      kieu = document.querySelector("input[name=th-kieu]:checked").value; rows = []; hoaDon = null;
+      $("th-ten-hd").textContent = "Chưa chọn hóa đơn.";
+      if (kieu === "khong") timSanPham(); giaoDienKieu();
+    }));
+    $("th-tim-sp").addEventListener("input", () => { clearTimeout(hen); hen = setTimeout(timSanPham, 250); });
+    $("th-kho").addEventListener("change", () => { if (kieu === "khong" && !dangSua) { rows = rows.filter((d) => d.tick); timSanPham(); } });
+    $("o-tim").addEventListener("input", () => { clearTimeout(hen); hen = setTimeout(tai, 250); });
+    $("o-trang-thai").addEventListener("change", tai);
+    tai();
+  </script>
+</body>
+</html>
