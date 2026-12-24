@@ -362,6 +362,29 @@ def tao_bang():
             thanh_tien REAL NOT NULL CHECK (thanh_tien >= 0),
             kho_id INTEGER REFERENCES kho(id)
         );
+
+        -- Phiếu kiểm kê kho (KKddmmyy-xxxx). 'nhap': đang nhập số thực tế, chưa đổi tồn; 'da_can_bang': đã cân bằng kho, chenh_lech
+        -- (thực tế - sổ sách lúc cân bằng) được cộng vào tồn kho; 'da_huy': không còn tác dụng.
+        CREATE TABLE IF NOT EXISTS phieu_kiem_ke (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_phieu TEXT NOT NULL UNIQUE,
+            ngay_gio TEXT NOT NULL,
+            kho_id INTEGER NOT NULL REFERENCES kho(id),
+            trang_thai TEXT NOT NULL DEFAULT 'nhap' CHECK (trang_thai IN ('nhap', 'da_can_bang', 'da_huy')),
+            ghi_chu TEXT NOT NULL DEFAULT '',
+            ngay_gio_can_bang TEXT
+        );
+        CREATE TABLE IF NOT EXISTS chi_tiet_phieu_kiem_ke (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            phieu_kiem_ke_id INTEGER NOT NULL REFERENCES phieu_kiem_ke(id),
+            san_pham_id INTEGER NOT NULL REFERENCES san_pham(id),
+            ma_san_pham TEXT NOT NULL DEFAULT '',
+            ten_san_pham TEXT NOT NULL,
+            don_vi TEXT NOT NULL,
+            ton_so_sach REAL NOT NULL DEFAULT 0,
+            ton_thuc_te REAL CHECK (ton_thuc_te IS NULL OR ton_thuc_te >= 0),
+            chenh_lech REAL NOT NULL DEFAULT 0
+        );
     """)
 
     # Phiếu nhập tạo từ trước chưa có cột "thanh toán ngay" thì thêm vào (phiếu cũ coi như chưa chọn)

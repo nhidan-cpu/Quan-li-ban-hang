@@ -68,5 +68,77 @@
     return macDinh;
   }
 
-  window.ThaoTac = { taoO, thongBao, layLoi };
+  // Hộp xác nhận / thông báo của chương trình (thay cho confirm / alert của trình duyệt).
+  // Dùng <dialog> để luôn nằm trên các form đang mở. xacNhan trả về Promise<true|false>; baoLoi chỉ có nút Đóng.
+  function themKieuHop() {
+    if (document.getElementById("kieu-hop-xac-nhan")) return;
+    const k = document.createElement("style");
+    k.id = "kieu-hop-xac-nhan";
+    k.textContent = `
+      dialog.hop-xac-nhan { width: min(420px, 92vw); padding: 0; border: 1px solid #d6dad3; border-radius: 12px; color: #1d2723;
+        font-family: inherit; box-shadow: 0 12px 40px rgba(20, 30, 26, .25); }
+      dialog.hop-xac-nhan::backdrop { background: rgba(20, 30, 26, .45); }
+      .hop-xac-nhan .xn-dau { display: flex; align-items: center; gap: 10px; padding: 16px 20px 6px; font-weight: 650; font-size: 18px; }
+      .hop-xac-nhan .xn-dau svg { flex: none; }
+      .hop-xac-nhan .xn-dau span { flex: 1; }
+      .hop-xac-nhan .xn-dong { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #5d6a64; padding: 2px 6px; border-radius: 6px; }
+      .hop-xac-nhan .xn-dong:hover { background: #f0f2ee; }
+      .hop-xac-nhan .xn-noi-dung { padding: 10px 20px 18px; line-height: 1.5; white-space: pre-line; }
+      .hop-xac-nhan .xn-nut { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px 18px; }
+      .hop-xac-nhan .xn-nut button { padding: 8px 20px; border: 1px solid #d6dad3; border-radius: 8px; background: #fff; color: #1d2723; font: inherit; cursor: pointer; }
+      .hop-xac-nhan .xn-nut button:hover { background: #f0f2ee; }
+      .hop-xac-nhan .xn-nut button.xn-chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+      .hop-xac-nhan .xn-nut button.xn-chinh:hover { background: #0b5547; }
+      .hop-xac-nhan .xn-nut button.xn-nguy { background: #b23a2b; border-color: #b23a2b; }
+      .hop-xac-nhan .xn-nut button.xn-nguy:hover { background: #962f22; }
+    `;
+    document.head.appendChild(k);
+  }
+
+  const ICON_CANH_BAO = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z" fill="#f5a623" stroke="#e8890c" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9.5v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="#fff"/></svg>';
+
+  function hienHop(tieuDe, noiDung, cacNut) {
+    themKieuHop();
+    return new Promise((xong) => {
+      const h = document.createElement("dialog");
+      h.className = "hop-xac-nhan";
+      const dau = document.createElement("div"); dau.className = "xn-dau";
+      dau.insertAdjacentHTML("beforeend", ICON_CANH_BAO);
+      const t = document.createElement("span"); t.textContent = tieuDe;
+      const x = document.createElement("button"); x.type = "button"; x.className = "xn-dong"; x.setAttribute("aria-label", "Đóng"); x.textContent = "×";
+      dau.append(t, x);
+      const nd = document.createElement("div"); nd.className = "xn-noi-dung"; nd.textContent = noiDung;
+      const nut = document.createElement("div"); nut.className = "xn-nut";
+      let ketQua = false, chinh = null;
+      for (const c of cacNut) {
+        const b = document.createElement("button"); b.type = "button"; b.textContent = c.chu;
+        if (c.chinh) { b.classList.add("xn-chinh"); if (c.nguy) b.classList.add("xn-nguy"); chinh = b; }
+        b.addEventListener("click", () => { ketQua = c.giaTri; h.close(); });
+        nut.appendChild(b);
+      }
+      x.addEventListener("click", () => h.close());
+      h.addEventListener("close", () => { h.remove(); xong(ketQua); });
+      h.append(dau, nd, nut);
+      document.body.appendChild(h);
+      h.showModal();
+      if (chinh) chinh.focus();
+    });
+  }
+
+  // Hỏi xác nhận: trả về true nếu người dùng chọn nút chính, false nếu Hủy / đóng / bấm Esc.
+  // tuyChon: { tieuDe, nutCo, nutKhong, nguy } (nguy = true là nút chính màu đỏ, dùng cho xóa hẳn)
+  function xacNhan(noiDung, tuyChon) {
+    const o = tuyChon || {};
+    return hienHop(o.tieuDe || "Xác nhận", noiDung, [
+      { chu: o.nutKhong || "Hủy", giaTri: false },
+      { chu: o.nutCo || "Có", giaTri: true, chinh: true, nguy: !!o.nguy },
+    ]);
+  }
+
+  // Báo một thông điệp cần người dùng đọc (thường là lỗi), chỉ có nút Đóng
+  function baoLoi(noiDung, tieuDe) {
+    return hienHop(tieuDe || "Thông báo", noiDung, [{ chu: "Đóng", giaTri: true, chinh: true }]);
+  }
+
+  window.ThaoTac = { taoO, thongBao, layLoi, xacNhan, baoLoi };
 })();

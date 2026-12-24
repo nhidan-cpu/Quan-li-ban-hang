@@ -119,10 +119,16 @@
         <summary id="mn-nhap">Nhập hàng ▾</summary>
         <div class="menu-xo">
           <a href="/trang/phieu-nhap">Phiếu nhập</a>
-          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
         </div>
       </details>
-      <a href="/trang/kho">Kho</a>
+      <details class="menu-con">
+        <summary>Kho ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/kho">Danh sách kho</a>
+          <a href="/trang/kiem-ke">Kiểm kê</a>
+        </div>
+      </details>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
       <details class="menu-con">
         <summary>Thu &amp; chi ▾</summary>
@@ -142,7 +148,18 @@
         <summary id="mn-ban">Bán hàng ▾</summary>
         <div class="menu-xo">
           <a href="/trang/phieu-ban">Phiếu bán</a>
-          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
+          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Báo cáo ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/bao-cao?loai=ban-hang">Báo cáo bán hàng</a>
+          <a href="/trang/bao-cao?loai=nhap-hang">Báo cáo nhập hàng</a>
+          <a href="/trang/bao-cao?loai=loi-nhuan">Báo cáo lợi nhuận</a>
+          <a href="/trang/bao-cao?loai=ton-kho">Báo cáo tồn kho</a>
+          <a href="/trang/bao-cao?loai=so-quy">Sổ quỹ thu chi</a>
+          <a href="/trang/bao-cao?loai=cong-no">Báo cáo công nợ</a>
         </div>
       </details>
     </nav>
@@ -252,7 +269,7 @@
     $("tieu-de").textContent = TEN.tieu;
     $("cot-dt").textContent = TEN.doiTac;
     $("hd-cot-dt").textContent = TEN.doiTac;
-    $(LOAI === "da_ban" ? "mn-nhap" : "mn-ban").style.cssText = "font-weight:650;border-bottom:2px solid #0e6655";
+    $(LOAI === "da_nhap" ? "mn-nhap" : "mn-ban").style.cssText = "font-weight:650;border-bottom:2px solid #0e6655";
     let hen = null;
     async function tai() {
       $("thanh-loi").textContent = "";
@@ -280,7 +297,7 @@
       const huy = p.trang_thai === "da_huy";
       const hoi = huy ? `Xóa hẳn phiếu ${p.ma_phieu}? Thao tác không thể hoàn tác.`
         : `Hủy phiếu ${p.ma_phieu}? Phiếu vẫn nằm trong danh sách với trạng thái Đã hủy, tồn kho và công nợ được tính lại.`;
-      if (!confirm(hoi)) return;
+      if (!(await ThaoTac.xacNhan(hoi))) return;
       const r = await fetch("/tra-hang/" + p.id, { method: "DELETE" });
       if (!r.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(r, "Không xóa được phiếu."), "loi"); return; }
       ThaoTac.thongBao(huy ? `Đã xóa phiếu ${p.ma_phieu}.` : `Đã hủy phiếu ${p.ma_phieu}.`);

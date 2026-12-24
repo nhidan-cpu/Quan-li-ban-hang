@@ -246,7 +246,7 @@
     const hoi = huy ? `Xóa hẳn phiếu chi ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`
       : `Hủy phiếu chi ${phieu.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy` +
         (phieu.phieu_nhap_id ? " và số tiền sẽ trở lại thành còn nợ của phiếu nhập." : ".");
-    if (!confirm(hoi)) return;
+    if (!(await ThaoTac.xacNhan(hoi))) return;
     const r = await fetch("/phieu-chi/" + phieu.id, { method: "DELETE" });
     if (!r.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(r, "Không xóa được phiếu chi."), "loi"); return; }
     ThaoTac.thongBao(huy ? `Đã xóa phiếu chi ${phieu.ma_phieu}.` : `Đã hủy phiếu chi ${phieu.ma_phieu}.`);

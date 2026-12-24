@@ -48,6 +48,16 @@ def tinh_ton_kho(ket_noi, kho_id=None):
         dau = 1 if dong["loai"] == "da_ban" else -1
         ton[dong["san_pham_id"]] = ton.get(dong["san_pham_id"], 0) + dau * dong["so"]
 
+    # Phiếu kiểm kê đã cân bằng kho: cộng chênh lệch (thực tế - sổ sách) để tồn bằng đúng số đếm được
+    for dong in ket_noi.execute(
+        """SELECT c.san_pham_id, SUM(c.chenh_lech) AS lech
+           FROM chi_tiet_phieu_kiem_ke c JOIN phieu_kiem_ke k ON k.id = c.phieu_kiem_ke_id
+           WHERE k.trang_thai = 'da_can_bang' AND (? IS NULL OR k.kho_id = ?)
+           GROUP BY c.san_pham_id""",
+        (kho_id, kho_id),
+    ):
+        ton[dong["san_pham_id"]] = ton.get(dong["san_pham_id"], 0) + dong["lech"]
+
     # round(..., 6) bỏ sai số rất nhỏ của số thập phân
     return {san_pham_id: round(so, 6) for san_pham_id, so in ton.items()}
 

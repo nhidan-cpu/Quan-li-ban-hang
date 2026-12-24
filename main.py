@@ -12,7 +12,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -80,6 +80,18 @@ def trang_cong_no():
 @app.get("/trang/tra-hang")
 def trang_tra_hang():
     return FileResponse(THU_MUC_GIAO_DIEN / "tra_hang.html")
+
+
+# Trang kiểm kê kho ("/trang/kiem-ke")
+@app.get("/trang/kiem-ke")
+def trang_kiem_ke():
+    return FileResponse(THU_MUC_GIAO_DIEN / "kiem_ke.html")
+
+
+# Trang báo cáo ("/trang/bao-cao"): ?loai=ban-hang|nhap-hang|loi-nhuan|ton-kho|so-quy|cong-no
+@app.get("/trang/bao-cao")
+def trang_bao_cao():
+    return FileResponse(THU_MUC_GIAO_DIEN / "bao_cao.html")
 
 
 @app.get("/tai-nguyen/thao_tac.js")
@@ -1485,3 +1497,107 @@ def tra_hang_sua(phieu_id: int, du_lieu: PhieuTraHangNhap):
 def tra_hang_xoa(phieu_id: int):
     phieu, da_xoa_han = _chay_tra_hang(tra_hang.xoa_phieu, phieu_id)
     return {"da_xoa_han": da_xoa_han, "ma_phieu": phieu["ma_phieu"]}
+
+
+# ---------------------------------------------------------------------------
+# Kiểm kê kho và thẻ kho (lịch sử làm đổi tồn của một sản phẩm)
+# ---------------------------------------------------------------------------
+
+class DongKiemKeNhap(BaseModel):
+    san_pham_id: int
+    # Số lượng đếm được (đơn vị chính); để trống (null) là chưa kiểm sản phẩm này
+    ton_thuc_te: float | None = None
+
+
+class PhieuKiemKeNhap(BaseModel):
+    kho_id: int | None = None
+    cac_dong: list[DongKiemKeNhap] = []
+    ngay_gio: str = ""
+    ghi_chu: str = ""
+    # true: lưu xong cân bằng kho luôn (tồn kho đổi theo số thực tế); false: chỉ lưu nháp
+    can_bang: bool = False
+
+
+def _chay_kiem_ke(ham, *tham_so, **tu_khoa):
+    try:
+        return ham(*tham_so, **tu_khoa)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+
+
+def _cac_dong_kiem_ke(du_lieu):
+    return [{"san_pham_id": d.san_pham_id, "ton_thuc_te": d.ton_thuc_te} for d in du_lieu.cac_dong]
+
+
+# Sản phẩm của một kho kèm tồn sổ sách hiện tại, để mở phiếu kiểm kê mới: /kiem-ke/san-pham-kho?kho_id=1
+@app.get("/kiem-ke/san-pham-kho")
+def kiem_ke_san_pham_kho(kho_id: int | None = None):
+    ket_noi = mo_ket_noi()
+    try:
+        from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
+        return _chay_kiem_ke(lambda: kiem_ke.san_pham_cua_kho(ket_noi, kiem_tra_kho_nhan_hang(ket_noi, kho_id)))
+    finally:
+        ket_noi.close()
+
+
+# Thẻ kho: /the-kho?san_pham_id=1&kho_id=1&tu_ngay=2026-12-01&den_ngay=2026-12-31
+@app.get("/the-kho")
+def xem_the_kho(san_pham_id: int, kho_id: int | None = None, tu_ngay: str = "", den_ngay: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        return _chay_kiem_ke(kiem_ke.the_kho, ket_noi, san_pham_id, kho_id, tu_ngay, den_ngay)
+    finally:
+        ket_noi.close()
+
+
+# /kiem-ke?tu_khoa=kk&trang_thai=nhap|da_can_bang|da_huy
+@app.get("/kiem-ke")
+def kiem_ke_tim_kiem(tu_khoa: str = "", trang_thai: str = ""):
+    ket_noi = mo_ket_noi()
+    try:
+        ds = kiem_ke.tim_kiem(ket_noi, tu_khoa, trang_thai)
+    finally:
+        ket_noi.close()
+    return ds
+
+
+@app.get("/kiem-ke/{phieu_id}")
+def kiem_ke_xem(phieu_id: int):
+    ket_noi = mo_ket_noi()
+    try:
+        phieu = kiem_ke.doc_phieu(ket_noi, phieu_id)
+    finally:
+        ket_noi.close()
+    if phieu is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu kiểm kê.")
+    return phieu
+
+
+@app.post("/kiem-ke", status_code=201)
+def kiem_ke_them(du_lieu: PhieuKiemKeNhap):
+    return _chay_kiem_ke(kiem_ke.them_phieu, du_lieu.kho_id, _cac_dong_kiem_ke(du_lieu), du_lieu.ngay_gio, du_lieu.ghi_chu, du_lieu.can_bang)
+
+
+@app.put("/kiem-ke/{phieu_id}")
+def kiem_ke_sua(phieu_id: int, du_lieu: PhieuKiemKeNhap):
+    return _chay_kiem_ke(kiem_ke.sua_phieu, phieu_id, _cac_dong_kiem_ke(du_lieu), du_lieu.ngay_gio, du_lieu.ghi_chu, du_lieu.can_bang)
+
+
+# "Xóa": phiếu nháp hoặc đã hủy thì xóa hẳn; phiếu đã cân bằng kho thì chuyển sang Đã hủy (tồn tính lại)
+@app.delete("/kiem-ke/{phieu_id}")
+def kiem_ke_xoa(phieu_id: int):
+    phieu, da_xoa_han = _chay_kiem_ke(kiem_ke.xoa_phieu, phieu_id)
+    return {"da_xoa_han": da_xoa_han, "ma_phieu": phieu["ma_phieu"]}
+
+
+# ---------------------------------------------------------------------------
+# Báo cáo (chỉ đọc): /bao-cao/ban-hang?tu_ngay=2026-12-01&den_ngay=2026-12-31
+# loại: ban-hang, nhap-hang, loi-nhuan, ton-kho (có thể kèm kho_id), so-quy, cong-no
+# ---------------------------------------------------------------------------
+
+@app.get("/bao-cao/{loai}")
+def xem_bao_cao(loai: str, tu_ngay: str = "", den_ngay: str = "", kho_id: int | None = None):
+    try:
+        return bao_cao.tao_bao_cao(loai, tu_ngay, den_ngay, kho_id)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))

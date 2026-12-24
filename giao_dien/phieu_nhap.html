@@ -168,10 +168,16 @@
         <summary style="font-weight:650;border-bottom:2px solid #0e6655">Nhập hàng ▾</summary>
         <div class="menu-xo">
           <a href="/trang/phieu-nhap">Phiếu nhập</a>
-          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
         </div>
       </details>
-      <a href="/trang/kho">Kho</a>
+      <details class="menu-con">
+        <summary>Kho ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/kho">Danh sách kho</a>
+          <a href="/trang/kiem-ke">Kiểm kê</a>
+        </div>
+      </details>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
       <details class="menu-con">
         <summary>Thu &amp; chi ▾</summary>
@@ -191,7 +197,18 @@
         <summary>Bán hàng ▾</summary>
         <div class="menu-xo">
           <a href="/trang/phieu-ban">Phiếu bán</a>
-          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
+          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Báo cáo ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/bao-cao?loai=ban-hang">Báo cáo bán hàng</a>
+          <a href="/trang/bao-cao?loai=nhap-hang">Báo cáo nhập hàng</a>
+          <a href="/trang/bao-cao?loai=loi-nhuan">Báo cáo lợi nhuận</a>
+          <a href="/trang/bao-cao?loai=ton-kho">Báo cáo tồn kho</a>
+          <a href="/trang/bao-cao?loai=so-quy">Sổ quỹ thu chi</a>
+          <a href="/trang/bao-cao?loai=cong-no">Báo cáo công nợ</a>
         </div>
       </details>
     </nav>
@@ -1316,7 +1333,7 @@
     async function moFormXem(phieuId) {
       const phanHoi = await fetch("/phieu-nhap/" + phieuId);
       if (!phanHoi.ok) {
-        alert("Không tìm thấy phiếu này.");
+        await ThaoTac.baoLoi("Không tìm thấy phiếu này.");
         taiDanhSach();
         return;
       }
@@ -1327,7 +1344,7 @@
     // Biểu tượng Sửa: phiếu Đặt hàng mở để sửa ngay; phiếu Hoàn thành phải mở lại về Đặt hàng (tồn kho trừ lại) rồi mới sửa
     async function suaPhieu(phieu) {
       if (phieu.trang_thai === "hoan_thanh") {
-        if (!confirm(`Phiếu ${phieu.ma_phieu} đã hoàn thành. Mở lại về Đặt hàng để sửa? Tồn kho sẽ được trừ lại cho đến khi bạn hoàn thành phiếu lần nữa.`)) return;
+        if (!(await ThaoTac.xacNhan(`Phiếu ${phieu.ma_phieu} đã hoàn thành. Mở lại về Đặt hàng để sửa? Tồn kho sẽ được trừ lại cho đến khi bạn hoàn thành phiếu lần nữa.`))) return;
         const phanHoi = await fetch("/phieu-nhap/" + phieu.id + "/mo-lai", { method: "POST" });
         if (!phanHoi.ok) {
           ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không mở lại được phiếu."), "loi");
@@ -1340,7 +1357,7 @@
 
     // Biểu tượng Xóa: phiếu Hoàn thành phải mở lại trước (máy chủ cũng chặn)
     async function xoaPhieu(phieu) {
-      if (!confirm(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`)) return;
+      if (!(await ThaoTac.xacNhan(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
       const phanHoi = await fetch("/phieu-nhap/" + phieu.id, { method: "DELETE" });
       if (!phanHoi.ok) {
         ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
@@ -1446,7 +1463,7 @@
 
     // Nút Hủy phiếu: hỏi lại cho chắc, vì phiếu đã hủy không mở lại được
     async function huyPhieu() {
-      if (!confirm("Hủy phiếu này? Phiếu đã hủy không thể mở lại.")) return;
+      if (!(await ThaoTac.xacNhan("Hủy phiếu này? Phiếu đã hủy không thể mở lại."))) return;
       khoaNut(true);
       try {
         const ketQua = await guiYeuCau("/phieu-nhap/" + phieuDangMo.id + "/huy", "POST");

@@ -172,10 +172,16 @@
         <summary>Nhập hàng ▾</summary>
         <div class="menu-xo">
           <a href="/trang/phieu-nhap">Phiếu nhập</a>
-          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
         </div>
       </details>
-      <a href="/trang/kho">Kho</a>
+      <details class="menu-con">
+        <summary>Kho ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/kho">Danh sách kho</a>
+          <a href="/trang/kiem-ke">Kiểm kê</a>
+        </div>
+      </details>
       <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
       <details class="menu-con">
         <summary>Thu &amp; chi ▾</summary>
@@ -195,7 +201,18 @@
         <summary>Bán hàng ▾</summary>
         <div class="menu-xo">
           <a href="/trang/phieu-ban">Phiếu bán</a>
-          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
+          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Báo cáo ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/bao-cao?loai=ban-hang">Báo cáo bán hàng</a>
+          <a href="/trang/bao-cao?loai=nhap-hang">Báo cáo nhập hàng</a>
+          <a href="/trang/bao-cao?loai=loi-nhuan">Báo cáo lợi nhuận</a>
+          <a href="/trang/bao-cao?loai=ton-kho">Báo cáo tồn kho</a>
+          <a href="/trang/bao-cao?loai=so-quy">Sổ quỹ thu chi</a>
+          <a href="/trang/bao-cao?loai=cong-no">Báo cáo công nợ</a>
         </div>
       </details>
     </nav>
@@ -844,11 +861,11 @@
     // Xóa bảng giá tự tạo (hỏi lại cho chắc, vì không hoàn tác được)
     async function xoaBang() {
       const bangHienTai = cacBangGia.find((b) => b.id === bangDangChon);
-      if (!confirm(`Xóa bảng giá "${bangHienTai.ten_bang_gia}" cùng toàn bộ giá bên trong? Không thể hoàn tác.`)) return;
+      if (!(await ThaoTac.xacNhan(`Xóa bảng giá "${bangHienTai.ten_bang_gia}" cùng toàn bộ giá bên trong? Không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
       const phanHoi = await fetch("/bang-gia/" + bangDangChon, { method: "DELETE" });
       if (!phanHoi.ok) {
         const loi = await phanHoi.json();
-        alert(typeof loi.detail === "string" ? loi.detail : "Không xóa được bảng giá.");
+        await ThaoTac.baoLoi(typeof loi.detail === "string" ? loi.detail : "Không xóa được bảng giá.");
         return;
       }
       // Bảng vừa xóa không còn nên sẽ chọn bảng đầu tiên
@@ -978,14 +995,14 @@
     // Bớt một sản phẩm khỏi bảng giá tự tạo (hỏi lại vì giá của sản phẩm trong bảng này sẽ bị xóa)
     async function botSanPham(dong) {
       const ten = dong.sp.ten_san_pham;
-      if (!confirm(`Bớt "${ten}" khỏi bảng giá này? Mọi giá của sản phẩm trong bảng này sẽ bị xóa.`)) return;
+      if (!(await ThaoTac.xacNhan(`Bớt "${ten}" khỏi bảng giá này? Mọi giá của sản phẩm trong bảng này sẽ bị xóa.`))) return;
       const bangLucGui = bangDangChon;
       const phanHoi = await fetch(`/bang-gia/${bangLucGui}/san-pham/${dong.sp.san_pham_id}`, { method: "DELETE" });
       const ketQua = await phanHoi.json();
       // Người dùng đã chuyển sang bảng giá khác trong lúc chờ thì bỏ qua kết quả này
       if (bangLucGui !== bangDangChon) return;
       if (!phanHoi.ok) {
-        alert(typeof ketQua.detail === "string" ? ketQua.detail : "Không bớt được sản phẩm.");
+        await ThaoTac.baoLoi(typeof ketQua.detail === "string" ? ketQua.detail : "Không bớt được sản phẩm.");
         return;
       }
       // Bỏ sản phẩm khỏi dữ liệu đang xem, cập nhật số dòng lỗ rồi vẽ lại

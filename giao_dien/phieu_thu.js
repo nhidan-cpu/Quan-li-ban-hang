@@ -243,7 +243,7 @@
     const hoi = huy ? `Xóa hẳn phiếu thu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`
       : `Hủy phiếu thu ${phieu.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy` +
         (phieu.phieu_ban_id ? " và số tiền sẽ trở lại thành còn nợ của phiếu bán." : ".");
-    if (!confirm(hoi)) return;
+    if (!(await ThaoTac.xacNhan(hoi))) return;
     const r = await fetch("/phieu-thu/" + phieu.id, { method: "DELETE" });
     if (!r.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(r, "Không xóa được phiếu thu."), "loi"); return; }
     ThaoTac.thongBao(huy ? `Đã xóa phiếu thu ${phieu.ma_phieu}.` : `Đã hủy phiếu thu ${phieu.ma_phieu}.`);
