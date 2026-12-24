@@ -574,6 +574,31 @@ def tao_bang():
             DROP TABLE don_vi_chuyen_doi_cu;
         """)
 
+    # Người dùng đăng nhập, phiên đăng nhập và cài đặt hệ thống (cửa hàng, quyền của nhân viên bán hàng)
+    ket_noi.executescript("""
+        CREATE TABLE IF NOT EXISTS nguoi_dung (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ten_dang_nhap TEXT NOT NULL UNIQUE,
+            ten_hien_thi TEXT NOT NULL,
+            mat_khau_bam TEXT NOT NULL,
+            vai_tro TEXT NOT NULL CHECK (vai_tro IN ('admin', 'ke_toan', 'ban_hang', 'thu_kho')),
+            -- Nhân viên (đối tác nội bộ) tương ứng, để trống được
+            nhan_vien_id INTEGER REFERENCES doi_tac(id),
+            dang_hoat_dong INTEGER NOT NULL DEFAULT 1,
+            tao_luc TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+        -- Chỉ lưu bản băm của mã phiên, không lưu mã thật
+        CREATE TABLE IF NOT EXISTS phien_dang_nhap (
+            ma_bam TEXT PRIMARY KEY,
+            nguoi_dung_id INTEGER NOT NULL REFERENCES nguoi_dung(id) ON DELETE CASCADE,
+            het_han TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS cai_dat_he_thong (
+            khoa TEXT PRIMARY KEY,
+            gia_tri TEXT NOT NULL DEFAULT ''
+        );
+    """)
+
     # Lưu thay đổi vào file rồi đóng kết nối
     ket_noi.commit()
     ket_noi.close()

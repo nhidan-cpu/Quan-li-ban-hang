@@ -1,18 +1,18 @@
 # Nhập FastAPI, thư viện dùng để tạo phần mềm chạy trên máy chủ web
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 
 # BaseModel: khai báo hình dạng dữ liệu mà trình duyệt gửi lên (FastAPI tự kiểm tra kiểu)
 from pydantic import BaseModel
 
 # FileResponse: trả về một file (ở đây là trang HTML); Path: ghép đường dẫn file
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pathlib import Path
 
 # mo_ket_noi: mở kết nối dữ liệu; tao_bang: tạo bảng nếu chưa có
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -22,6 +22,40 @@ app = FastAPI()
 @app.on_event("startup")
 def khoi_dong_tu_sao_luu():
     sao_luu.bat_dau_tu_dong()
+
+# ---------------------------------------------------------------------------
+# Đăng nhập và phân quyền: MỌI yêu cầu đều đi qua đây trước khi tới các hàm xử lý bên dưới
+# ---------------------------------------------------------------------------
+
+TEN_COOKIE_PHIEN = "phien"
+# Các đường dẫn được vào khi chưa đăng nhập
+DUONG_DAN_MO = {"/trang/dang-nhap", "/dang-nhap", "/dang-nhap/trang-thai", "/thiet-lap-ban-dau"}
+
+
+def _la_trang(duong_dan):
+    return duong_dan == "/" or duong_dan.startswith("/trang/")
+
+
+@app.middleware("http")
+async def kiem_tra_dang_nhap_va_quyen(request: Request, call_next):
+    duong_dan = request.url.path
+    if duong_dan in DUONG_DAN_MO or duong_dan.startswith("/tai-nguyen/"):
+        return await call_next(request)
+    nguoi = nguoi_dung.tim_theo_phien(request.cookies.get(TEN_COOKIE_PHIEN))
+    if nguoi is None:
+        if _la_trang(duong_dan):
+            return RedirectResponse("/trang/dang-nhap")
+        return JSONResponse({"detail": "Bạn chưa đăng nhập hoặc phiên đã hết hạn. Vui lòng đăng nhập lại."}, status_code=401)
+    duoc_phep, ly_do = phan_quyen.kiem_tra(nguoi["vai_tro"], request.method, duong_dan, dict(request.query_params))
+    if not duoc_phep:
+        if _la_trang(duong_dan):
+            return HTMLResponse(
+                f"<!DOCTYPE html><meta charset='utf-8'><body style='font-family:system-ui;padding:40px'>"
+                f"<h2>Không có quyền truy cập</h2><p>{ly_do}</p><p><a href='/'>Về trang chủ</a></p>", status_code=403)
+        return JSONResponse({"detail": ly_do}, status_code=403)
+    request.state.nguoi_dung = nguoi
+    return await call_next(request)
+
 
 # Mỗi lần phần mềm khởi động, tạo các bảng nếu chưa có (đã có rồi thì bỏ qua)
 tao_bang()
@@ -1666,3 +1700,139 @@ def sao_luu_tai_ve(nhom: str, ten: str):
 def sao_luu_khoi_phuc(du_lieu: BanSaoLuu):
     ban_an_toan = _chay_sao_luu(sao_luu.khoi_phuc, du_lieu.nhom, du_lieu.ten)
     return {"ban_an_toan": ban_an_toan}
+
+
+# ---------------------------------------------------------------------------
+# Đăng nhập, người dùng, cài đặt hệ thống
+# ---------------------------------------------------------------------------
+
+class DangNhapNhap(BaseModel):
+    ten_dang_nhap: str
+    mat_khau: str
+
+
+class ThietLapNhap(BaseModel):
+    ten_dang_nhap: str
+    ten_hien_thi: str
+    mat_khau: str
+
+
+class NguoiDungNhap(BaseModel):
+    ten_dang_nhap: str = ""
+    ten_hien_thi: str
+    vai_tro: str
+    nhan_vien_id: int | None = None
+    dang_hoat_dong: bool = True
+    mat_khau: str = ""
+
+
+class DoiMatKhauNhap(BaseModel):
+    mat_khau_cu: str
+    mat_khau_moi: str
+
+
+def _chay_nguoi_dung(ham, *doi_so, **tu_khoa):
+    try:
+        return ham(*doi_so, **tu_khoa)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+
+
+def _dat_cookie(phan_hoi: Response, ma_phien: str):
+    phan_hoi.set_cookie(TEN_COOKIE_PHIEN, ma_phien, httponly=True, samesite="lax", path="/",
+                        max_age=nguoi_dung.SO_GIO_PHIEN * 3600)
+
+
+@app.get("/trang/dang-nhap")
+def trang_dang_nhap():
+    return FileResponse(THU_MUC_GIAO_DIEN / "dang_nhap.html")
+
+
+@app.get("/tai-nguyen/phien.js")
+def tai_nguyen_phien():
+    return FileResponse(THU_MUC_GIAO_DIEN / "phien.js", media_type="text/javascript")
+
+
+# Chưa có tài khoản nào thì trang đăng nhập hiện form tạo tài khoản Admin đầu tiên
+@app.get("/dang-nhap/trang-thai")
+def dang_nhap_trang_thai():
+    return {"can_thiet_lap": not nguoi_dung.co_nguoi_dung_nao()}
+
+
+@app.post("/thiet-lap-ban-dau", status_code=201)
+def thiet_lap_ban_dau(du_lieu: ThietLapNhap, phan_hoi: Response):
+    if nguoi_dung.co_nguoi_dung_nao():
+        raise HTTPException(status_code=400, detail="Phần mềm đã có tài khoản. Hãy đăng nhập.")
+    _chay_nguoi_dung(nguoi_dung.them, du_lieu.ten_dang_nhap, du_lieu.ten_hien_thi, du_lieu.mat_khau, "admin")
+    ma_phien, nguoi = _chay_nguoi_dung(nguoi_dung.dang_nhap, du_lieu.ten_dang_nhap, du_lieu.mat_khau)
+    _dat_cookie(phan_hoi, ma_phien)
+    return nguoi
+
+
+@app.post("/dang-nhap")
+def dang_nhap(du_lieu: DangNhapNhap, phan_hoi: Response):
+    ma_phien, nguoi = _chay_nguoi_dung(nguoi_dung.dang_nhap, du_lieu.ten_dang_nhap, du_lieu.mat_khau)
+    _dat_cookie(phan_hoi, ma_phien)
+    return nguoi
+
+
+@app.post("/dang-xuat")
+def dang_xuat(request: Request, phan_hoi: Response):
+    nguoi_dung.dang_xuat(request.cookies.get(TEN_COOKIE_PHIEN))
+    phan_hoi.delete_cookie(TEN_COOKIE_PHIEN, path="/")
+    return {"ok": True}
+
+
+# Thông tin người đang đăng nhập: vai trò, các trang được vào, và các nút bật/tắt dành cho nhân viên bán hàng
+@app.get("/nguoi-dung/toi")
+def nguoi_dung_toi(request: Request):
+    nguoi = request.state.nguoi_dung
+    cai = cai_dat.doc_tat_ca()
+    return {
+        **nguoi,
+        "cac_trang": phan_quyen.cac_trang_duoc_phep(nguoi["vai_tro"]),
+        "bao_cao": phan_quyen.BAO_CAO_DUOC_XEM.get(nguoi["vai_tro"], []),
+        "tra_hang": phan_quyen.LOAI_TRA_HANG_DUOC_VAO.get(nguoi["vai_tro"], []),
+        "quyen": phan_quyen.MUC_QUYEN.get(nguoi["vai_tro"], {}),
+        "ten_cua_hang": cai["ten_cua_hang"],
+        "nvbh_sua_gia": cai["nvbh_sua_gia"], "nvbh_chiet_khau": cai["nvbh_chiet_khau"],
+    }
+
+
+@app.put("/nguoi-dung/toi/mat-khau")
+def nguoi_dung_doi_mat_khau(du_lieu: DoiMatKhauNhap, request: Request):
+    _chay_nguoi_dung(nguoi_dung.doi_mat_khau_cua_toi, request.state.nguoi_dung["id"], du_lieu.mat_khau_cu, du_lieu.mat_khau_moi,
+                     giu_phien=nguoi_dung.ma_bam_cua(request.cookies.get(TEN_COOKIE_PHIEN)))
+    return {"ok": True}
+
+
+@app.get("/nguoi-dung")
+def nguoi_dung_danh_sach():
+    return {"nguoi_dung": nguoi_dung.danh_sach(),
+            "vai_tro": [{"ma": ma, "ten": ten} for ma, ten in phan_quyen.VAI_TRO.items()]}
+
+
+@app.post("/nguoi-dung", status_code=201)
+def nguoi_dung_them(du_lieu: NguoiDungNhap):
+    ma = _chay_nguoi_dung(nguoi_dung.them, du_lieu.ten_dang_nhap, du_lieu.ten_hien_thi, du_lieu.mat_khau, du_lieu.vai_tro, du_lieu.nhan_vien_id)
+    return {"id": ma}
+
+
+@app.put("/nguoi-dung/{nguoi_dung_id}")
+def nguoi_dung_sua(nguoi_dung_id: int, du_lieu: NguoiDungNhap, request: Request):
+    if nguoi_dung_id == request.state.nguoi_dung["id"] and (not du_lieu.dang_hoat_dong or du_lieu.vai_tro != "admin"):
+        raise HTTPException(status_code=400, detail="Bạn không thể tự khóa hoặc tự hạ quyền tài khoản đang đăng nhập.")
+    _chay_nguoi_dung(nguoi_dung.sua, nguoi_dung_id, du_lieu.ten_hien_thi, du_lieu.vai_tro, du_lieu.nhan_vien_id,
+                     du_lieu.dang_hoat_dong, du_lieu.mat_khau)
+    return {"ok": True}
+
+
+@app.get("/cai-dat")
+def cai_dat_doc():
+    return cai_dat.doc_tat_ca()
+
+
+@app.put("/cai-dat")
+def cai_dat_luu(du_lieu: dict):
+    _chay_nguoi_dung(cai_dat.luu, du_lieu)
+    return cai_dat.doc_tat_ca()

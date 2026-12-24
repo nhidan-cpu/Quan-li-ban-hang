@@ -52,9 +52,24 @@
     .canh-bao.loi { background: #f6e0dc; color: #b23a2b; }
     .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
     .trong { text-align: center; color: #5d6a64; padding: 14px; }
+    .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+    .luoi label, dialog.nguoi-dung label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
+    .luoi .rong2 { grid-column: 1 / -1; }
+    .cong-tac { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eceee9; }
+    .cong-tac:last-of-type { border-bottom: 0; }
+    .cong-tac input { width: 22px; height: 22px; accent-color: #0e6655; flex: none; }
+    .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e0f1e6; color: #1e7a3c; }
+    .nhan.khoa { background: #f6e0dc; color: #b23a2b; }
+    dialog.nguoi-dung { border: 0; border-radius: 12px; padding: 20px 22px; width: min(440px, 94vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); color: #1d2723; font-family: inherit; }
+    dialog.nguoi-dung::backdrop { background: rgba(20, 30, 26, .45); }
+    dialog.nguoi-dung h3 { margin: 0 0 6px; font-size: 17px; }
+    dialog.nguoi-dung .truong { margin-top: 12px; }
+    dialog.nguoi-dung .nut { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    dialog.nguoi-dung .loi { color: #b23a2b; font-size: 14px; min-height: 18px; margin: 10px 0 0; }
   </style>
 </head>
 <body>
+  <script src="/tai-nguyen/phien.js"></script>
   <div class="trang">
     <nav class="menu">
       <a href="/">Hàng hóa</a>
@@ -118,6 +133,48 @@
 
     <h1>Cài đặt</h1>
     <p class="thanh-loi" id="thanh-loi" role="alert"></p>
+
+    <section class="khoi">
+      <h2>Thông tin cửa hàng</h2>
+      <p class="phu">Dùng cho mẫu in phiếu sau này.</p>
+      <div class="luoi">
+        <div><label for="c-ten">Tên cửa hàng</label><input type="text" id="c-ten" maxlength="300"></div>
+        <div><label for="c-sdt">Số điện thoại</label><input type="text" id="c-sdt" maxlength="300"></div>
+        <div><label for="c-mst">Mã số thuế</label><input type="text" id="c-mst" maxlength="300"></div>
+        <div><label for="c-email">Email</label><input type="text" id="c-email" maxlength="300"></div>
+        <div class="rong2"><label for="c-dia-chi">Địa chỉ</label><input type="text" id="c-dia-chi" maxlength="300"></div>
+      </div>
+      <div class="hang"><button type="button" class="chinh" id="nut-luu-cua-hang">Lưu thông tin cửa hàng</button></div>
+    </section>
+
+    <section class="khoi">
+      <h2>Quyền của nhân viên bán hàng khi bán</h2>
+      <p class="phu">Áp dụng cho tài khoản có vai trò "Nhân viên bán hàng". Admin và Kế toán luôn được sửa giá và nhập chiết khấu.</p>
+      <label class="cong-tac"><span>Cho phép nhân viên bán hàng sửa giá khi bán</span><input type="checkbox" id="c-sua-gia"></label>
+      <label class="cong-tac"><span>Cho phép nhân viên bán hàng nhập chiết khấu hoặc giảm giá khi bán</span><input type="checkbox" id="c-chiet-khau"></label>
+    </section>
+
+    <section class="khoi">
+      <h2>Người dùng</h2>
+      <p class="phu">Có 4 vai trò: Admin (chủ), Kế toán, Nhân viên bán hàng, Thủ kho. Chỉ Admin được xóa phiếu và vào Cài đặt. Không xóa tài khoản, chỉ khóa để giữ lại lịch sử.</p>
+      <div class="hang"><button type="button" class="chinh" id="nut-them-nguoi-dung">Thêm người dùng</button></div>
+      <div class="bang-boc" style="margin-top:12px"><table>
+        <thead><tr><th>Tên đăng nhập</th><th>Tên hiển thị</th><th>Vai trò</th><th>Nhân viên liên kết</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody id="ds-nguoi-dung"></tbody>
+      </table></div>
+    </section>
+
+    <dialog class="nguoi-dung" id="hop-nguoi-dung">
+      <h3 id="hop-tieu-de">Thêm người dùng</h3>
+      <div class="truong"><label for="n-ten-dang-nhap">Tên đăng nhập (chữ thường không dấu, số, . _ -)</label><input type="text" id="n-ten-dang-nhap" autocomplete="off" autocapitalize="none"></div>
+      <div class="truong"><label for="n-ten-hien-thi">Tên hiển thị</label><input type="text" id="n-ten-hien-thi" maxlength="60"></div>
+      <div class="truong"><label for="n-vai-tro">Vai trò</label><select id="n-vai-tro"></select></div>
+      <div class="truong"><label for="n-nhan-vien">Nhân viên liên kết (không bắt buộc)</label><select id="n-nhan-vien"><option value="">Không liên kết</option></select></div>
+      <div class="truong"><label for="n-mat-khau" id="n-nhan-mat-khau">Mật khẩu (ít nhất 6 ký tự)</label><input type="password" id="n-mat-khau" autocomplete="new-password"></div>
+      <div class="truong"><label class="cong-tac" style="border:0;padding:0"><span>Đang hoạt động</span><input type="checkbox" id="n-hoat-dong" checked></label></div>
+      <p class="loi" id="n-loi" role="alert"></p>
+      <div class="nut"><button type="button" id="n-huy">Hủy</button><button type="button" class="chinh" id="n-luu">Lưu</button></div>
+    </dialog>
 
     <section class="khoi">
       <h2>Sao lưu dữ liệu</h2>
@@ -207,6 +264,69 @@
         await tai();
       } catch (loi) { baoLoi(loi.message); }
     });
+
+    // ---------------- Thông tin cửa hàng và nút bật/tắt ----------------
+    async function taiCaiDat() {
+      const c = await goi("/cai-dat", {}, "Không tải được cài đặt.");
+      $("c-ten").value = c.ten_cua_hang; $("c-sdt").value = c.so_dien_thoai; $("c-mst").value = c.ma_so_thue;
+      $("c-email").value = c.email; $("c-dia-chi").value = c.dia_chi;
+      $("c-sua-gia").checked = c.nvbh_sua_gia; $("c-chiet-khau").checked = c.nvbh_chiet_khau;
+    }
+    async function luuCaiDat(du_lieu, thongBao) {
+      try {
+        await goi("/cai-dat", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu) }, "Không lưu được.");
+        baoLoi(""); ThaoTac.thongBao(thongBao);
+      } catch (loi) { baoLoi(loi.message); await taiCaiDat().catch(() => {}); }
+    }
+    $("nut-luu-cua-hang").onclick = () => luuCaiDat({ ten_cua_hang: $("c-ten").value, so_dien_thoai: $("c-sdt").value,
+      ma_so_thue: $("c-mst").value, email: $("c-email").value, dia_chi: $("c-dia-chi").value }, "Đã lưu thông tin cửa hàng.");
+    $("c-sua-gia").onchange = () => luuCaiDat({ nvbh_sua_gia: $("c-sua-gia").checked }, "Đã lưu.");
+    $("c-chiet-khau").onchange = () => luuCaiDat({ nvbh_chiet_khau: $("c-chiet-khau").checked }, "Đã lưu.");
+
+    // ---------------- Người dùng ----------------
+    let dsNguoiDung = [], dsVaiTro = [], dangSua = null;
+    async function taiNguoiDung() {
+      const d = await goi("/nguoi-dung", {}, "Không tải được danh sách người dùng.");
+      dsNguoiDung = d.nguoi_dung; dsVaiTro = d.vai_tro;
+      $("ds-nguoi-dung").innerHTML = dsNguoiDung.map((n) => `<tr>
+        <td>${esc(n.ten_dang_nhap)}</td><td>${esc(n.ten_hien_thi)}</td><td>${esc(n.ten_vai_tro)}</td><td>${esc(n.ten_nhan_vien)}</td>
+        <td><span class="nhan ${n.dang_hoat_dong ? "" : "khoa"}">${n.dang_hoat_dong ? "Hoạt động" : "Đã khóa"}</span></td>
+        <td><div class="thao-tac"><button type="button" class="nho" data-sua-nd="${n.id}">Sửa</button></div></td></tr>`).join("");
+    }
+    async function moHopNguoiDung(nguoi) {
+      dangSua = nguoi; $("n-loi").textContent = "";
+      $("hop-tieu-de").textContent = nguoi ? "Sửa người dùng" : "Thêm người dùng";
+      $("n-ten-dang-nhap").value = nguoi ? nguoi.ten_dang_nhap : ""; $("n-ten-dang-nhap").disabled = !!nguoi;
+      $("n-ten-hien-thi").value = nguoi ? nguoi.ten_hien_thi : "";
+      $("n-vai-tro").innerHTML = dsVaiTro.map((v) => `<option value="${v.ma}">${esc(v.ten)}</option>`).join("");
+      $("n-vai-tro").value = nguoi ? nguoi.vai_tro : "ban_hang";
+      $("n-hoat-dong").checked = nguoi ? nguoi.dang_hoat_dong : true;
+      $("n-mat-khau").value = "";
+      $("n-nhan-mat-khau").textContent = nguoi ? "Đặt lại mật khẩu (để trống nếu không đổi)" : "Mật khẩu (ít nhất 6 ký tự)";
+      try {
+        const nv = await goi("/doi-tac?la_noi_bo=true&chi_dang_giao_dich=true", {}, "");
+        $("n-nhan-vien").innerHTML = '<option value="">Không liên kết</option>' + nv.map((x) => `<option value="${x.id}">${esc(x.ten_doi_tac)}</option>`).join("");
+      } catch (e) { /* không có danh sách nhân viên cũng không sao */ }
+      $("n-nhan-vien").value = nguoi && nguoi.nhan_vien_id ? String(nguoi.nhan_vien_id) : "";
+      $("hop-nguoi-dung").showModal();
+    }
+    $("nut-them-nguoi-dung").onclick = () => moHopNguoiDung(null);
+    $("ds-nguoi-dung").addEventListener("click", (e) => {
+      const nut = e.target.closest("[data-sua-nd]");
+      if (nut) moHopNguoiDung(dsNguoiDung.find((n) => String(n.id) === nut.dataset.suaNd));
+    });
+    $("n-huy").onclick = () => $("hop-nguoi-dung").close();
+    $("n-luu").onclick = async () => {
+      const du_lieu = { ten_dang_nhap: $("n-ten-dang-nhap").value, ten_hien_thi: $("n-ten-hien-thi").value, vai_tro: $("n-vai-tro").value,
+        nhan_vien_id: $("n-nhan-vien").value ? Number($("n-nhan-vien").value) : null, dang_hoat_dong: $("n-hoat-dong").checked, mat_khau: $("n-mat-khau").value };
+      try {
+        await goi(dangSua ? "/nguoi-dung/" + dangSua.id : "/nguoi-dung", { method: dangSua ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu) }, "Không lưu được người dùng.");
+        $("hop-nguoi-dung").close(); ThaoTac.thongBao("Đã lưu người dùng."); await taiNguoiDung();
+      } catch (loi) { $("n-loi").textContent = loi.message; }
+    };
+
+    Promise.all([taiCaiDat(), taiNguoiDung()]).catch((loi) => baoLoi(loi.message));
 
     tai();
   </script>

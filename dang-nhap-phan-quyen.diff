@@ -1,0 +1,1309 @@
+diff --git a/dat_lai_mat_khau.py b/dat_lai_mat_khau.py
+new file mode 100644
+index 0000000..a5e2320
+--- /dev/null
++++ b/dat_lai_mat_khau.py
+@@ -0,0 +1,20 @@
++"""Đặt lại mật khẩu một tài khoản khi quên (kể cả Admin). Chạy trên máy cài phần mềm, trong thư mục dự án:
++    python dat_lai_mat_khau.py ten_dang_nhap
++Lệnh này cũng mở khóa tài khoản và đăng xuất mọi nơi."""
++import getpass
++import sys
++
++from nghiep_vu.co_so_du_lieu import tao_bang
++from nghiep_vu import nguoi_dung
++
++if len(sys.argv) != 2:
++    sys.exit("Cách dùng: python dat_lai_mat_khau.py ten_dang_nhap")
++tao_bang()
++mat_khau = getpass.getpass("Mật khẩu mới: ")
++if mat_khau != getpass.getpass("Nhập lại mật khẩu mới: "):
++    sys.exit("Hai lần nhập không giống nhau.")
++try:
++    nguoi_dung.dat_lai_mat_khau_theo_ten(sys.argv[1], mat_khau)
++except ValueError as loi:
++    sys.exit(str(loi))
++print("Đã đặt lại mật khẩu. Đăng nhập bằng mật khẩu mới.")
+diff --git a/giao_dien/bang_gia.html b/giao_dien/bang_gia.html
+index fd6f7a1..a481ea6 100644
+--- a/giao_dien/bang_gia.html
++++ b/giao_dien/bang_gia.html
+@@ -149,6 +149,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <!-- Thanh chuyển giữa các trang -->
+     <nav class="menu">
+diff --git a/giao_dien/bao_cao.html b/giao_dien/bao_cao.html
+index b5f200e..8ae3ff3 100644
+--- a/giao_dien/bao_cao.html
++++ b/giao_dien/bao_cao.html
+@@ -85,6 +85,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+diff --git a/giao_dien/cai_dat.html b/giao_dien/cai_dat.html
+index 77664f1..3931397 100644
+--- a/giao_dien/cai_dat.html
++++ b/giao_dien/cai_dat.html
+@@ -52,9 +52,24 @@
+     .canh-bao.loi { background: #f6e0dc; color: #b23a2b; }
+     .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+     .trong { text-align: center; color: #5d6a64; padding: 14px; }
++    .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
++    .luoi label, dialog.nguoi-dung label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
++    .luoi .rong2 { grid-column: 1 / -1; }
++    .cong-tac { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eceee9; }
++    .cong-tac:last-of-type { border-bottom: 0; }
++    .cong-tac input { width: 22px; height: 22px; accent-color: #0e6655; flex: none; }
++    .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e0f1e6; color: #1e7a3c; }
++    .nhan.khoa { background: #f6e0dc; color: #b23a2b; }
++    dialog.nguoi-dung { border: 0; border-radius: 12px; padding: 20px 22px; width: min(440px, 94vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); color: #1d2723; font-family: inherit; }
++    dialog.nguoi-dung::backdrop { background: rgba(20, 30, 26, .45); }
++    dialog.nguoi-dung h3 { margin: 0 0 6px; font-size: 17px; }
++    dialog.nguoi-dung .truong { margin-top: 12px; }
++    dialog.nguoi-dung .nut { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
++    dialog.nguoi-dung .loi { color: #b23a2b; font-size: 14px; min-height: 18px; margin: 10px 0 0; }
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+@@ -119,6 +134,48 @@
+     <h1>Cài đặt</h1>
+     <p class="thanh-loi" id="thanh-loi" role="alert"></p>
+ 
++    <section class="khoi">
++      <h2>Thông tin cửa hàng</h2>
++      <p class="phu">Dùng cho mẫu in phiếu sau này.</p>
++      <div class="luoi">
++        <div><label for="c-ten">Tên cửa hàng</label><input type="text" id="c-ten" maxlength="300"></div>
++        <div><label for="c-sdt">Số điện thoại</label><input type="text" id="c-sdt" maxlength="300"></div>
++        <div><label for="c-mst">Mã số thuế</label><input type="text" id="c-mst" maxlength="300"></div>
++        <div><label for="c-email">Email</label><input type="text" id="c-email" maxlength="300"></div>
++        <div class="rong2"><label for="c-dia-chi">Địa chỉ</label><input type="text" id="c-dia-chi" maxlength="300"></div>
++      </div>
++      <div class="hang"><button type="button" class="chinh" id="nut-luu-cua-hang">Lưu thông tin cửa hàng</button></div>
++    </section>
++
++    <section class="khoi">
++      <h2>Quyền của nhân viên bán hàng khi bán</h2>
++      <p class="phu">Áp dụng cho tài khoản có vai trò "Nhân viên bán hàng". Admin và Kế toán luôn được sửa giá và nhập chiết khấu.</p>
++      <label class="cong-tac"><span>Cho phép nhân viên bán hàng sửa giá khi bán</span><input type="checkbox" id="c-sua-gia"></label>
++      <label class="cong-tac"><span>Cho phép nhân viên bán hàng nhập chiết khấu hoặc giảm giá khi bán</span><input type="checkbox" id="c-chiet-khau"></label>
++    </section>
++
++    <section class="khoi">
++      <h2>Người dùng</h2>
++      <p class="phu">Có 4 vai trò: Admin (chủ), Kế toán, Nhân viên bán hàng, Thủ kho. Chỉ Admin được xóa phiếu và vào Cài đặt. Không xóa tài khoản, chỉ khóa để giữ lại lịch sử.</p>
++      <div class="hang"><button type="button" class="chinh" id="nut-them-nguoi-dung">Thêm người dùng</button></div>
++      <div class="bang-boc" style="margin-top:12px"><table>
++        <thead><tr><th>Tên đăng nhập</th><th>Tên hiển thị</th><th>Vai trò</th><th>Nhân viên liên kết</th><th>Trạng thái</th><th></th></tr></thead>
++        <tbody id="ds-nguoi-dung"></tbody>
++      </table></div>
++    </section>
++
++    <dialog class="nguoi-dung" id="hop-nguoi-dung">
++      <h3 id="hop-tieu-de">Thêm người dùng</h3>
++      <div class="truong"><label for="n-ten-dang-nhap">Tên đăng nhập (chữ thường không dấu, số, . _ -)</label><input type="text" id="n-ten-dang-nhap" autocomplete="off" autocapitalize="none"></div>
++      <div class="truong"><label for="n-ten-hien-thi">Tên hiển thị</label><input type="text" id="n-ten-hien-thi" maxlength="60"></div>
++      <div class="truong"><label for="n-vai-tro">Vai trò</label><select id="n-vai-tro"></select></div>
++      <div class="truong"><label for="n-nhan-vien">Nhân viên liên kết (không bắt buộc)</label><select id="n-nhan-vien"><option value="">Không liên kết</option></select></div>
++      <div class="truong"><label for="n-mat-khau" id="n-nhan-mat-khau">Mật khẩu (ít nhất 6 ký tự)</label><input type="password" id="n-mat-khau" autocomplete="new-password"></div>
++      <div class="truong"><label class="cong-tac" style="border:0;padding:0"><span>Đang hoạt động</span><input type="checkbox" id="n-hoat-dong" checked></label></div>
++      <p class="loi" id="n-loi" role="alert"></p>
++      <div class="nut"><button type="button" id="n-huy">Hủy</button><button type="button" class="chinh" id="n-luu">Lưu</button></div>
++    </dialog>
++
+     <section class="khoi">
+       <h2>Sao lưu dữ liệu</h2>
+       <p class="phu" id="mo-ta">Phần mềm tự sao lưu mỗi ngày khi được mở (giữ 14 bản gần nhất) và mỗi tháng một bản (giữ 24 tháng). Bản của tháng được cập nhật mỗi ngày nên cuối tháng là dữ liệu ngày cuối cùng của tháng đó.</p>
+@@ -208,6 +265,69 @@
+       } catch (loi) { baoLoi(loi.message); }
+     });
+ 
++    // ---------------- Thông tin cửa hàng và nút bật/tắt ----------------
++    async function taiCaiDat() {
++      const c = await goi("/cai-dat", {}, "Không tải được cài đặt.");
++      $("c-ten").value = c.ten_cua_hang; $("c-sdt").value = c.so_dien_thoai; $("c-mst").value = c.ma_so_thue;
++      $("c-email").value = c.email; $("c-dia-chi").value = c.dia_chi;
++      $("c-sua-gia").checked = c.nvbh_sua_gia; $("c-chiet-khau").checked = c.nvbh_chiet_khau;
++    }
++    async function luuCaiDat(du_lieu, thongBao) {
++      try {
++        await goi("/cai-dat", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu) }, "Không lưu được.");
++        baoLoi(""); ThaoTac.thongBao(thongBao);
++      } catch (loi) { baoLoi(loi.message); await taiCaiDat().catch(() => {}); }
++    }
++    $("nut-luu-cua-hang").onclick = () => luuCaiDat({ ten_cua_hang: $("c-ten").value, so_dien_thoai: $("c-sdt").value,
++      ma_so_thue: $("c-mst").value, email: $("c-email").value, dia_chi: $("c-dia-chi").value }, "Đã lưu thông tin cửa hàng.");
++    $("c-sua-gia").onchange = () => luuCaiDat({ nvbh_sua_gia: $("c-sua-gia").checked }, "Đã lưu.");
++    $("c-chiet-khau").onchange = () => luuCaiDat({ nvbh_chiet_khau: $("c-chiet-khau").checked }, "Đã lưu.");
++
++    // ---------------- Người dùng ----------------
++    let dsNguoiDung = [], dsVaiTro = [], dangSua = null;
++    async function taiNguoiDung() {
++      const d = await goi("/nguoi-dung", {}, "Không tải được danh sách người dùng.");
++      dsNguoiDung = d.nguoi_dung; dsVaiTro = d.vai_tro;
++      $("ds-nguoi-dung").innerHTML = dsNguoiDung.map((n) => `<tr>
++        <td>${esc(n.ten_dang_nhap)}</td><td>${esc(n.ten_hien_thi)}</td><td>${esc(n.ten_vai_tro)}</td><td>${esc(n.ten_nhan_vien)}</td>
++        <td><span class="nhan ${n.dang_hoat_dong ? "" : "khoa"}">${n.dang_hoat_dong ? "Hoạt động" : "Đã khóa"}</span></td>
++        <td><div class="thao-tac"><button type="button" class="nho" data-sua-nd="${n.id}">Sửa</button></div></td></tr>`).join("");
++    }
++    async function moHopNguoiDung(nguoi) {
++      dangSua = nguoi; $("n-loi").textContent = "";
++      $("hop-tieu-de").textContent = nguoi ? "Sửa người dùng" : "Thêm người dùng";
++      $("n-ten-dang-nhap").value = nguoi ? nguoi.ten_dang_nhap : ""; $("n-ten-dang-nhap").disabled = !!nguoi;
++      $("n-ten-hien-thi").value = nguoi ? nguoi.ten_hien_thi : "";
++      $("n-vai-tro").innerHTML = dsVaiTro.map((v) => `<option value="${v.ma}">${esc(v.ten)}</option>`).join("");
++      $("n-vai-tro").value = nguoi ? nguoi.vai_tro : "ban_hang";
++      $("n-hoat-dong").checked = nguoi ? nguoi.dang_hoat_dong : true;
++      $("n-mat-khau").value = "";
++      $("n-nhan-mat-khau").textContent = nguoi ? "Đặt lại mật khẩu (để trống nếu không đổi)" : "Mật khẩu (ít nhất 6 ký tự)";
++      try {
++        const nv = await goi("/doi-tac?la_noi_bo=true&chi_dang_giao_dich=true", {}, "");
++        $("n-nhan-vien").innerHTML = '<option value="">Không liên kết</option>' + nv.map((x) => `<option value="${x.id}">${esc(x.ten_doi_tac)}</option>`).join("");
++      } catch (e) { /* không có danh sách nhân viên cũng không sao */ }
++      $("n-nhan-vien").value = nguoi && nguoi.nhan_vien_id ? String(nguoi.nhan_vien_id) : "";
++      $("hop-nguoi-dung").showModal();
++    }
++    $("nut-them-nguoi-dung").onclick = () => moHopNguoiDung(null);
++    $("ds-nguoi-dung").addEventListener("click", (e) => {
++      const nut = e.target.closest("[data-sua-nd]");
++      if (nut) moHopNguoiDung(dsNguoiDung.find((n) => String(n.id) === nut.dataset.suaNd));
++    });
++    $("n-huy").onclick = () => $("hop-nguoi-dung").close();
++    $("n-luu").onclick = async () => {
++      const du_lieu = { ten_dang_nhap: $("n-ten-dang-nhap").value, ten_hien_thi: $("n-ten-hien-thi").value, vai_tro: $("n-vai-tro").value,
++        nhan_vien_id: $("n-nhan-vien").value ? Number($("n-nhan-vien").value) : null, dang_hoat_dong: $("n-hoat-dong").checked, mat_khau: $("n-mat-khau").value };
++      try {
++        await goi(dangSua ? "/nguoi-dung/" + dangSua.id : "/nguoi-dung", { method: dangSua ? "PUT" : "POST",
++          headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu) }, "Không lưu được người dùng.");
++        $("hop-nguoi-dung").close(); ThaoTac.thongBao("Đã lưu người dùng."); await taiNguoiDung();
++      } catch (loi) { $("n-loi").textContent = loi.message; }
++    };
++
++    Promise.all([taiCaiDat(), taiNguoiDung()]).catch((loi) => baoLoi(loi.message));
++
+     tai();
+   </script>
+ </body>
+diff --git a/giao_dien/cong_no.html b/giao_dien/cong_no.html
+index 6595286..5ec0e62 100644
+--- a/giao_dien/cong_no.html
++++ b/giao_dien/cong_no.html
+@@ -93,6 +93,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+diff --git a/giao_dien/dang_nhap.html b/giao_dien/dang_nhap.html
+new file mode 100644
+index 0000000..b323d89
+--- /dev/null
++++ b/giao_dien/dang_nhap.html
+@@ -0,0 +1,65 @@
++<!DOCTYPE html>
++<html lang="vi">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>Quản lý bán hàng - Đăng nhập</title>
++  <style>
++    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; display: grid; place-items: center; min-height: 100vh; }
++    .khung { background: #fff; border: 1px solid #d6dad3; border-radius: 12px; padding: 28px 28px 24px; width: min(380px, 92vw); box-shadow: 0 6px 24px rgba(0,0,0,.06); }
++    h1 { font-size: 22px; margin: 0 0 4px; color: #0e6655; }
++    p.phu { margin: 0 0 14px; color: #5d6a64; font-size: 14px; }
++    label { display: block; font-size: 13px; color: #5d6a64; margin: 12px 0 4px; }
++    input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; }
++    button { width: 100%; margin-top: 18px; padding: 10px; border: 0; border-radius: 6px; background: #0e6655; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
++    button:disabled { opacity: .6; cursor: wait; }
++    .loi { color: #b23a2b; font-size: 14px; min-height: 18px; margin: 12px 0 0; }
++    [hidden] { display: none !important; }
++  </style>
++</head>
++<body>
++  <form class="khung" id="form" autocomplete="on">
++    <h1>Quản lý bán hàng</h1>
++    <p class="phu" id="mo-ta">Đăng nhập để tiếp tục.</p>
++    <div id="o-ten-hien-thi" hidden><label for="ten-hien-thi">Tên hiển thị của bạn</label><input id="ten-hien-thi" maxlength="60" placeholder="Ví dụ: Nguyễn Văn A"></div>
++    <label for="ten-dang-nhap">Tên đăng nhập</label>
++    <input id="ten-dang-nhap" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
++    <label for="mat-khau">Mật khẩu</label>
++    <input id="mat-khau" type="password" autocomplete="current-password">
++    <div id="o-nhap-lai" hidden><label for="nhap-lai">Nhập lại mật khẩu</label><input id="nhap-lai" type="password" autocomplete="new-password"></div>
++    <p class="loi" id="loi" role="alert"></p>
++    <button type="submit" id="nut">Đăng nhập</button>
++  </form>
++  <script>
++    const $ = (id) => document.getElementById(id);
++    let thietLap = false;
++
++    fetch("/dang-nhap/trang-thai").then((p) => p.json()).then((t) => {
++      thietLap = t.can_thiet_lap;
++      if (!thietLap) return;
++      $("mo-ta").textContent = "Lần đầu sử dụng: tạo tài khoản Admin (chủ cửa hàng). Các tài khoản khác tạo sau trong mục Cài đặt.";
++      $("o-ten-hien-thi").hidden = false; $("o-nhap-lai").hidden = false;
++      $("mat-khau").autocomplete = "new-password"; $("nut").textContent = "Tạo tài khoản và vào phần mềm";
++    });
++
++    $("form").onsubmit = async (su_kien) => {
++      su_kien.preventDefault();
++      $("loi").textContent = "";
++      if (thietLap && $("mat-khau").value !== $("nhap-lai").value) { $("loi").textContent = "Hai lần nhập mật khẩu chưa giống nhau."; return; }
++      $("nut").disabled = true;
++      try {
++        const phanHoi = await fetch(thietLap ? "/thiet-lap-ban-dau" : "/dang-nhap", {
++          method: "POST", headers: { "Content-Type": "application/json" },
++          body: JSON.stringify({ ten_dang_nhap: $("ten-dang-nhap").value, ten_hien_thi: $("ten-hien-thi").value, mat_khau: $("mat-khau").value }),
++        });
++        if (!phanHoi.ok) {
++          let loi = "Không đăng nhập được.";
++          try { const d = await phanHoi.json(); if (typeof d.detail === "string") loi = d.detail; } catch (e) { /* bỏ qua */ }
++          $("loi").textContent = loi;
++        } else { location.href = "/"; return; }
++      } catch (e) { $("loi").textContent = "Không kết nối được máy chủ."; }
++      $("nut").disabled = false;
++    };
++  </script>
++</body>
++</html>
+diff --git a/giao_dien/danh_sach_phieu.html b/giao_dien/danh_sach_phieu.html
+index 3e96413..e17d3de 100644
+--- a/giao_dien/danh_sach_phieu.html
++++ b/giao_dien/danh_sach_phieu.html
+@@ -68,6 +68,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+diff --git a/giao_dien/dinh_muc_gia.html b/giao_dien/dinh_muc_gia.html
+index 02e9353..2731373 100644
+--- a/giao_dien/dinh_muc_gia.html
++++ b/giao_dien/dinh_muc_gia.html
+@@ -101,6 +101,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <!-- Thanh chuyển giữa các trang -->
+     <nav class="menu">
+diff --git a/giao_dien/doi_tac.html b/giao_dien/doi_tac.html
+index 1db69c4..c4e269d 100644
+--- a/giao_dien/doi_tac.html
++++ b/giao_dien/doi_tac.html
+@@ -73,6 +73,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <!-- Thanh chuyển giữa các trang -->
+     <nav class="menu">
+diff --git a/giao_dien/hang_hoa.html b/giao_dien/hang_hoa.html
+index 72e5e12..a11dbe6 100644
+--- a/giao_dien/hang_hoa.html
++++ b/giao_dien/hang_hoa.html
+@@ -73,6 +73,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <!-- Thanh chuyển giữa các trang -->
+         <nav class="menu">
+diff --git a/giao_dien/kho.html b/giao_dien/kho.html
+index da619fe..b1bf1cc 100644
+--- a/giao_dien/kho.html
++++ b/giao_dien/kho.html
+@@ -79,6 +79,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <!-- Thanh chuyển giữa các trang -->
+     <nav class="menu">
+diff --git a/giao_dien/kiem_ke.html b/giao_dien/kiem_ke.html
+index d681583..c2dc653 100644
+--- a/giao_dien/kiem_ke.html
++++ b/giao_dien/kiem_ke.html
+@@ -94,6 +94,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+diff --git a/giao_dien/phien.js b/giao_dien/phien.js
+new file mode 100644
+index 0000000..87d05bd
+--- /dev/null
++++ b/giao_dien/phien.js
+@@ -0,0 +1,106 @@
++// Phiên làm việc dùng chung cho mọi trang: hết phiên thì quay về trang đăng nhập, ẩn bớt mục menu mà vai trò không dùng được,
++// hiện tên người đăng nhập kèm "Đổi mật khẩu" và "Đăng xuất". Nạp bằng: <script src="/tai-nguyen/phien.js"></script>
++(function () {
++  const fetchGoc = window.fetch.bind(window);
++  window.fetch = async function (...doiSo) {
++    const phanHoi = await fetchGoc(...doiSo);
++    if (phanHoi.status === 401 && !location.pathname.startsWith("/trang/dang-nhap")) location.href = "/trang/dang-nhap";
++    return phanHoi;
++  };
++
++  const kieu = document.createElement("style");
++  kieu.textContent = `
++    nav.menu.dang-cho { visibility: hidden; }
++    nav.menu { flex-wrap: wrap; row-gap: 6px; align-items: baseline; }
++    nav.menu a, nav.menu summary { white-space: nowrap; }
++    .nguoi-dung-menu { margin-left: auto; color: #5d6a64; display: flex; gap: 10px; align-items: baseline; white-space: nowrap; }
++    .nguoi-dung-menu b { color: #1d2723; font-weight: 600; }
++    dialog.doi-mat-khau { border: 0; border-radius: 12px; padding: 20px 22px; width: min(380px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); font-family: system-ui, "Segoe UI", sans-serif; color: #1d2723; }
++    dialog.doi-mat-khau::backdrop { background: rgba(20, 30, 26, .45); }
++    dialog.doi-mat-khau h3 { margin: 0 0 12px; }
++    dialog.doi-mat-khau label { display: block; font-size: 13px; color: #5d6a64; margin: 10px 0 4px; }
++    dialog.doi-mat-khau input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; }
++    dialog.doi-mat-khau .loi { color: #b23a2b; font-size: 14px; min-height: 18px; margin: 10px 0 0; }
++    dialog.doi-mat-khau .nut { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
++    dialog.doi-mat-khau button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
++    dialog.doi-mat-khau button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
++  `;
++  document.head.appendChild(kieu);
++
++  let giaiQuyet;
++  const sanSang = new Promise((r) => { giaiQuyet = r; });
++  window.PhienLamViec = { sanSang, nguoi: null };
++
++  function duocPhep(nguoi, href) {
++    let url;
++    try { url = new URL(href, location.origin); } catch (e) { return true; }
++    if (url.origin !== location.origin) return true;
++    const duong = url.pathname;
++    if (duong === "/") return nguoi.cac_trang.includes("/");
++    if (!nguoi.cac_trang.some((t) => t !== "/" && (duong === t || duong.startsWith(t + "/")))) return false;
++    if (duong === "/trang/bao-cao") return nguoi.bao_cao.includes(url.searchParams.get("loai") || "ban-hang");
++    if (duong === "/trang/tra-hang") return nguoi.tra_hang.includes(url.searchParams.get("loai") === "da_nhap" ? "da_nhap" : "da_ban");
++    return true;
++  }
++
++  function hopDoiMatKhau() {
++    const hop = document.createElement("dialog");
++    hop.className = "doi-mat-khau";
++    hop.innerHTML = `<h3>Đổi mật khẩu</h3>
++      <label>Mật khẩu hiện tại</label><input type="password" id="mk-cu" autocomplete="current-password">
++      <label>Mật khẩu mới (ít nhất 6 ký tự)</label><input type="password" id="mk-moi" autocomplete="new-password">
++      <label>Nhập lại mật khẩu mới</label><input type="password" id="mk-lai" autocomplete="new-password">
++      <p class="loi" id="mk-loi" role="alert"></p>
++      <div class="nut"><button type="button" id="mk-huy">Hủy</button><button type="button" class="chinh" id="mk-luu">Đổi mật khẩu</button></div>`;
++    document.body.appendChild(hop);
++    const o = (id) => hop.querySelector("#" + id);
++    o("mk-huy").onclick = () => { hop.close(); hop.remove(); };
++    o("mk-luu").onclick = async () => {
++      if (o("mk-moi").value !== o("mk-lai").value) { o("mk-loi").textContent = "Hai lần nhập mật khẩu mới chưa giống nhau."; return; }
++      const phanHoi = await fetch("/nguoi-dung/toi/mat-khau", { method: "PUT", headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ mat_khau_cu: o("mk-cu").value, mat_khau_moi: o("mk-moi").value }) });
++      if (!phanHoi.ok) {
++        let loi = "Không đổi được mật khẩu.";
++        try { const d = await phanHoi.json(); if (typeof d.detail === "string") loi = d.detail; } catch (e) { /* bỏ qua */ }
++        o("mk-loi").textContent = loi; return;
++      }
++      hop.innerHTML = '<h3>Đã đổi mật khẩu</h3><p>Các nơi khác đang đăng nhập bằng tài khoản này đã bị đăng xuất.</p>';
++      setTimeout(() => { hop.close(); hop.remove(); }, 1800);
++    };
++    hop.showModal();
++    o("mk-cu").focus();
++  }
++
++  const menu = () => document.querySelector("nav.menu");
++  const chuanBi = () => { const n = menu(); if (n) n.classList.add("dang-cho"); };
++  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", chuanBi); else chuanBi();
++
++  async function chay() {
++    if (document.readyState === "loading") await new Promise((xong) => document.addEventListener("DOMContentLoaded", xong));
++    const phanHoi = await fetchGoc("/nguoi-dung/toi");
++    if (phanHoi.status === 401) { location.href = "/trang/dang-nhap"; return; }
++    if (!phanHoi.ok) { const n = menu(); if (n) n.classList.remove("dang-cho"); return; }
++    const nguoi = await phanHoi.json();
++    window.PhienLamViec.nguoi = nguoi;
++    const n = menu();
++    if (n) {
++      n.querySelectorAll("a[href]").forEach((a) => { if (!duocPhep(nguoi, a.getAttribute("href"))) a.remove(); });
++      n.querySelectorAll("details.menu-con").forEach((d) => { if (!d.querySelector(".menu-xo a")) d.remove(); });
++      const khung = document.createElement("span");
++      khung.className = "nguoi-dung-menu";
++      khung.innerHTML = '<span><b></b> (<span class="vt"></span>)</span><a href="#" id="nut-doi-mk">Đổi mật khẩu</a><a href="#" id="nut-dang-xuat">Đăng xuất</a>';
++      khung.querySelector("b").textContent = nguoi.ten_hien_thi;
++      khung.querySelector(".vt").textContent = nguoi.ten_vai_tro;
++      n.appendChild(khung);
++      khung.querySelector("#nut-doi-mk").onclick = (e) => { e.preventDefault(); hopDoiMatKhau(); };
++      khung.querySelector("#nut-dang-xuat").onclick = async (e) => {
++        e.preventDefault();
++        await fetchGoc("/dang-xuat", { method: "POST" });
++        location.href = "/trang/dang-nhap";
++      };
++      n.classList.remove("dang-cho");
++    }
++    giaiQuyet(nguoi);
++  }
++  chay();
++})();
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index 8a04ac8..8b3e864 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -247,6 +247,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <!-- Thanh trên cùng -->
+   <header class="thanh-tren">
+     <h1>Bán lẻ</h1>
+diff --git a/giao_dien/phieu_nhap.html b/giao_dien/phieu_nhap.html
+index add1cd5..ce4489a 100644
+--- a/giao_dien/phieu_nhap.html
++++ b/giao_dien/phieu_nhap.html
+@@ -145,6 +145,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <!-- Thanh chuyển giữa các trang -->
+         <nav class="menu">
+diff --git a/giao_dien/thu_chi.html b/giao_dien/thu_chi.html
+index 9f3c409..b4daa8f 100644
+--- a/giao_dien/thu_chi.html
++++ b/giao_dien/thu_chi.html
+@@ -72,6 +72,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+diff --git a/giao_dien/tra_hang.html b/giao_dien/tra_hang.html
+index c63ae5d..fb3288f 100644
+--- a/giao_dien/tra_hang.html
++++ b/giao_dien/tra_hang.html
+@@ -104,6 +104,7 @@
+   </style>
+ </head>
+ <body>
++  <script src="/tai-nguyen/phien.js"></script>
+   <div class="trang">
+     <nav class="menu">
+       <a href="/">Hàng hóa</a>
+diff --git a/kiem_thu/kiem_thu_nguoi_dung.py b/kiem_thu/kiem_thu_nguoi_dung.py
+new file mode 100644
+index 0000000..eceac1f
+--- /dev/null
++++ b/kiem_thu/kiem_thu_nguoi_dung.py
+@@ -0,0 +1,149 @@
++"""Kiểm thử người dùng, đăng nhập, phân quyền theo vai trò và cài đặt hệ thống. Dùng file dữ liệu tạm.
++Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_nguoi_dung"""
++import tempfile
++from pathlib import Path
++
++from nghiep_vu import co_so_du_lieu
++co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
++
++from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
++from nghiep_vu import nguoi_dung, phan_quyen, cai_dat
++from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
++
++
++def kiem_tra(mo_ta, dieu_kien):
++    print(("ĐẠT   " if dieu_kien else "LỖI   ") + mo_ta)
++    assert dieu_kien, mo_ta
++
++
++def phai_bao_loi(mo_ta, ham, noi_dung_loi):
++    try:
++        ham()
++    except ValueError as loi:
++        kiem_tra(mo_ta, noi_dung_loi in str(loi))
++        return
++    kiem_tra(mo_ta, False)
++
++
++tao_bang()
++kiem_tra("Chưa có người dùng nào", not nguoi_dung.co_nguoi_dung_nao())
++
++# --- Tạo tài khoản ---
++phai_bao_loi("Mật khẩu quá ngắn bị từ chối", lambda: nguoi_dung.them("chu", "Chủ", "123", "admin"), "ít nhất 6")
++phai_bao_loi("Tên đăng nhập có dấu bị từ chối", lambda: nguoi_dung.them("Chủ", "Chủ", "matkhau1", "admin"), "Tên đăng nhập")
++phai_bao_loi("Vai trò lạ bị từ chối", lambda: nguoi_dung.them("chu", "Chủ", "matkhau1", "quan_tri"), "Vai trò")
++id_admin = nguoi_dung.them("Chu", "Chủ cửa hàng", "matkhau1", "admin")
++kiem_tra("Tên đăng nhập tự đổi về chữ thường", nguoi_dung.danh_sach()[0]["ten_dang_nhap"] == "chu")
++phai_bao_loi("Tên đăng nhập trùng bị từ chối", lambda: nguoi_dung.them("chu", "Khác", "matkhau1", "ke_toan"), "đã có")
++id_kt = nguoi_dung.them("ketoan", "Kế toán A", "matkhau2", "ke_toan")
++id_bh = nguoi_dung.them("banhang", "Bán hàng B", "matkhau3", "ban_hang")
++id_tk = nguoi_dung.them("thukho", "Thủ kho C", "matkhau4", "thu_kho")
++kiem_tra("Đã có người dùng", nguoi_dung.co_nguoi_dung_nao())
++
++ket_noi = mo_ket_noi()
++mk = ket_noi.execute("SELECT mat_khau_bam FROM nguoi_dung WHERE id = ?", (id_admin,)).fetchone()[0]
++ket_noi.close()
++kiem_tra("Mật khẩu lưu dạng băm, không lưu chữ thật", "matkhau1" not in mk and mk.startswith("pbkdf2$"))
++
++# --- Nhân viên liên kết ---
++nv_id = luu_doi_tac_moi(DoiTac(ten_doi_tac="Nhân viên X", la_noi_bo=True, tab="nhan_vien"))
++nguoi_dung.sua(id_bh, "Bán hàng B", "ban_hang", nv_id, True)
++kiem_tra("Liên kết được với nhân viên", [n for n in nguoi_dung.danh_sach() if n["id"] == id_bh][0]["ten_nhan_vien"] == "Nhân viên X")
++phai_bao_loi("Liên kết nhân viên không tồn tại bị từ chối", lambda: nguoi_dung.sua(id_bh, "Bán hàng B", "ban_hang", 9999, True), "không tồn tại")
++
++# --- Đăng nhập, phiên ---
++phai_bao_loi("Sai mật khẩu", lambda: nguoi_dung.dang_nhap("chu", "sai"), "chưa đúng")
++phai_bao_loi("Tài khoản không tồn tại báo cùng một câu", lambda: nguoi_dung.dang_nhap("khong_co", "matkhau1"), "chưa đúng")
++ma, nguoi = nguoi_dung.dang_nhap("CHU", "matkhau1")
++kiem_tra("Đăng nhập đúng (không phân biệt hoa thường tên đăng nhập)", nguoi["vai_tro"] == "admin")
++kiem_tra("Mã phiên tìm lại được người dùng", nguoi_dung.tim_theo_phien(ma)["ten_dang_nhap"] == "chu")
++kiem_tra("Mã phiên lạ hoặc trống: không phải người dùng nào", nguoi_dung.tim_theo_phien("abc") is None and nguoi_dung.tim_theo_phien("") is None)
++ket_noi = mo_ket_noi()
++luu = ket_noi.execute("SELECT ma_bam FROM phien_dang_nhap").fetchall()
++ket_noi.close()
++kiem_tra("Cơ sở dữ liệu không lưu mã phiên thật", all(d["ma_bam"] != ma for d in luu))
++nguoi_dung.dang_xuat(ma)
++kiem_tra("Đăng xuất xong mã phiên hết hiệu lực", nguoi_dung.tim_theo_phien(ma) is None)
++
++# Khóa tạm khi sai nhiều lần
++for _ in range(nguoi_dung.SO_LAN_SAI_TOI_DA):
++    try:
++        nguoi_dung.dang_nhap("ketoan", "sai")
++    except ValueError:
++        pass
++phai_bao_loi("Sai quá nhiều lần thì bị khóa tạm (kể cả khi nhập đúng)", lambda: nguoi_dung.dang_nhap("ketoan", "matkhau2"), "quá nhiều lần")
++
++# --- Khóa tài khoản, đổi mật khẩu ---
++ma_bh, _ = nguoi_dung.dang_nhap("banhang", "matkhau3")
++nguoi_dung.sua(id_bh, "Bán hàng B", "ban_hang", None, False)
++kiem_tra("Khóa tài khoản thì phiên đang dùng bị hủy", nguoi_dung.tim_theo_phien(ma_bh) is None)
++phai_bao_loi("Tài khoản bị khóa không đăng nhập được", lambda: nguoi_dung.dang_nhap("banhang", "matkhau3"), "chưa đúng")
++nguoi_dung.sua(id_bh, "Bán hàng B", "ban_hang", None, True, "matkhau9")
++ma_bh, _ = nguoi_dung.dang_nhap("banhang", "matkhau9")
++kiem_tra("Admin đặt lại mật khẩu xong đăng nhập được bằng mật khẩu mới", nguoi_dung.tim_theo_phien(ma_bh) is not None)
++ma_bh2, _ = nguoi_dung.dang_nhap("banhang", "matkhau9")
++phai_bao_loi("Đổi mật khẩu: mật khẩu cũ sai", lambda: nguoi_dung.doi_mat_khau_cua_toi(id_bh, "sai", "matkhau7"), "hiện tại")
++nguoi_dung.doi_mat_khau_cua_toi(id_bh, "matkhau9", "matkhau7", giu_phien=nguoi_dung.ma_bam_cua(ma_bh))
++kiem_tra("Đổi mật khẩu: giữ phiên đang dùng", nguoi_dung.tim_theo_phien(ma_bh) is not None)
++kiem_tra("Đổi mật khẩu: các nơi khác bị đăng xuất", nguoi_dung.tim_theo_phien(ma_bh2) is None)
++
++# --- Luôn còn một Admin ---
++phai_bao_loi("Không khóa được Admin cuối cùng", lambda: nguoi_dung.sua(id_admin, "Chủ", "admin", None, False), "ít nhất một Admin")
++phai_bao_loi("Không hạ quyền được Admin cuối cùng", lambda: nguoi_dung.sua(id_admin, "Chủ", "ke_toan", None, True), "ít nhất một Admin")
++nguoi_dung.sua(id_kt, "Kế toán A", "admin", None, True)
++nguoi_dung.sua(id_admin, "Chủ", "ke_toan", None, True)
++kiem_tra("Có Admin khác thì hạ quyền được", True)
++nguoi_dung.sua(id_admin, "Chủ", "admin", None, True)
++nguoi_dung.sua(id_kt, "Kế toán A", "ke_toan", None, True)
++
++# --- Đặt lại mật khẩu bằng lệnh (khi quên) ---
++nguoi_dung.dat_lai_mat_khau_theo_ten("chu", "matkhaumoi")
++nguoi_dung.dang_nhap("chu", "matkhaumoi")
++kiem_tra("Đặt lại mật khẩu bằng lệnh: đăng nhập được, kể cả khi đang bị khóa tạm", True)
++phai_bao_loi("Đặt lại cho tài khoản không có", lambda: nguoi_dung.dat_lai_mat_khau_theo_ten("khong_co", "matkhau1"), "Không có tài khoản")
++
++# --- Phân quyền theo vai trò ---
++def duoc(vai, pt, dd): return phan_quyen.kiem_tra(vai, pt, dd)[0]
++
++kiem_tra("Admin: vào được Cài đặt và xóa phiếu", duoc("admin", "GET", "/trang/cai-dat") and duoc("admin", "DELETE", "/phieu-ban/1"))
++for vai in ("ke_toan", "ban_hang", "thu_kho"):
++    kiem_tra(f"{vai}: không vào được Cài đặt, người dùng, sao lưu",
++             not duoc(vai, "GET", "/trang/cai-dat") and not duoc(vai, "GET", "/nguoi-dung") and not duoc(vai, "POST", "/sao-luu/khoi-phuc") and not duoc(vai, "PUT", "/cai-dat"))
++    kiem_tra(f"{vai}: không xóa được phiếu (chỉ Admin)", not duoc(vai, "DELETE", "/phieu-ban/1") and not duoc(vai, "DELETE", "/phieu-nhap/1"))
++    kiem_tra(f"{vai}: xem được thông tin và đổi mật khẩu của chính mình", duoc(vai, "GET", "/nguoi-dung/toi") and duoc(vai, "PUT", "/nguoi-dung/toi/mat-khau"))
++kiem_tra("Kế toán: thu chi, công nợ, báo cáo lợi nhuận", duoc("ke_toan", "POST", "/phieu-chi") and duoc("ke_toan", "GET", "/cong-no/thu") and duoc("ke_toan", "GET", "/bao-cao/loi-nhuan"))
++kiem_tra("Kế toán: chỉ xem hàng hóa và kho", duoc("ke_toan", "GET", "/hang-hoa") and not duoc("ke_toan", "POST", "/hang-hoa") and not duoc("ke_toan", "POST", "/kiem-ke"))
++kiem_tra("Nhân viên bán hàng: lập phiếu bán, phiếu thu, trả hàng", duoc("ban_hang", "POST", "/phieu-ban") and duoc("ban_hang", "POST", "/phieu-thu") and duoc("ban_hang", "POST", "/tra-hang"))
++kiem_tra("Nhân viên bán hàng: không vào phiếu nhập, phiếu chi, công nợ, báo cáo",
++         not duoc("ban_hang", "GET", "/phieu-nhap") and not duoc("ban_hang", "GET", "/phieu-chi") and not duoc("ban_hang", "GET", "/cong-no/thu")
++         and not duoc("ban_hang", "GET", "/bao-cao/loi-nhuan"))
++kiem_tra("Nhân viên bán hàng: chỉ xem hàng hóa, bảng giá, kho", duoc("ban_hang", "GET", "/hang-hoa") and duoc("ban_hang", "GET", "/bang-gia")
++         and not duoc("ban_hang", "PUT", "/hang-hoa/1") and not duoc("ban_hang", "POST", "/kho"))
++kiem_tra("Thủ kho: nhập hàng, kiểm kê, sửa hàng hóa", duoc("thu_kho", "POST", "/phieu-nhap") and duoc("thu_kho", "POST", "/kiem-ke") and duoc("thu_kho", "PUT", "/hang-hoa/1"))
++kiem_tra("Thủ kho: không vào phiếu bán, thu chi, công nợ", not duoc("thu_kho", "GET", "/phieu-ban") and not duoc("thu_kho", "GET", "/phieu-thu")
++         and not duoc("thu_kho", "GET", "/cong-no/chi") and not duoc("thu_kho", "GET", "/trang/thu-chi"))
++kiem_tra("Thủ kho: chỉ xem đối tác; chỉ báo cáo tồn kho", duoc("thu_kho", "GET", "/doi-tac") and not duoc("thu_kho", "POST", "/doi-tac")
++         and duoc("thu_kho", "GET", "/bao-cao/ton-kho") and not duoc("thu_kho", "GET", "/bao-cao/loi-nhuan"))
++kiem_tra("Trả hàng: nhân viên bán hàng chỉ vào 'đã bán', thủ kho chỉ vào 'đã nhập'",
++         phan_quyen.kiem_tra("ban_hang", "GET", "/trang/tra-hang", {"loai": "da_ban"})[0] and not phan_quyen.kiem_tra("ban_hang", "GET", "/trang/tra-hang", {"loai": "da_nhap"})[0]
++         and phan_quyen.kiem_tra("thu_kho", "GET", "/tra-hang", {"loai": "da_nhap"})[0] and not phan_quyen.kiem_tra("thu_kho", "GET", "/trang/tra-hang", {})[0]
++         and not phan_quyen.kiem_tra("thu_kho", "GET", "/tra-hang/hoa-don/da_ban/3")[0] and phan_quyen.kiem_tra("ke_toan", "GET", "/tra-hang/hoa-don/da_nhap/3")[0])
++kiem_tra("Trang báo cáo kiểm theo loại: thủ kho chỉ vào báo cáo tồn kho",
++         phan_quyen.kiem_tra("thu_kho", "GET", "/trang/bao-cao", {"loai": "ton-kho"})[0] and not phan_quyen.kiem_tra("thu_kho", "GET", "/trang/bao-cao", {"loai": "loi-nhuan"})[0]
++         and not phan_quyen.kiem_tra("thu_kho", "GET", "/trang/bao-cao", {})[0] and phan_quyen.kiem_tra("ke_toan", "GET", "/trang/bao-cao", {})[0])
++kiem_tra("Đường dẫn gần giống không bị nhầm (/khoa không phải /kho)", phan_quyen.nhom_cua("/khoa") is None and phan_quyen.nhom_cua("/kho/3/san-pham") == "kho")
++kiem_tra("Vai trò lạ không có quyền gì", not duoc("lạ", "GET", "/hang-hoa"))
++trang = phan_quyen.cac_trang_duoc_phep("ban_hang")
++kiem_tra("Danh sách trang của nhân viên bán hàng", "/trang/phieu-ban" in trang and "/trang/phieu-nhap" not in trang and "/trang/cai-dat" not in trang and "/" in trang)
++
++# --- Cài đặt hệ thống ---
++c = cai_dat.doc_tat_ca()
++kiem_tra("Mặc định: hai nút bật/tắt của nhân viên bán hàng đều tắt", c["nvbh_sua_gia"] is False and c["nvbh_chiet_khau"] is False and c["ten_cua_hang"] == "")
++cai_dat.luu({"ten_cua_hang": "  Cửa hàng ABC ", "nvbh_sua_gia": True, "khong_co_muc_nay": "x"})
++c = cai_dat.doc_tat_ca()
++kiem_tra("Lưu và đọc lại (cắt khoảng trắng, bỏ mục lạ)", c["ten_cua_hang"] == "Cửa hàng ABC" and c["nvbh_sua_gia"] is True and c["nvbh_chiet_khau"] is False and "khong_co_muc_nay" not in c)
++cai_dat.luu({"nvbh_sua_gia": False})
++kiem_tra("Tắt lại được; không làm mất mục khác", cai_dat.doc_tat_ca()["nvbh_sua_gia"] is False and cai_dat.doc_tat_ca()["ten_cua_hang"] == "Cửa hàng ABC")
++phai_bao_loi("Nội dung quá dài bị từ chối", lambda: cai_dat.luu({"dia_chi": "x" * 301}), "quá dài")
++
++print("\nTất cả kiểm thử người dùng và phân quyền đều đạt.")
+diff --git a/main.py b/main.py
+index 98aa8e8..e9fa1f1 100644
+--- a/main.py
++++ b/main.py
+@@ -1,18 +1,18 @@
+ # Nhập FastAPI, thư viện dùng để tạo phần mềm chạy trên máy chủ web
+-from fastapi import FastAPI, HTTPException
++from fastapi import FastAPI, HTTPException, Request, Response
+ 
+ # BaseModel: khai báo hình dạng dữ liệu mà trình duyệt gửi lên (FastAPI tự kiểm tra kiểu)
+ from pydantic import BaseModel
+ 
+ # FileResponse: trả về một file (ở đây là trang HTML); Path: ghép đường dẫn file
+-from fastapi.responses import FileResponse
++from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+ from pathlib import Path
+ 
+ # mo_ket_noi: mở kết nối dữ liệu; tao_bang: tạo bảng nếu chưa có
+ from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
+ 
+ # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
+-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu
++from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat
+ 
+ # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
+ app = FastAPI()
+@@ -23,6 +23,40 @@ app = FastAPI()
+ def khoi_dong_tu_sao_luu():
+     sao_luu.bat_dau_tu_dong()
+ 
++# ---------------------------------------------------------------------------
++# Đăng nhập và phân quyền: MỌI yêu cầu đều đi qua đây trước khi tới các hàm xử lý bên dưới
++# ---------------------------------------------------------------------------
++
++TEN_COOKIE_PHIEN = "phien"
++# Các đường dẫn được vào khi chưa đăng nhập
++DUONG_DAN_MO = {"/trang/dang-nhap", "/dang-nhap", "/dang-nhap/trang-thai", "/thiet-lap-ban-dau"}
++
++
++def _la_trang(duong_dan):
++    return duong_dan == "/" or duong_dan.startswith("/trang/")
++
++
++@app.middleware("http")
++async def kiem_tra_dang_nhap_va_quyen(request: Request, call_next):
++    duong_dan = request.url.path
++    if duong_dan in DUONG_DAN_MO or duong_dan.startswith("/tai-nguyen/"):
++        return await call_next(request)
++    nguoi = nguoi_dung.tim_theo_phien(request.cookies.get(TEN_COOKIE_PHIEN))
++    if nguoi is None:
++        if _la_trang(duong_dan):
++            return RedirectResponse("/trang/dang-nhap")
++        return JSONResponse({"detail": "Bạn chưa đăng nhập hoặc phiên đã hết hạn. Vui lòng đăng nhập lại."}, status_code=401)
++    duoc_phep, ly_do = phan_quyen.kiem_tra(nguoi["vai_tro"], request.method, duong_dan, dict(request.query_params))
++    if not duoc_phep:
++        if _la_trang(duong_dan):
++            return HTMLResponse(
++                f"<!DOCTYPE html><meta charset='utf-8'><body style='font-family:system-ui;padding:40px'>"
++                f"<h2>Không có quyền truy cập</h2><p>{ly_do}</p><p><a href='/'>Về trang chủ</a></p>", status_code=403)
++        return JSONResponse({"detail": ly_do}, status_code=403)
++    request.state.nguoi_dung = nguoi
++    return await call_next(request)
++
++
+ # Mỗi lần phần mềm khởi động, tạo các bảng nếu chưa có (đã có rồi thì bỏ qua)
+ tao_bang()
+ 
+@@ -1666,3 +1700,139 @@ def sao_luu_tai_ve(nhom: str, ten: str):
+ def sao_luu_khoi_phuc(du_lieu: BanSaoLuu):
+     ban_an_toan = _chay_sao_luu(sao_luu.khoi_phuc, du_lieu.nhom, du_lieu.ten)
+     return {"ban_an_toan": ban_an_toan}
++
++
++# ---------------------------------------------------------------------------
++# Đăng nhập, người dùng, cài đặt hệ thống
++# ---------------------------------------------------------------------------
++
++class DangNhapNhap(BaseModel):
++    ten_dang_nhap: str
++    mat_khau: str
++
++
++class ThietLapNhap(BaseModel):
++    ten_dang_nhap: str
++    ten_hien_thi: str
++    mat_khau: str
++
++
++class NguoiDungNhap(BaseModel):
++    ten_dang_nhap: str = ""
++    ten_hien_thi: str
++    vai_tro: str
++    nhan_vien_id: int | None = None
++    dang_hoat_dong: bool = True
++    mat_khau: str = ""
++
++
++class DoiMatKhauNhap(BaseModel):
++    mat_khau_cu: str
++    mat_khau_moi: str
++
++
++def _chay_nguoi_dung(ham, *doi_so, **tu_khoa):
++    try:
++        return ham(*doi_so, **tu_khoa)
++    except ValueError as loi:
++        raise HTTPException(status_code=400, detail=str(loi))
++
++
++def _dat_cookie(phan_hoi: Response, ma_phien: str):
++    phan_hoi.set_cookie(TEN_COOKIE_PHIEN, ma_phien, httponly=True, samesite="lax", path="/",
++                        max_age=nguoi_dung.SO_GIO_PHIEN * 3600)
++
++
++@app.get("/trang/dang-nhap")
++def trang_dang_nhap():
++    return FileResponse(THU_MUC_GIAO_DIEN / "dang_nhap.html")
++
++
++@app.get("/tai-nguyen/phien.js")
++def tai_nguyen_phien():
++    return FileResponse(THU_MUC_GIAO_DIEN / "phien.js", media_type="text/javascript")
++
++
++# Chưa có tài khoản nào thì trang đăng nhập hiện form tạo tài khoản Admin đầu tiên
++@app.get("/dang-nhap/trang-thai")
++def dang_nhap_trang_thai():
++    return {"can_thiet_lap": not nguoi_dung.co_nguoi_dung_nao()}
++
++
++@app.post("/thiet-lap-ban-dau", status_code=201)
++def thiet_lap_ban_dau(du_lieu: ThietLapNhap, phan_hoi: Response):
++    if nguoi_dung.co_nguoi_dung_nao():
++        raise HTTPException(status_code=400, detail="Phần mềm đã có tài khoản. Hãy đăng nhập.")
++    _chay_nguoi_dung(nguoi_dung.them, du_lieu.ten_dang_nhap, du_lieu.ten_hien_thi, du_lieu.mat_khau, "admin")
++    ma_phien, nguoi = _chay_nguoi_dung(nguoi_dung.dang_nhap, du_lieu.ten_dang_nhap, du_lieu.mat_khau)
++    _dat_cookie(phan_hoi, ma_phien)
++    return nguoi
++
++
++@app.post("/dang-nhap")
++def dang_nhap(du_lieu: DangNhapNhap, phan_hoi: Response):
++    ma_phien, nguoi = _chay_nguoi_dung(nguoi_dung.dang_nhap, du_lieu.ten_dang_nhap, du_lieu.mat_khau)
++    _dat_cookie(phan_hoi, ma_phien)
++    return nguoi
++
++
++@app.post("/dang-xuat")
++def dang_xuat(request: Request, phan_hoi: Response):
++    nguoi_dung.dang_xuat(request.cookies.get(TEN_COOKIE_PHIEN))
++    phan_hoi.delete_cookie(TEN_COOKIE_PHIEN, path="/")
++    return {"ok": True}
++
++
++# Thông tin người đang đăng nhập: vai trò, các trang được vào, và các nút bật/tắt dành cho nhân viên bán hàng
++@app.get("/nguoi-dung/toi")
++def nguoi_dung_toi(request: Request):
++    nguoi = request.state.nguoi_dung
++    cai = cai_dat.doc_tat_ca()
++    return {
++        **nguoi,
++        "cac_trang": phan_quyen.cac_trang_duoc_phep(nguoi["vai_tro"]),
++        "bao_cao": phan_quyen.BAO_CAO_DUOC_XEM.get(nguoi["vai_tro"], []),
++        "tra_hang": phan_quyen.LOAI_TRA_HANG_DUOC_VAO.get(nguoi["vai_tro"], []),
++        "quyen": phan_quyen.MUC_QUYEN.get(nguoi["vai_tro"], {}),
++        "ten_cua_hang": cai["ten_cua_hang"],
++        "nvbh_sua_gia": cai["nvbh_sua_gia"], "nvbh_chiet_khau": cai["nvbh_chiet_khau"],
++    }
++
++
++@app.put("/nguoi-dung/toi/mat-khau")
++def nguoi_dung_doi_mat_khau(du_lieu: DoiMatKhauNhap, request: Request):
++    _chay_nguoi_dung(nguoi_dung.doi_mat_khau_cua_toi, request.state.nguoi_dung["id"], du_lieu.mat_khau_cu, du_lieu.mat_khau_moi,
++                     giu_phien=nguoi_dung.ma_bam_cua(request.cookies.get(TEN_COOKIE_PHIEN)))
++    return {"ok": True}
++
++
++@app.get("/nguoi-dung")
++def nguoi_dung_danh_sach():
++    return {"nguoi_dung": nguoi_dung.danh_sach(),
++            "vai_tro": [{"ma": ma, "ten": ten} for ma, ten in phan_quyen.VAI_TRO.items()]}
++
++
++@app.post("/nguoi-dung", status_code=201)
++def nguoi_dung_them(du_lieu: NguoiDungNhap):
++    ma = _chay_nguoi_dung(nguoi_dung.them, du_lieu.ten_dang_nhap, du_lieu.ten_hien_thi, du_lieu.mat_khau, du_lieu.vai_tro, du_lieu.nhan_vien_id)
++    return {"id": ma}
++
++
++@app.put("/nguoi-dung/{nguoi_dung_id}")
++def nguoi_dung_sua(nguoi_dung_id: int, du_lieu: NguoiDungNhap, request: Request):
++    if nguoi_dung_id == request.state.nguoi_dung["id"] and (not du_lieu.dang_hoat_dong or du_lieu.vai_tro != "admin"):
++        raise HTTPException(status_code=400, detail="Bạn không thể tự khóa hoặc tự hạ quyền tài khoản đang đăng nhập.")
++    _chay_nguoi_dung(nguoi_dung.sua, nguoi_dung_id, du_lieu.ten_hien_thi, du_lieu.vai_tro, du_lieu.nhan_vien_id,
++                     du_lieu.dang_hoat_dong, du_lieu.mat_khau)
++    return {"ok": True}
++
++
++@app.get("/cai-dat")
++def cai_dat_doc():
++    return cai_dat.doc_tat_ca()
++
++
++@app.put("/cai-dat")
++def cai_dat_luu(du_lieu: dict):
++    _chay_nguoi_dung(cai_dat.luu, du_lieu)
++    return cai_dat.doc_tat_ca()
+diff --git a/nghiep_vu/cai_dat.py b/nghiep_vu/cai_dat.py
+new file mode 100644
+index 0000000..35d679b
+--- /dev/null
++++ b/nghiep_vu/cai_dat.py
+@@ -0,0 +1,48 @@
++# Cài đặt hệ thống: thông tin cửa hàng và các nút bật/tắt. Lưu trong bảng cai_dat_he_thong (khóa -> giá trị chữ).
++from nghiep_vu.co_so_du_lieu import mo_ket_noi
++
++# Khóa -> (kiểu, giá trị mặc định)
++CAC_MUC = {
++    "ten_cua_hang": ("chu", ""),
++    "dia_chi": ("chu", ""),
++    "so_dien_thoai": ("chu", ""),
++    "ma_so_thue": ("chu", ""),
++    "email": ("chu", ""),
++    "nvbh_sua_gia": ("bat_tat", False),        # Cho phép nhân viên bán hàng sửa giá khi bán
++    "nvbh_chiet_khau": ("bat_tat", False),     # Cho phép nhân viên bán hàng nhập chiết khấu / giảm giá khi bán
++}
++
++
++def doc_tat_ca():
++    ket_noi = mo_ket_noi()
++    luu = {d["khoa"]: d["gia_tri"] for d in ket_noi.execute("SELECT khoa, gia_tri FROM cai_dat_he_thong")}
++    ket_noi.close()
++    ket_qua = {}
++    for khoa, (kieu, mac_dinh) in CAC_MUC.items():
++        if khoa not in luu:
++            ket_qua[khoa] = mac_dinh
++        else:
++            ket_qua[khoa] = (luu[khoa] == "1") if kieu == "bat_tat" else luu[khoa]
++    return ket_qua
++
++
++def luu(du_lieu):
++    """Lưu các mục có trong du_lieu (mục lạ bị bỏ qua)."""
++    ket_noi = mo_ket_noi()
++    try:
++        for khoa, gia_tri in du_lieu.items():
++            if khoa not in CAC_MUC:
++                continue
++            kieu = CAC_MUC[khoa][0]
++            if kieu == "bat_tat":
++                chu = "1" if gia_tri in (True, 1, "1", "true") else "0"
++            else:
++                chu = str(gia_tri or "").strip()
++                if len(chu) > 300:
++                    raise ValueError("Nội dung quá dài (tối đa 300 ký tự).")
++            ket_noi.execute(
++                "INSERT INTO cai_dat_he_thong (khoa, gia_tri) VALUES (?, ?) ON CONFLICT(khoa) DO UPDATE SET gia_tri = excluded.gia_tri",
++                (khoa, chu))
++        ket_noi.commit()
++    finally:
++        ket_noi.close()
+diff --git a/nghiep_vu/co_so_du_lieu.py b/nghiep_vu/co_so_du_lieu.py
+index 5fd1b3f..555b323 100644
+--- a/nghiep_vu/co_so_du_lieu.py
++++ b/nghiep_vu/co_so_du_lieu.py
+@@ -574,6 +574,31 @@ def tao_bang():
+             DROP TABLE don_vi_chuyen_doi_cu;
+         """)
+ 
++    # Người dùng đăng nhập, phiên đăng nhập và cài đặt hệ thống (cửa hàng, quyền của nhân viên bán hàng)
++    ket_noi.executescript("""
++        CREATE TABLE IF NOT EXISTS nguoi_dung (
++            id INTEGER PRIMARY KEY AUTOINCREMENT,
++            ten_dang_nhap TEXT NOT NULL UNIQUE,
++            ten_hien_thi TEXT NOT NULL,
++            mat_khau_bam TEXT NOT NULL,
++            vai_tro TEXT NOT NULL CHECK (vai_tro IN ('admin', 'ke_toan', 'ban_hang', 'thu_kho')),
++            -- Nhân viên (đối tác nội bộ) tương ứng, để trống được
++            nhan_vien_id INTEGER REFERENCES doi_tac(id),
++            dang_hoat_dong INTEGER NOT NULL DEFAULT 1,
++            tao_luc TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
++        );
++        -- Chỉ lưu bản băm của mã phiên, không lưu mã thật
++        CREATE TABLE IF NOT EXISTS phien_dang_nhap (
++            ma_bam TEXT PRIMARY KEY,
++            nguoi_dung_id INTEGER NOT NULL REFERENCES nguoi_dung(id) ON DELETE CASCADE,
++            het_han TEXT NOT NULL
++        );
++        CREATE TABLE IF NOT EXISTS cai_dat_he_thong (
++            khoa TEXT PRIMARY KEY,
++            gia_tri TEXT NOT NULL DEFAULT ''
++        );
++    """)
++
+     # Lưu thay đổi vào file rồi đóng kết nối
+     ket_noi.commit()
+     ket_noi.close()
+\ No newline at end of file
+diff --git a/nghiep_vu/nguoi_dung.py b/nghiep_vu/nguoi_dung.py
+new file mode 100644
+index 0000000..d2f66c8
+--- /dev/null
++++ b/nghiep_vu/nguoi_dung.py
+@@ -0,0 +1,218 @@
++# Người dùng đăng nhập: tạo tài khoản, mật khẩu (lưu dạng băm), phiên đăng nhập.
++import hashlib
++import hmac
++import re
++import secrets
++import time
++from datetime import datetime, timedelta
++
++from nghiep_vu.co_so_du_lieu import mo_ket_noi
++from nghiep_vu.phan_quyen import VAI_TRO
++
++SO_GIO_PHIEN = 12             # đăng nhập hết hạn sau 12 giờ
++SO_LAN_SAI_TOI_DA = 5         # sai mật khẩu quá số lần này thì khóa tạm
++THOI_GIAN_KHOA_GIAY = 300     # khóa tạm 5 phút
++DO_DAI_MAT_KHAU_TOI_THIEU = 6
++_MAU_TEN_DANG_NHAP = re.compile(r"^[a-z0-9._-]{3,30}$")
++_dang_sai = {}                # tên đăng nhập -> (số lần sai, lúc bắt đầu đếm); chỉ giữ trong bộ nhớ
++
++
++def bam_mat_khau(mat_khau, muoi=None):
++    muoi = muoi or secrets.token_hex(16)
++    ket_qua = hashlib.pbkdf2_hmac("sha256", mat_khau.encode("utf-8"), bytes.fromhex(muoi), 200_000)
++    return f"pbkdf2${muoi}${ket_qua.hex()}"
++
++
++def dung_mat_khau(mat_khau, da_bam):
++    try:
++        _, muoi, _ = da_bam.split("$")
++    except ValueError:
++        return False
++    return hmac.compare_digest(bam_mat_khau(mat_khau, muoi), da_bam)
++
++
++def _kiem_tra_mat_khau_moi(mat_khau):
++    if len(mat_khau or "") < DO_DAI_MAT_KHAU_TOI_THIEU:
++        raise ValueError(f"Mật khẩu cần ít nhất {DO_DAI_MAT_KHAU_TOI_THIEU} ký tự.")
++
++
++def _dong_sang_dict(dong):
++    return {
++        "id": dong["id"], "ten_dang_nhap": dong["ten_dang_nhap"], "ten_hien_thi": dong["ten_hien_thi"],
++        "vai_tro": dong["vai_tro"], "ten_vai_tro": VAI_TRO.get(dong["vai_tro"], dong["vai_tro"]),
++        "nhan_vien_id": dong["nhan_vien_id"], "dang_hoat_dong": bool(dong["dang_hoat_dong"]),
++    }
++
++
++def co_nguoi_dung_nao():
++    ket_noi = mo_ket_noi()
++    n = ket_noi.execute("SELECT COUNT(*) FROM nguoi_dung").fetchone()[0]
++    ket_noi.close()
++    return n > 0
++
++
++def danh_sach():
++    ket_noi = mo_ket_noi()
++    cac_dong = ket_noi.execute(
++        "SELECT n.*, d.ten_doi_tac AS ten_nhan_vien FROM nguoi_dung n LEFT JOIN doi_tac d ON d.id = n.nhan_vien_id ORDER BY n.id").fetchall()
++    ket_noi.close()
++    ket_qua = []
++    for dong in cac_dong:
++        muc = _dong_sang_dict(dong)
++        muc["ten_nhan_vien"] = dong["ten_nhan_vien"] or ""
++        ket_qua.append(muc)
++    return ket_qua
++
++
++def _so_admin_hoat_dong(ket_noi, tru_id=None):
++    return ket_noi.execute(
++        "SELECT COUNT(*) FROM nguoi_dung WHERE vai_tro = 'admin' AND dang_hoat_dong = 1 AND id != ?", (tru_id or 0,)).fetchone()[0]
++
++
++def _kiem_tra_chung(ten_hien_thi, vai_tro, nhan_vien_id, ket_noi):
++    if not str(ten_hien_thi or "").strip():
++        raise ValueError("Chưa nhập tên hiển thị.")
++    if vai_tro not in VAI_TRO:
++        raise ValueError("Vai trò không hợp lệ.")
++    if nhan_vien_id:
++        nv = ket_noi.execute("SELECT la_noi_bo FROM doi_tac WHERE id = ?", (nhan_vien_id,)).fetchone()
++        if nv is None or not nv["la_noi_bo"]:
++            raise ValueError("Nhân viên được chọn không tồn tại.")
++
++
++def them(ten_dang_nhap, ten_hien_thi, mat_khau, vai_tro, nhan_vien_id=None):
++    ten_dang_nhap = str(ten_dang_nhap or "").strip().lower()
++    if not _MAU_TEN_DANG_NHAP.match(ten_dang_nhap):
++        raise ValueError("Tên đăng nhập gồm 3-30 ký tự: chữ thường không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.")
++    _kiem_tra_mat_khau_moi(mat_khau)
++    ket_noi = mo_ket_noi()
++    try:
++        _kiem_tra_chung(ten_hien_thi, vai_tro, nhan_vien_id, ket_noi)
++        if ket_noi.execute("SELECT 1 FROM nguoi_dung WHERE ten_dang_nhap = ?", (ten_dang_nhap,)).fetchone():
++            raise ValueError("Tên đăng nhập này đã có người dùng.")
++        con_tro = ket_noi.execute(
++            "INSERT INTO nguoi_dung (ten_dang_nhap, ten_hien_thi, mat_khau_bam, vai_tro, nhan_vien_id) VALUES (?, ?, ?, ?, ?)",
++            (ten_dang_nhap, ten_hien_thi.strip(), bam_mat_khau(mat_khau), vai_tro, nhan_vien_id or None))
++        ket_noi.commit()
++        return con_tro.lastrowid
++    finally:
++        ket_noi.close()
++
++
++def sua(nguoi_dung_id, ten_hien_thi, vai_tro, nhan_vien_id, dang_hoat_dong, mat_khau_moi=""):
++    """Sửa tài khoản. Luôn phải còn ít nhất một Admin đang hoạt động. Khóa tài khoản hoặc đổi mật khẩu thì đăng xuất người đó."""
++    ket_noi = mo_ket_noi()
++    try:
++        hien_tai = ket_noi.execute("SELECT * FROM nguoi_dung WHERE id = ?", (nguoi_dung_id,)).fetchone()
++        if hien_tai is None:
++            raise ValueError("Không tìm thấy người dùng này.")
++        _kiem_tra_chung(ten_hien_thi, vai_tro, nhan_vien_id, ket_noi)
++        con_admin = vai_tro == "admin" and dang_hoat_dong
++        if hien_tai["vai_tro"] == "admin" and hien_tai["dang_hoat_dong"] and not con_admin and _so_admin_hoat_dong(ket_noi, nguoi_dung_id) == 0:
++            raise ValueError("Phải còn ít nhất một Admin đang hoạt động.")
++        cau_lenh = "UPDATE nguoi_dung SET ten_hien_thi = ?, vai_tro = ?, nhan_vien_id = ?, dang_hoat_dong = ?"
++        tham_so = [ten_hien_thi.strip(), vai_tro, nhan_vien_id or None, 1 if dang_hoat_dong else 0]
++        if mat_khau_moi:
++            _kiem_tra_mat_khau_moi(mat_khau_moi)
++            cau_lenh += ", mat_khau_bam = ?"
++            tham_so.append(bam_mat_khau(mat_khau_moi))
++        ket_noi.execute(cau_lenh + " WHERE id = ?", tham_so + [nguoi_dung_id])
++        if mat_khau_moi or not dang_hoat_dong or vai_tro != hien_tai["vai_tro"]:
++            ket_noi.execute("DELETE FROM phien_dang_nhap WHERE nguoi_dung_id = ?", (nguoi_dung_id,))
++        ket_noi.commit()
++    finally:
++        ket_noi.close()
++
++
++def doi_mat_khau_cua_toi(nguoi_dung_id, mat_khau_cu, mat_khau_moi, giu_phien=None):
++    _kiem_tra_mat_khau_moi(mat_khau_moi)
++    ket_noi = mo_ket_noi()
++    try:
++        dong = ket_noi.execute("SELECT mat_khau_bam FROM nguoi_dung WHERE id = ?", (nguoi_dung_id,)).fetchone()
++        if dong is None or not dung_mat_khau(mat_khau_cu or "", dong["mat_khau_bam"]):
++            raise ValueError("Mật khẩu hiện tại chưa đúng.")
++        ket_noi.execute("UPDATE nguoi_dung SET mat_khau_bam = ? WHERE id = ?", (bam_mat_khau(mat_khau_moi), nguoi_dung_id))
++        # Đăng xuất các nơi khác, giữ lại phiên đang dùng
++        ket_noi.execute("DELETE FROM phien_dang_nhap WHERE nguoi_dung_id = ? AND ma_bam != ?", (nguoi_dung_id, giu_phien or ""))
++        ket_noi.commit()
++    finally:
++        ket_noi.close()
++
++
++def dat_lai_mat_khau_theo_ten(ten_dang_nhap, mat_khau_moi):
++    """Dùng cho lệnh dat_lai_mat_khau.py khi quên mật khẩu: đặt mật khẩu mới, mở khóa tài khoản, đăng xuất mọi nơi."""
++    _kiem_tra_mat_khau_moi(mat_khau_moi)
++    ket_noi = mo_ket_noi()
++    try:
++        dong = ket_noi.execute("SELECT id FROM nguoi_dung WHERE ten_dang_nhap = ?", (str(ten_dang_nhap).strip().lower(),)).fetchone()
++        if dong is None:
++            raise ValueError("Không có tài khoản này.")
++        ket_noi.execute("UPDATE nguoi_dung SET mat_khau_bam = ?, dang_hoat_dong = 1 WHERE id = ?", (bam_mat_khau(mat_khau_moi), dong["id"]))
++        ket_noi.execute("DELETE FROM phien_dang_nhap WHERE nguoi_dung_id = ?", (dong["id"],))
++        ket_noi.commit()
++    finally:
++        ket_noi.close()
++    _dang_sai.clear()
++
++
++# ---------------------------------------------------------------------------
++# Phiên đăng nhập
++# ---------------------------------------------------------------------------
++
++def _bam_ma_phien(ma):
++    return hashlib.sha256(ma.encode("utf-8")).hexdigest()
++
++
++def dang_nhap(ten_dang_nhap, mat_khau):
++    """Đúng thì trả về (mã phiên để đặt vào cookie, thông tin người dùng)."""
++    ten = str(ten_dang_nhap or "").strip().lower()
++    so_lan, tu_luc = _dang_sai.get(ten, (0, 0))
++    if so_lan >= SO_LAN_SAI_TOI_DA and time.time() - tu_luc < THOI_GIAN_KHOA_GIAY:
++        raise ValueError("Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau vài phút.")
++    if so_lan and time.time() - tu_luc >= THOI_GIAN_KHOA_GIAY:
++        so_lan = 0
++    ket_noi = mo_ket_noi()
++    try:
++        dong = ket_noi.execute("SELECT * FROM nguoi_dung WHERE ten_dang_nhap = ?", (ten,)).fetchone()
++        # Luôn băm một lần dù không có tài khoản, để thời gian trả lời không lộ tài khoản nào tồn tại
++        dung = dung_mat_khau(mat_khau or "", dong["mat_khau_bam"] if dong else bam_mat_khau("x"))
++        if dong is None or not dung or not dong["dang_hoat_dong"]:
++            _dang_sai[ten] = (so_lan + 1, tu_luc if so_lan else time.time())
++            raise ValueError("Tên đăng nhập hoặc mật khẩu chưa đúng.")
++        _dang_sai.pop(ten, None)
++        ma = secrets.token_urlsafe(32)
++        het_han = (datetime.now() + timedelta(hours=SO_GIO_PHIEN)).strftime("%Y-%m-%d %H:%M:%S")
++        ket_noi.execute("DELETE FROM phien_dang_nhap WHERE het_han < ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"),))
++        ket_noi.execute("INSERT INTO phien_dang_nhap (ma_bam, nguoi_dung_id, het_han) VALUES (?, ?, ?)", (_bam_ma_phien(ma), dong["id"], het_han))
++        ket_noi.commit()
++        return ma, _dong_sang_dict(dong)
++    finally:
++        ket_noi.close()
++
++
++def tim_theo_phien(ma):
++    """Người dùng đang đăng nhập theo mã phiên trong cookie; None nếu chưa đăng nhập, hết hạn hoặc tài khoản bị khóa."""
++    if not ma:
++        return None
++    ket_noi = mo_ket_noi()
++    try:
++        dong = ket_noi.execute(
++            """SELECT n.* FROM phien_dang_nhap p JOIN nguoi_dung n ON n.id = p.nguoi_dung_id
++               WHERE p.ma_bam = ? AND p.het_han >= ? AND n.dang_hoat_dong = 1""",
++            (_bam_ma_phien(ma), datetime.now().strftime("%Y-%m-%d %H:%M:%S"))).fetchone()
++        return _dong_sang_dict(dong) if dong else None
++    finally:
++        ket_noi.close()
++
++
++def dang_xuat(ma):
++    if not ma:
++        return
++    ket_noi = mo_ket_noi()
++    ket_noi.execute("DELETE FROM phien_dang_nhap WHERE ma_bam = ?", (_bam_ma_phien(ma),))
++    ket_noi.commit()
++    ket_noi.close()
++
++
++def ma_bam_cua(ma):
++    return _bam_ma_phien(ma or "")
+diff --git a/nghiep_vu/phan_quyen.py b/nghiep_vu/phan_quyen.py
+new file mode 100644
+index 0000000..cdf0937
+--- /dev/null
++++ b/nghiep_vu/phan_quyen.py
+@@ -0,0 +1,113 @@
++# Phân quyền theo vai trò: mỗi vai trò có mức quyền cho từng nhóm chức năng.
++# Mức quyền: 0 = không vào được, 1 = chỉ xem (GET), 2 = xem và thêm/sửa/hủy. Riêng XÓA (DELETE) chỉ Admin.
++# Bảng này được kiểm tra ở máy chủ cho mọi yêu cầu (xem main.py), menu chỉ ẩn thêm cho gọn.
++
++VAI_TRO = {
++    "admin": "Admin (chủ)",
++    "ke_toan": "Kế toán",
++    "ban_hang": "Nhân viên bán hàng",
++    "thu_kho": "Thủ kho",
++}
++
++# Nhóm chức năng -> tên hiển thị
++NHOM_CHUC_NANG = {
++    "hang_hoa": "Hàng hóa, bảng giá", "doi_tac": "Đối tác", "kho": "Kho, kiểm kê", "nhap": "Phiếu nhập",
++    "ban": "Phiếu bán", "tra_hang": "Trả hàng", "phieu_thu": "Phiếu thu", "phieu_chi": "Phiếu chi",
++    "cong_no": "Công nợ", "danh_sach": "Danh sách phiếu", "bao_cao": "Báo cáo", "cai_dat": "Cài đặt, người dùng, sao lưu",
++}
++
++MUC_QUYEN = {
++    "admin":    {k: 2 for k in NHOM_CHUC_NANG},
++    "ke_toan":  {"hang_hoa": 1, "doi_tac": 2, "kho": 1, "nhap": 2, "ban": 2, "tra_hang": 2, "phieu_thu": 2, "phieu_chi": 2,
++                 "cong_no": 2, "danh_sach": 2, "bao_cao": 1, "cai_dat": 0},
++    "ban_hang": {"hang_hoa": 1, "doi_tac": 2, "kho": 1, "nhap": 0, "ban": 2, "tra_hang": 2, "phieu_thu": 2, "phieu_chi": 0,
++                 "cong_no": 0, "danh_sach": 1, "bao_cao": 0, "cai_dat": 0},
++    "thu_kho":  {"hang_hoa": 2, "doi_tac": 1, "kho": 2, "nhap": 2, "ban": 0, "tra_hang": 2, "phieu_thu": 0, "phieu_chi": 0,
++                 "cong_no": 0, "danh_sach": 1, "bao_cao": 1, "cai_dat": 0},
++}
++
++# Báo cáo mỗi vai trò được xem (Admin và Kế toán xem được giá vốn, lợi nhuận)
++BAO_CAO_DUOC_XEM = {
++    "admin": ["ban-hang", "nhap-hang", "loi-nhuan", "ton-kho", "so-quy", "cong-no"],
++    "ke_toan": ["ban-hang", "nhap-hang", "loi-nhuan", "ton-kho", "so-quy", "cong-no"],
++    "ban_hang": [],
++    "thu_kho": ["ton-kho"],
++}
++
++# Loại phiếu trả hàng mỗi vai trò được vào: da_ban (khách trả hàng) / da_nhap (trả hàng cho nhà cung cấp)
++LOAI_TRA_HANG_DUOC_VAO = {
++    "admin": ["da_ban", "da_nhap"], "ke_toan": ["da_ban", "da_nhap"], "ban_hang": ["da_ban"], "thu_kho": ["da_nhap"],
++}
++
++# Đường dẫn -> nhóm chức năng. Khớp theo tiền tố đầy đủ ("/kho" khớp "/kho" và "/kho/3", không khớp "/khoa").
++CAC_TRANG = [
++    ("/trang/bang-gia", "hang_hoa"), ("/trang/dinh-muc-gia", "hang_hoa"), ("/trang/doi-tac", "doi_tac"),
++    ("/trang/phieu-nhap", "nhap"), ("/trang/phieu-ban", "ban"), ("/trang/tra-hang", "tra_hang"),
++    ("/trang/thu-chi", "phieu_chi"), ("/trang/cong-no", "cong_no"), ("/trang/kho", "kho"), ("/trang/kiem-ke", "kho"),
++    ("/trang/danh-sach-phieu", "danh_sach"), ("/trang/bao-cao", "bao_cao"), ("/trang/cai-dat", "cai_dat"),
++]
++CAC_API = [
++    ("/hang-hoa", "hang_hoa"), ("/bang-gia", "hang_hoa"), ("/dinh-muc-gia", "hang_hoa"), ("/gia-von", "hang_hoa"),
++    ("/doi-tac", "doi_tac"), ("/kho", "kho"), ("/kiem-ke", "kho"), ("/the-kho", "kho"), ("/ton-kho", "kho"),
++    ("/phieu-nhap", "nhap"), ("/phieu-ban", "ban"), ("/ban-hang", "ban"), ("/tra-hang", "tra_hang"),
++    ("/phieu-thu", "phieu_thu"), ("/phieu-chi", "phieu_chi"), ("/cong-no", "cong_no"), ("/danh-sach-phieu", "danh_sach"),
++    ("/bao-cao", "bao_cao"), ("/sao-luu", "cai_dat"), ("/cai-dat", "cai_dat"), ("/nguoi-dung", "cai_dat"),
++]
++
++
++def _khop(duong_dan, tien_to):
++    return duong_dan == tien_to or duong_dan.startswith(tien_to + "/")
++
++
++def nhom_cua(duong_dan):
++    """Nhóm chức năng của một đường dẫn; None nếu không thuộc nhóm nào (chỉ cần đăng nhập)."""
++    if duong_dan == "/":
++        return "hang_hoa"
++    if _khop(duong_dan, "/nguoi-dung/toi"):    # thông tin và đổi mật khẩu của chính mình: ai đăng nhập cũng dùng được
++        return None
++    for tien_to, nhom in CAC_TRANG + CAC_API:
++        if _khop(duong_dan, tien_to):
++            return nhom
++    return None
++
++
++def kiem_tra(vai_tro, phuong_thuc, duong_dan, tham_so=None):
++    """Trả về (được phép?, lý do nếu bị chặn). tham_so: các tham số sau dấu ? của đường dẫn (nếu có)."""
++    tham_so = tham_so or {}
++    nhom = nhom_cua(duong_dan)
++    if nhom is None:
++        return True, ""
++    muc = MUC_QUYEN.get(vai_tro, {}).get(nhom, 0)
++    if muc == 0:
++        return False, f"Vai trò {VAI_TRO.get(vai_tro, vai_tro)} không có quyền vào mục \"{NHOM_CHUC_NANG[nhom]}\"."
++    phuong_thuc = phuong_thuc.upper()
++    if phuong_thuc == "DELETE" and vai_tro != "admin":
++        return False, "Chỉ Admin được xóa."
++    if phuong_thuc not in ("GET", "HEAD", "OPTIONS") and muc < 2:
++        return False, f"Vai trò {VAI_TRO.get(vai_tro, vai_tro)} chỉ được xem mục \"{NHOM_CHUC_NANG[nhom]}\"."
++    if _khop(duong_dan, "/bao-cao"):
++        loai = duong_dan.split("/")[2] if duong_dan.count("/") >= 2 else ""
++        if loai and loai not in BAO_CAO_DUOC_XEM.get(vai_tro, []):
++            return False, "Bạn không có quyền xem báo cáo này."
++    if duong_dan == "/trang/bao-cao" and (tham_so.get("loai") or "ban-hang") not in BAO_CAO_DUOC_XEM.get(vai_tro, []):
++        return False, "Bạn không có quyền xem báo cáo này."
++    # Trả hàng: mỗi vai trò chỉ vào đúng loại của mình (trang, danh sách, tìm hóa đơn/sản phẩm, xem hóa đơn)
++    loai_tra_hang = None
++    if duong_dan == "/trang/tra-hang":
++        loai_tra_hang = "da_nhap" if tham_so.get("loai") == "da_nhap" else "da_ban"
++    elif duong_dan in ("/tra-hang", "/tra-hang/hoa-don", "/tra-hang/san-pham") and tham_so.get("loai"):
++        loai_tra_hang = tham_so["loai"]
++    elif duong_dan.startswith("/tra-hang/hoa-don/"):
++        loai_tra_hang = duong_dan.split("/")[3]
++    if loai_tra_hang is not None and loai_tra_hang not in LOAI_TRA_HANG_DUOC_VAO.get(vai_tro, []):
++        return False, "Bạn không có quyền với loại phiếu trả hàng này."
++    return True, ""
++
++
++def cac_trang_duoc_phep(vai_tro):
++    """Danh sách đường dẫn trang mà vai trò vào được (để menu ẩn bớt mục không dùng được)."""
++    ket_qua = ["/"] if MUC_QUYEN.get(vai_tro, {}).get("hang_hoa", 0) > 0 else []
++    for tien_to, nhom in CAC_TRANG:
++        if MUC_QUYEN.get(vai_tro, {}).get(nhom, 0) > 0:
++            ket_qua.append(tien_to)
++    return ket_qua

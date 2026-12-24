@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Đăng nhập</title>
+  <style>
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; display: grid; place-items: center; min-height: 100vh; }
+    .khung { background: #fff; border: 1px solid #d6dad3; border-radius: 12px; padding: 28px 28px 24px; width: min(380px, 92vw); box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+    h1 { font-size: 22px; margin: 0 0 4px; color: #0e6655; }
+    p.phu { margin: 0 0 14px; color: #5d6a64; font-size: 14px; }
+    label { display: block; font-size: 13px; color: #5d6a64; margin: 12px 0 4px; }
+    input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; }
+    button { width: 100%; margin-top: 18px; padding: 10px; border: 0; border-radius: 6px; background: #0e6655; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .loi { color: #b23a2b; font-size: 14px; min-height: 18px; margin: 12px 0 0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <form class="khung" id="form" autocomplete="on">
+    <h1>Quản lý bán hàng</h1>
+    <p class="phu" id="mo-ta">Đăng nhập để tiếp tục.</p>
+    <div id="o-ten-hien-thi" hidden><label for="ten-hien-thi">Tên hiển thị của bạn</label><input id="ten-hien-thi" maxlength="60" placeholder="Ví dụ: Nguyễn Văn A"></div>
+    <label for="ten-dang-nhap">Tên đăng nhập</label>
+    <input id="ten-dang-nhap" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+    <label for="mat-khau">Mật khẩu</label>
+    <input id="mat-khau" type="password" autocomplete="current-password">
+    <div id="o-nhap-lai" hidden><label for="nhap-lai">Nhập lại mật khẩu</label><input id="nhap-lai" type="password" autocomplete="new-password"></div>
+    <p class="loi" id="loi" role="alert"></p>
+    <button type="submit" id="nut">Đăng nhập</button>
+  </form>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let thietLap = false;
+
+    fetch("/dang-nhap/trang-thai").then((p) => p.json()).then((t) => {
+      thietLap = t.can_thiet_lap;
+      if (!thietLap) return;
+      $("mo-ta").textContent = "Lần đầu sử dụng: tạo tài khoản Admin (chủ cửa hàng). Các tài khoản khác tạo sau trong mục Cài đặt.";
+      $("o-ten-hien-thi").hidden = false; $("o-nhap-lai").hidden = false;
+      $("mat-khau").autocomplete = "new-password"; $("nut").textContent = "Tạo tài khoản và vào phần mềm";
+    });
+
+    $("form").onsubmit = async (su_kien) => {
+      su_kien.preventDefault();
+      $("loi").textContent = "";
+      if (thietLap && $("mat-khau").value !== $("nhap-lai").value) { $("loi").textContent = "Hai lần nhập mật khẩu chưa giống nhau."; return; }
+      $("nut").disabled = true;
+      try {
+        const phanHoi = await fetch(thietLap ? "/thiet-lap-ban-dau" : "/dang-nhap", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ten_dang_nhap: $("ten-dang-nhap").value, ten_hien_thi: $("ten-hien-thi").value, mat_khau: $("mat-khau").value }),
+        });
+        if (!phanHoi.ok) {
+          let loi = "Không đăng nhập được.";
+          try { const d = await phanHoi.json(); if (typeof d.detail === "string") loi = d.detail; } catch (e) { /* bỏ qua */ }
+          $("loi").textContent = loi;
+        } else { location.href = "/"; return; }
+      } catch (e) { $("loi").textContent = "Không kết nối được máy chủ."; }
+      $("nut").disabled = false;
+    };
+  </script>
+</body>
+</html>
