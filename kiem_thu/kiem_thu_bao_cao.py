@@ -1,4 +1,4 @@
-"""Kiểm thử báo cáo: số liệu bán hàng, nhập hàng, lợi nhuận, tồn kho, sổ quỹ, công nợ. Chạy:  python kiem_thu_bao_cao.py"""
+"""Kiểm thử báo cáo: số liệu bán hàng, nhập hàng, lợi nhuận, tồn kho, sổ quỹ, công nợ. Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_bao_cao"""
 import tempfile
 from pathlib import Path
 

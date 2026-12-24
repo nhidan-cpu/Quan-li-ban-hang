@@ -1,5 +1,5 @@
 """Kiểm thử giá vốn bình quân và gợi ý nhập gần nhất. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_gia_von.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_gia_von"""
 import tempfile
 from datetime import datetime
 from pathlib import Path

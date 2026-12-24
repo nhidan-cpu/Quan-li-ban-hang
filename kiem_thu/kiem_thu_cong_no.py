@@ -1,5 +1,5 @@
 """Kiểm thử công nợ: tính nợ theo đối tác, chia tiền theo phiếu cũ trước, làm tròn / giảm trừ, thu / trả cả đối tác.
-Chạy:  python kiem_thu_cong_no.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_cong_no"""
 import tempfile
 from pathlib import Path
 

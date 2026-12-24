@@ -1,5 +1,5 @@
 """Kiểm thử trả hàng: trả hàng đã bán (tồn tăng) và trả hàng đã nhập (tồn giảm, giá vốn tính lại), theo hóa đơn và không theo hóa đơn.
-Chạy:  python kiem_thu_tra_hang.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_tra_hang"""
 import tempfile
 from pathlib import Path
 

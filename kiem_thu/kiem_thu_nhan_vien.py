@@ -1,5 +1,5 @@
 """Kiểm thử tab Nhân viên của Đối tác (mã NVxxxx, đơn vị, chức danh) và nối dữ liệu cũ.
-Chạy:  python kiem_thu_nhan_vien.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_nhan_vien"""
 import sqlite3
 import tempfile
 from pathlib import Path

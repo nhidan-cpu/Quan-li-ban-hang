@@ -1,5 +1,5 @@
 """Kiểm thử phiếu chi và thanh toán phiếu nhập: trả một phần / nhiều lần, thanh toán ngay, chặn hủy khi đã trả.
-Chạy:  python kiem_thu_phieu_chi.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_phieu_chi"""
 import tempfile
 from pathlib import Path
 

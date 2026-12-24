@@ -1,5 +1,5 @@
 """Kiểm thử "bảng giá tính theo kho": giá vốn trong bảng giá lấy từ giá vốn bình quân của kho đã chọn.
-Dùng file dữ liệu tạm. Chạy:  python kiem_thu_bang_gia_theo_kho.py"""
+Dùng file dữ liệu tạm. Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_bang_gia_theo_kho"""
 import tempfile
 from pathlib import Path
 

@@ -1,5 +1,5 @@
 """Kiểm thử phiếu bán: đầu phiếu và loại hình. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_phieu_ban.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_phieu_ban"""
 import sqlite3
 import tempfile
 from datetime import datetime

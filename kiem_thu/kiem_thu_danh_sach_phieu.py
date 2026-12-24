@@ -1,5 +1,5 @@
 """Kiểm thử danh sách phiếu (gom phiếu nhập và phiếu bán). Dùng file dữ liệu tạm.
-Chạy:  python kiem_thu_danh_sach_phieu.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_danh_sach_phieu"""
 import tempfile
 from pathlib import Path
 

@@ -1,6 +1,6 @@
 """Kiểm thử dòng hàng của phiếu bán (giá, ảnh chụp, một sản phẩm một dòng).
 Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_dong_phieu_ban.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_dong_phieu_ban"""
 import sqlite3
 import tempfile
 from datetime import datetime

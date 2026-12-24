@@ -1,6 +1,6 @@
 """Kiểm thử bảng định mức giá (mỗi bảng có nhiều công thức theo mức số lượng).
 Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_dinh_muc_gia.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_dinh_muc_gia"""
 import sqlite3
 import tempfile
 from pathlib import Path

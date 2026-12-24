@@ -1,4 +1,4 @@
-"""Kiểm thử kiểm kê kho và thẻ kho (lịch sử làm đổi tồn). Chạy:  python kiem_thu_kiem_ke.py"""
+"""Kiểm thử kiểm kê kho và thẻ kho (lịch sử làm đổi tồn). Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_kiem_ke"""
 import tempfile
 import time
 from pathlib import Path

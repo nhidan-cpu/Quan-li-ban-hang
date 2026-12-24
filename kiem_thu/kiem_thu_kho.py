@@ -1,5 +1,5 @@
 """Kiểm thử kho (nhiều chi nhánh). Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_kho.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_kho"""
 import tempfile
 from pathlib import Path
 

@@ -6,3 +6,6 @@ __pycache__/
 
 # File dữ liệu thật của cửa hàng (không đưa lên Git; muốn sao lưu thì copy riêng)
 du_lieu/*.db
+# Cài đặt máy này và thư mục sao lưu mặc định (không đưa lên Git)
+du_lieu/cai_dat.json
+sao_luu/

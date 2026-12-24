@@ -1,5 +1,5 @@
 """Kiểm thử xóa phiếu nhập và phiếu bán: chỉ phiếu Đặt hàng hoặc Đã hủy mới xóa được.
-Chạy:  python kiem_thu_xoa_phieu.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_xoa_phieu"""
 import tempfile
 from pathlib import Path
 

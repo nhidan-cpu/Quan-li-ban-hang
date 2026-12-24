@@ -1,6 +1,6 @@
 """Kiểm thử kho của phiếu bán: phiếu bán cho người tiêu dùng (bán lẻ) chọn MỘT kho chung cho cả phiếu,
 phiếu bán sỉ chọn kho THEO TỪNG DÒNG hàng. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_kho_phieu_ban.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_kho_phieu_ban"""
 import sqlite3
 import tempfile
 from pathlib import Path

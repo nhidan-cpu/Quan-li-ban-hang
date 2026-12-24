@@ -1,5 +1,5 @@
 """Kiểm thử trừ tồn kho khi phiếu bán Hoàn thành: tồn, giá trị tồn, giá vốn bình quân.
-Chạy:  python kiem_thu_ton_kho_ban.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_ton_kho_ban"""
 import tempfile
 from datetime import datetime
 from pathlib import Path

@@ -1,6 +1,6 @@
 """Kiểm thử phiếu bán: sửa ngày giờ, trạng thái Đặt hàng/Hoàn thành, chọn bảng giá cho phiếu,
 định mức giá chỉ áp dụng cho bảng giá bán lẻ mặc định. Dùng file dữ liệu tạm.
-Chạy:  python kiem_thu_phieu_ban_bang_gia.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_phieu_ban_bang_gia"""
 import tempfile
 from pathlib import Path
 

@@ -1,6 +1,6 @@
 """Kiểm thử khối định mức trong dòng hàng của phiếu bán (gom khối, mức áp dụng, không áp dụng, giá gõ tay,
 đóng băng, làm mới). Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_khoi_dinh_muc.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_khoi_dinh_muc"""
 import sqlite3
 import tempfile
 from datetime import datetime

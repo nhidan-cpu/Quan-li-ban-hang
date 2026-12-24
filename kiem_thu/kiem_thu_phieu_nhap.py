@@ -1,5 +1,5 @@
 """Kiểm thử lưu phiếu nhập. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_phieu_nhap.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_phieu_nhap"""
 import tempfile
 from datetime import datetime
 from pathlib import Path

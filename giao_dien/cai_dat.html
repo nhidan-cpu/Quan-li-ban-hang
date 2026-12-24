@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Cài đặt</title>
+  <style>
+
+    /* Chữ và màu nền cơ bản của cả trang (giống các trang Hàng hóa, Đối tác) */
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
+    .trang { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+
+    /* Thanh chuyển giữa các trang ở đầu trang */
+    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
+    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
+    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
+    .menu-con { position: relative; }
+    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
+    .menu-con summary::-webkit-details-marker { display: none; }
+    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
+      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
+    .menu-xo a { display: block; padding: 8px 14px; }
+    .menu-xo a:hover { background: #f0f5f2; }
+
+    /* Ô nhập chữ và nút bấm dùng chung kiểu */
+    input[type=text], input[type=search], select {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
+      border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
+    }
+    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    button.nho { padding: 4px 10px; font-size: 13px; }
+    button.xoa { color: #b23a2b; }
+
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: middle; }
+    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    td.so, th.so { text-align: right; }
+    tr:last-child td { border-bottom: 0; }
+    .thanh-loi { color: #b23a2b; margin: 0 0 12px; font-size: 14px; }
+    .khoi { background: #fff; border: 1px solid #d6dad3; border-radius: 8px; padding: 16px 18px; margin-bottom: 18px; }
+    .khoi h2 { font-size: 17px; margin: 0 0 6px; }
+    .khoi h3 { font-size: 15px; margin: 18px 0 6px; }
+    .phu { font-size: 13px; color: #5d6a64; }
+    .hang { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+    .hang .rong { flex: 1 1 320px; }
+    .hang label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
+    .canh-bao { background: #fdf3d8; color: #8a6100; border-radius: 6px; padding: 8px 12px; margin-top: 10px; font-size: 14px; }
+    .canh-bao.loi { background: #f6e0dc; color: #b23a2b; }
+    .thao-tac { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+    .trong { text-align: center; color: #5d6a64; padding: 14px; }
+  </style>
+</head>
+<body>
+  <div class="trang">
+    <nav class="menu">
+      <a href="/">Hàng hóa</a>
+      <details class="menu-con">
+        <summary>Đối tác ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
+          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
+          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Nhập hàng ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/phieu-nhap">Phiếu nhập</a>
+          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Kho ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/kho">Danh sách kho</a>
+          <a href="/trang/kiem-ke">Kiểm kê</a>
+        </div>
+      </details>
+      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
+      <details class="menu-con">
+        <summary>Thu &amp; chi ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/thu-chi?tab=chi">Chi</a>
+          <a href="/trang/thu-chi?tab=thu">Thu</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Công nợ ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/cong-no?tab=thu">Phải thu</a>
+          <a href="/trang/cong-no?tab=chi">Phải chi</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Bán hàng ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/phieu-ban">Phiếu bán</a>
+          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
+        </div>
+      </details>
+      <details class="menu-con">
+        <summary>Báo cáo ▾</summary>
+        <div class="menu-xo">
+          <a href="/trang/bao-cao?loai=ban-hang">Báo cáo bán hàng</a>
+          <a href="/trang/bao-cao?loai=nhap-hang">Báo cáo nhập hàng</a>
+          <a href="/trang/bao-cao?loai=loi-nhuan">Báo cáo lợi nhuận</a>
+          <a href="/trang/bao-cao?loai=ton-kho">Báo cáo tồn kho</a>
+          <a href="/trang/bao-cao?loai=so-quy">Sổ quỹ thu chi</a>
+          <a href="/trang/bao-cao?loai=cong-no">Báo cáo công nợ</a>
+        </div>
+      </details>
+      <a href="/trang/cai-dat" class="hien-tai">Cài đặt</a>
+    </nav>
+
+    <h1>Cài đặt</h1>
+    <p class="thanh-loi" id="thanh-loi" role="alert"></p>
+
+    <section class="khoi">
+      <h2>Sao lưu dữ liệu</h2>
+      <p class="phu" id="mo-ta">Phần mềm tự sao lưu mỗi ngày khi được mở (giữ 14 bản gần nhất) và mỗi tháng một bản (giữ 24 tháng). Bản của tháng được cập nhật mỗi ngày nên cuối tháng là dữ liệu ngày cuối cùng của tháng đó.</p>
+      <div class="hang">
+        <div class="rong"><label for="o-thu-muc">Thư mục lưu các bản sao lưu</label>
+          <input type="text" id="o-thu-muc" placeholder="D:\SaoLuu\QuanLiBanHang" autocomplete="off"></div>
+        <button type="button" id="nut-luu-thu-muc">Lưu thư mục</button>
+        <button type="button" class="chinh" id="nut-sao-luu-ngay">Sao lưu ngay</button>
+      </div>
+      <p class="phu" id="lan-cuoi"></p>
+      <div id="canh-bao-loi" class="canh-bao loi" hidden></div>
+      <div id="cac-nhom"></div>
+    </section>
+  </div>
+
+  <script src="/tai-nguyen/thao_tac.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const kichThuoc = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+    const GHI_CHU_NHOM = {
+      thang: "Giữ 24 tháng gần nhất. Tự động.",
+      ngay: "Giữ 14 ngày gần nhất. Tự động.",
+      thu_cong: "Do bạn bấm \"Sao lưu ngay\". Không bao giờ tự xóa.",
+      truoc_khoi_phuc: "Tự tạo trước mỗi lần khôi phục, để quay lại nếu cần. Không bao giờ tự xóa.",
+    };
+
+    function baoLoi(noiDung) { $("thanh-loi").textContent = noiDung || ""; }
+
+    async function goi(duongDan, tuyChon, macDinh) {
+      const phanHoi = await fetch(duongDan, tuyChon);
+      if (!phanHoi.ok) throw new Error(await ThaoTac.layLoi(phanHoi, macDinh));
+      return phanHoi.json();
+    }
+
+    function ve(tt) {
+      if (document.activeElement !== $("o-thu-muc")) $("o-thu-muc").value = tt.thu_muc;
+      $("lan-cuoi").textContent = tt.lan_cuoi ? "Lần sao lưu gần nhất: " + tt.lan_cuoi : "Chưa có bản sao lưu nào.";
+      $("canh-bao-loi").hidden = !tt.loi;
+      if (tt.loi) $("canh-bao-loi").textContent = "Lần tự sao lưu gần nhất bị lỗi (" + tt.loi_luc + "): " + tt.loi + ". Kiểm tra thư mục sao lưu rồi bấm \"Sao lưu ngay\".";
+      $("cac-nhom").innerHTML = tt.cac_nhom.map((n) => `
+        <h3>${esc(n.ten_nhom)} <span class="phu">(${n.cac_ban.length} bản) - ${esc(GHI_CHU_NHOM[n.nhom] || "")}</span></h3>
+        <div class="bang-boc"><table>
+          <thead><tr><th>Tên file</th><th>Thời gian</th><th class="so">Dung lượng</th><th></th></tr></thead>
+          <tbody>${n.cac_ban.length ? n.cac_ban.map((b) => `
+            <tr><td>${esc(b.ten)}</td><td>${esc(b.thoi_gian)}</td><td class="so">${kichThuoc(b.kich_thuoc)}</td>
+              <td><div class="thao-tac">
+                <a href="/sao-luu/tai/${n.nhom}/${encodeURIComponent(b.ten)}" download><button type="button" class="nho">Tải về</button></a>
+                <button type="button" class="nho" data-khoi-phuc="${n.nhom}|${esc(b.ten)}">Khôi phục</button>
+              </div></td></tr>`).join("") : '<tr><td colspan="4" class="trong">Chưa có bản nào.</td></tr>'}</tbody>
+        </table></div>`).join("");
+    }
+
+    async function tai() {
+      try { ve(await goi("/sao-luu", {}, "Không tải được thông tin sao lưu.")); baoLoi(""); }
+      catch (loi) { baoLoi(loi.message); }
+    }
+
+    $("nut-luu-thu-muc").onclick = async () => {
+      try {
+        ve(await goi("/sao-luu/cai-dat", { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ thu_muc: $("o-thu-muc").value }) }, "Không lưu được thư mục."));
+        baoLoi(""); ThaoTac.thongBao("Đã lưu thư mục sao lưu. Các bản mới sẽ nằm ở đây; các bản cũ vẫn ở thư mục trước.");
+      } catch (loi) { baoLoi(loi.message); }
+    };
+
+    $("nut-sao-luu-ngay").onclick = async () => {
+      $("nut-sao-luu-ngay").disabled = true;
+      try {
+        const kq = await goi("/sao-luu", { method: "POST" }, "Không sao lưu được.");
+        baoLoi(""); ThaoTac.thongBao("Đã sao lưu: " + kq.ten);
+        await tai();
+      } catch (loi) { baoLoi(loi.message); }
+      $("nut-sao-luu-ngay").disabled = false;
+    };
+
+    $("cac-nhom").addEventListener("click", async (su_kien) => {
+      const nut = su_kien.target.closest("[data-khoi-phuc]");
+      if (!nut) return;
+      const [nhom, ten] = nut.dataset.khoiPhuc.split("|");
+      if (!(await ThaoTac.xacNhan("Khôi phục dữ liệu về bản " + ten + "? Toàn bộ dữ liệu hiện tại sẽ được thay bằng bản này (phần mềm tự sao lưu dữ liệu hiện tại trước khi khôi phục).", { tieuDe: "Khôi phục dữ liệu", nutCo: "Khôi phục", nguy: true }))) return;
+      try {
+        const kq = await goi("/sao-luu/khoi-phuc", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nhom, ten }) }, "Không khôi phục được.");
+        baoLoi(""); ThaoTac.thongBao("Đã khôi phục. Dữ liệu trước đó được giữ ở mục \"Trước khi khôi phục\": " + kq.ban_an_toan);
+        await tai();
+      } catch (loi) { baoLoi(loi.message); }
+    });
+
+    tai();
+  </script>
+</body>
+</html>

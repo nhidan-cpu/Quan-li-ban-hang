@@ -12,10 +12,16 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
+
+
+# Khi phần mềm khởi động: bật luồng tự sao lưu dữ liệu (mỗi ngày 1 bản, mỗi tháng 1 bản)
+@app.on_event("startup")
+def khoi_dong_tu_sao_luu():
+    sao_luu.bat_dau_tu_dong()
 
 # Mỗi lần phần mềm khởi động, tạo các bảng nếu chưa có (đã có rồi thì bỏ qua)
 tao_bang()
@@ -86,6 +92,12 @@ def trang_tra_hang():
 @app.get("/trang/kiem-ke")
 def trang_kiem_ke():
     return FileResponse(THU_MUC_GIAO_DIEN / "kiem_ke.html")
+
+
+# Trang cài đặt ("/trang/cai-dat"): hiện có phần sao lưu và khôi phục dữ liệu
+@app.get("/trang/cai-dat")
+def trang_cai_dat():
+    return FileResponse(THU_MUC_GIAO_DIEN / "cai_dat.html")
 
 
 # Trang báo cáo ("/trang/bao-cao"): ?loai=ban-hang|nhap-hang|loi-nhuan|ton-kho|so-quy|cong-no
@@ -1601,3 +1613,56 @@ def xem_bao_cao(loai: str, tu_ngay: str = "", den_ngay: str = "", kho_id: int | 
         return bao_cao.tao_bao_cao(loai, tu_ngay, den_ngay, kho_id)
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
+
+
+# ---------------------------------------------------------------------------
+# Sao lưu / khôi phục dữ liệu
+# ---------------------------------------------------------------------------
+
+class CaiDatSaoLuu(BaseModel):
+    thu_muc: str
+
+
+class BanSaoLuu(BaseModel):
+    nhom: str
+    ten: str
+
+
+def _chay_sao_luu(ham, *doi_so):
+    try:
+        return ham(*doi_so)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+
+
+@app.get("/sao-luu")
+def sao_luu_trang_thai():
+    return sao_luu.trang_thai()
+
+
+@app.put("/sao-luu/cai-dat")
+def sao_luu_doi_thu_muc(du_lieu: CaiDatSaoLuu):
+    _chay_sao_luu(sao_luu.dat_thu_muc, du_lieu.thu_muc)
+    sao_luu._chay_mot_luot()    # sao lưu ngay vào thư mục mới (nếu hôm nay chưa có); lỗi nếu có sẽ hiện ở trang Cài đặt
+    return sao_luu.trang_thai()
+
+
+@app.post("/sao-luu", status_code=201)
+def sao_luu_ngay():
+    try:
+        ten = sao_luu.sao_luu_ngay()
+    except OSError as loi:
+        raise HTTPException(status_code=400, detail=f"Không sao lưu được: {loi.strerror or loi}")
+    return {"ten": ten}
+
+
+@app.get("/sao-luu/tai/{nhom}/{ten}")
+def sao_luu_tai_ve(nhom: str, ten: str):
+    duong_dan = _chay_sao_luu(sao_luu.duong_dan_file, nhom, ten)
+    return FileResponse(duong_dan, filename=ten, media_type="application/octet-stream")
+
+
+@app.post("/sao-luu/khoi-phuc")
+def sao_luu_khoi_phuc(du_lieu: BanSaoLuu):
+    ban_an_toan = _chay_sao_luu(sao_luu.khoi_phuc, du_lieu.nhom, du_lieu.ten)
+    return {"ban_an_toan": ban_an_toan}

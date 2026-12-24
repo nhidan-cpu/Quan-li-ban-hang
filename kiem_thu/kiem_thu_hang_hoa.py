@@ -1,6 +1,6 @@
 """Kiểm thử hàng hóa: tính chất, khối lượng, mã đơn vị để trống, thuế suất chọn sẵn, xóa sản phẩm,
 và chuyển dữ liệu từ cấu trúc cũ. Dùng file dữ liệu tạm nên không ảnh hưởng dữ liệu thật.
-Chạy:  python kiem_thu_hang_hoa.py"""
+Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_hang_hoa"""
 import sqlite3
 import tempfile
 from datetime import datetime
