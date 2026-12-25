@@ -396,6 +396,12 @@ def tao_bang():
         cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
         if "giam_tru" not in cac_cot:
             ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN giam_tru REAL NOT NULL DEFAULT 0")
+    # Mọi loại phiếu ghi lại người lập (tài khoản đăng nhập). Phiếu tạo từ trước khi có đăng nhập để trống,
+    # nên chỉ Admin và Kế toán thấy được
+    for bang in ("phieu_nhap", "phieu_ban", "phieu_thu", "phieu_chi", "phieu_tra_hang", "phieu_kiem_ke"):
+        cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
+        if "nguoi_lap_id" not in cac_cot:
+            ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN nguoi_lap_id INTEGER")
     # Phiếu bán tạo từ trước chưa có cột "thu tiền ngay" thì thêm vào (phiếu cũ coi như chưa chọn)
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
     if "thu_tien_ngay" not in cac_cot:

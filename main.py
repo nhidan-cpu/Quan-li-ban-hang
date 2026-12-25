@@ -1,4 +1,5 @@
 # Nhập FastAPI, thư viện dùng để tạo phần mềm chạy trên máy chủ web
+import json
 from fastapi import FastAPI, HTTPException, Request, Response
 
 # BaseModel: khai báo hình dạng dữ liệu mà trình duyệt gửi lên (FastAPI tự kiểm tra kiểu)
@@ -12,7 +13,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -54,7 +55,40 @@ async def kiem_tra_dang_nhap_va_quyen(request: Request, call_next):
                 f"<h2>Không có quyền truy cập</h2><p>{ly_do}</p><p><a href='/'>Về trang chủ</a></p>", status_code=403)
         return JSONResponse({"detail": ly_do}, status_code=403)
     request.state.nguoi_dung = nguoi
-    return await call_next(request)
+    vai_tro = nguoi["vai_tro"]
+
+    # Nhân viên bán hàng và Thủ kho chỉ xem/sửa được phiếu do chính mình lập
+    if vai_tro in pham_vi.VAI_TRO_CHI_THAY_PHIEU_CUA_MINH:
+        phieu = pham_vi.phieu_trong_duong_dan(duong_dan)
+        if phieu and pham_vi.la_phieu_cua_toi(phieu[0], phieu[1], nguoi["id"]) is False:
+            return JSONResponse({"detail": "Phiếu này không phải do bạn lập."}, status_code=403)
+
+    phan_hoi = await call_next(request)
+
+    # Cần đọc kết quả để: ghi người lập khi tạo phiếu, lọc danh sách phiếu của mình, che giá vốn
+    can_loc_danh_sach = vai_tro in pham_vi.VAI_TRO_CHI_THAY_PHIEU_CUA_MINH and request.method == "GET" and (
+        duong_dan in pham_vi.CAC_API_DANH_SACH or duong_dan in ("/danh-sach-phieu", "/tra-hang/hoa-don"))
+    can_ghi_nguoi_lap = request.method == "POST" and duong_dan in pham_vi.CAC_API_TAO_PHIEU and phan_hoi.status_code == 201
+    can_che = vai_tro in pham_vi.VAI_TRO_KHONG_XEM_GIA_VON and phan_hoi.status_code < 300 \
+        and phan_hoi.headers.get("content-type", "").startswith("application/json")
+    if not (can_loc_danh_sach or can_ghi_nguoi_lap or can_che):
+        return phan_hoi
+
+    than = b"".join([khoi async for khoi in phan_hoi.body_iterator])
+    try:
+        du_lieu = json.loads(than)
+    except ValueError:
+        du_lieu = None
+    if du_lieu is not None:
+        if can_ghi_nguoi_lap and isinstance(du_lieu, dict) and isinstance(du_lieu.get("id"), int):
+            pham_vi.ghi_nguoi_lap(pham_vi.BANG_THEO_TIEN_TO[duong_dan.strip("/")], du_lieu["id"], nguoi["id"])
+        if can_loc_danh_sach:
+            du_lieu = pham_vi.loc_danh_sach_phieu(duong_dan, du_lieu, nguoi["id"], dict(request.query_params))
+        if can_che:
+            du_lieu = pham_vi.che_gia_von(du_lieu)
+        than = json.dumps(du_lieu, ensure_ascii=False).encode("utf-8")
+    dau_trang = {k: v for k, v in phan_hoi.headers.items() if k.lower() not in ("content-length", "content-type")}
+    return Response(content=than, status_code=phan_hoi.status_code, headers=dau_trang, media_type="application/json")
 
 
 # Mỗi lần phần mềm khởi động, tạo các bảng nếu chưa có (đã có rồi thì bỏ qua)
@@ -1057,13 +1091,27 @@ def xem_phieu_ban(phieu_id: int):
     phieu = doc_phieu_ban_de_tra_ve(phieu_id)
     if phieu is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy phiếu bán.")
+    phieu["nguoi_lap_ten"] = pham_vi.ten_nguoi_lap("phieu_ban", phieu_id)    # in lên phiếu giao nhận & thanh toán
     return phieu
 
 
 # Thêm phiếu bán mới: tự tạo mã phiếu BHddmmyy-xxxx, ghi ngày giờ lúc tạo, trạng thái Đặt hàng.
 # Vi phạm quy tắc (khách hàng không hợp lệ...) thì trả lỗi 400 kèm câu giải thích và không ghi gì.
+# Nhân viên bán hàng chỉ được sửa giá / nhập chiết khấu khi Admin bật trong Cài đặt (Admin và Kế toán luôn được)
+def kiem_tra_quyen_khi_ban(request: Request, du_lieu):
+    if request.state.nguoi_dung["vai_tro"] != "ban_hang":
+        return
+    cai = cai_dat.doc_tat_ca()
+    cac_dong = du_lieu.cac_dong or []
+    if not cai["nvbh_sua_gia"] and any(d.don_gia is not None for d in cac_dong):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền sửa giá khi bán. Hãy dùng giá trong bảng giá hoặc nhờ Admin bật quyền này trong Cài đặt.")
+    if not cai["nvbh_chiet_khau"] and (any(d.chiet_khau_gia_tri for d in cac_dong) or (du_lieu.chiet_khau_gia_tri or 0) > 0):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền nhập chiết khấu hoặc giảm giá khi bán. Hãy nhờ Admin bật quyền này trong Cài đặt.")
+
+
 @app.post("/phieu-ban", status_code=201)
-def them_phieu_ban(du_lieu: PhieuBanNhap):
+def them_phieu_ban(du_lieu: PhieuBanNhap, request: Request):
+    kiem_tra_quyen_khi_ban(request, du_lieu)
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, loai_hinh=du_lieu.loai_hinh,
         kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
@@ -1081,7 +1129,8 @@ def them_phieu_ban(du_lieu: PhieuBanNhap):
 # Sửa phiếu bán: ngày giờ, khách hàng, ghi chú, kho, bảng giá, dòng hàng (chỉ khi phiếu đang Đặt hàng; phiếu
 # Hoàn thành thì gửi trang_thai = "dat_hang" để mở lại và sửa). Gửi trang_thai = "hoan_thanh" để lưu xong hoàn thành luôn.
 @app.put("/phieu-ban/{phieu_id}")
-def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap):
+def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap, request: Request):
+    kiem_tra_quyen_khi_ban(request, du_lieu)
     phieu = phieu_ban.PhieuBan(
         khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
         kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,

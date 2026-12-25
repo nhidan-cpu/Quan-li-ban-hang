@@ -215,6 +215,36 @@
 
     /* Phiếu in (khổ 80mm) */
     #hop-in { width: min(420px, 96vw); }
+    #hop-in.kho-giay { width: min(920px, 96vw); }
+    .chon-kho-in { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--vien); font-size: 14px; }
+    .chon-kho-in label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+    #hop-in .than-hop { background: #eceee9; }
+    /* Phiếu giao nhận & thanh toán khổ A4 / A5 (xem trước thu nhỏ trong hộp thoại; khi in dùng đúng cỡ giấy) */
+    .to-in { background: #fff; color: #000; font-family: Arial, "Segoe UI", sans-serif; font-size: 12px; line-height: 1.4; margin: 0 auto; padding: 12mm 10mm; box-sizing: border-box; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
+    .to-in.a4 { width: 210mm; min-height: 297mm; zoom: .7; }
+    .to-in.a5-dung { width: 148mm; min-height: 210mm; zoom: .95; }
+    .to-in.a5-ngang { width: 210mm; min-height: 148mm; zoom: .7; }
+    .to-in h1 { font-size: 16px; text-align: center; margin: 0; letter-spacing: .3px; }
+    .to-in .ma-phieu { text-align: center; margin: 2px 0 10px; font-size: 13px; }
+    .to-in .thong-tin { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+    .to-in .thong-tin dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+    .to-in .thong-tin dt { font-weight: 600; }
+    .to-in .thong-tin dd { margin: 0; }
+    .to-in table.hang-hoa { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    .to-in table.hang-hoa th, .to-in table.hang-hoa td { border: 1px solid #555; padding: 3px 6px; vertical-align: top; }
+    .to-in table.hang-hoa th { text-align: center; font-weight: 600; background: #f3f3f3; }
+    .to-in table.hang-hoa tr { break-inside: avoid; }
+    .to-in td.giua { text-align: center; }
+    .to-in td.so { text-align: right; white-space: nowrap; }
+    .to-in td .nho-hon { display: block; font-size: 10px; color: #444; }
+    .to-in .cuoi-phieu { break-inside: avoid; margin-top: 8px; }
+    .to-in .tong { margin-left: auto; width: 55%; }
+    .to-in .tong .hang { display: flex; justify-content: space-between; gap: 12px; padding: 1px 6px; }
+    .to-in .tong .dam { font-weight: 700; font-size: 13px; }
+    .to-in .ky-ten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 18px; }
+    .to-in .ky-ten b { display: block; }
+    .to-in .ky-ten i { display: block; font-size: 10px; color: #444; }
+    .to-in .ky-ten .ten-nguoi { margin-top: 56px; font-weight: 600; min-height: 1.4em; }
     .bien-lai { width: 302px; margin: 0 auto; font-size: 13px; line-height: 1.45; color: #000; }
     .bien-lai h2 { font-size: 16px; text-align: center; margin: 0 0 2px; }
     .bien-lai .giua { text-align: center; }
@@ -238,11 +268,17 @@
     }
 
     /* Khi in: chỉ in phần phiếu */
+    /* Khi in khổ giấy: chép phiếu ra một khối riêng ở cuối trang (hộp thoại nằm ở lớp trên cùng nên chỉ in được một trang) */
+    #vung-in { display: none; }
     @media print {
+      body.in-giay > *:not(#vung-in) { display: none !important; }
+      body.in-giay > #vung-in { display: block !important; }
+      body.in-giay, html:has(body.in-giay) { background: #fff !important; }
       body > *:not(#hop-in) { display: none !important; }
-      #hop-in { position: static; width: auto; border: 0; }
-      #hop-in .dau-hop, #hop-in .chan-hop { display: none; }
-      #hop-in .than-hop { max-height: none; padding: 0; overflow: visible; }
+      #hop-in, #hop-in.kho-giay { position: static; width: auto; border: 0; }
+      #hop-in .dau-hop, #hop-in .chan-hop, #hop-in .chon-kho-in { display: none; }
+      #hop-in .than-hop { max-height: none; padding: 0; overflow: visible; background: #fff; }
+      .to-in { zoom: 1 !important; width: auto !important; min-height: 0 !important; padding: 0 !important; box-shadow: none; }
     }
   </style>
 </head>
@@ -475,7 +511,14 @@
 
   <dialog id="hop-in">
     <div class="dau-hop"><span id="in-tieu-de">Xem trước phiếu in</span></div>
-    <div class="than-hop"><div class="bien-lai" id="bien-lai"></div></div>
+    <div class="chon-kho-in" id="chon-kho-in" role="radiogroup" aria-label="Khổ giấy">
+      <span>Khổ giấy:</span>
+      <label><input type="radio" name="kho-in" value="a4"> A4</label>
+      <label><input type="radio" name="kho-in" value="a5-dung"> A5 đứng</label>
+      <label><input type="radio" name="kho-in" value="a5-ngang"> A5 ngang</label>
+      <label><input type="radio" name="kho-in" value="nhiet"> Bill nhỏ (80mm)</label>
+    </div>
+    <div class="than-hop"><div class="to-in" id="to-in" hidden></div><div class="bien-lai" id="bien-lai"></div></div>
     <div class="chan-hop">
       <button type="button" id="in-dong">Đóng</button>
       <button type="button" class="chinh" id="in-in">In phiếu</button>
@@ -589,7 +632,7 @@
           });
         }
         return {
-          id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
+          id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", nguoi_lap: ph.nguoi_lap_ten || "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
           trang_thai: ph.trang_thai, ck_kieu: ph.chiet_khau_kieu, ck_gia_tri: ph.chiet_khau_gia_tri, hinh_thuc: ph.hinh_thuc_thanh_toan, khach_tra: ph.khach_tra, thu_tien_ngay: ph.thu_tien_ngay,
           khach_hang_id: ph.khach_hang_id, ten_khach_hang: ph.ten_khach_hang, cac_khoi: ph.cac_khoi || [], cac_dong: cacDongMo,
           kho_id: ph.kho_da_chon ? String(ph.kho_id) : "", ten_kho: ph.kho_da_chon ? ph.ten_kho : "",
@@ -1577,7 +1620,7 @@
       thanLuoi.innerHTML = "";
       const [ngay, gio] = hd.ngay_gio.split(" ");
       hoaDon = {
-        id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
+        id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, nguoiLap: hd.nguoi_lap, tenKhachHang: hd.ten_khach_hang, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
         khachHangId: hd.khach_hang_id, khoId: hd.kho_id, tenKho: hd.ten_kho, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
         ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
         hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > 0),
@@ -1656,10 +1699,103 @@
       return {
         ma: hoaDon.ma, ngayGio: `${hoaDon.ngay.split("-").reverse().join("/")} ${hoaDon.gio}`, nhanVien: hoaDon.nhanVien, ghiChu: hoaDon.ghiChu,
         trangThai: hoaDon.trangThai, hinhThuc: hoaDon.hinhThuc, khachTra: hoaDon.khachTra, tong: t,
+        ngay: hoaDon.ngay.split("-").reverse().join("/"), gio: hoaDon.gio, ckKieu: hoaDon.ckKieu, ckGiaTri: hoaDon.ckGiaTri,
+        khach: khachDangChon(), nguoiLap: hoaDon.nguoiLap || (window.PhienLamViec && PhienLamViec.nguoi ? PhienLamViec.nguoi.ten_hien_thi : ""),
         cacDong: cacDong.map((d) => ({
           ten: d.ten, donVi: d.tenDonVi, soLuong: d.soLuong, donGia: d.donGia, ckKieu: d.ckKieu, ckGiaTri: d.ckGiaTri, thanhTien: d.thanhTien,
+          heSo: heSoCuaDong(d), donViChinh: d.donViChinh,
         })),
       };
+    }
+
+    // Khách hàng đang chọn trên phiếu (tên, địa chỉ, số điện thoại) lấy từ danh sách Đối tác đã nạp
+    let dsKhachDaNap = [];
+    function khachDangChon() {
+      const k = dsKhachDaNap.find((x) => x.id === hoaDon.khachHangId);
+      return k ? { ten: k.ten_doi_tac, diaChi: k.dia_chi || "", sdt: k.so_dien_thoai || "" } : { ten: hoaDon.tenKhachHang || "", diaChi: "", sdt: "" };
+    }
+
+    // ---------- Phiếu giao nhận & thanh toán khổ A4 / A5 ----------
+    const KHO_GIAY = {
+      "a4": "A4 portrait", "a5-dung": "A5 portrait", "a5-ngang": "A5 landscape",
+    };
+    const giaGon = (x) => (Number.isInteger(x) ? dinhDangTien(x) : dinhDangGia(x));
+    function veToIn(p) {
+      const to = $("to-in");
+      to.innerHTML = "";
+      to.appendChild(tao("h1", null, "PHIẾU GIAO NHẬN & THANH TOÁN"));
+      to.appendChild(tao("div", "ma-phieu", p.ma || "(chưa lưu)"));
+      const thongTin = tao("div", "thong-tin");
+      const trai = tao("dl"), phai = tao("dl");
+      const them = (dl, nhan, giaTri) => { dl.append(tao("dt", null, nhan), tao("dd", null, giaTri || "")); };
+      them(trai, "Khách hàng:", p.khach.ten); them(trai, "Địa chỉ:", p.khach.diaChi); them(trai, "SĐT:", p.khach.sdt); them(trai, "Note:", p.ghiChu);
+      them(phai, "Ngày:", p.ngay); them(phai, "Giờ:", p.gio);
+      thongTin.append(trai, phai);
+      to.appendChild(thongTin);
+
+      // Tiêu đề bảng nằm trong tbody (không dùng thead) để phiếu dài sang trang thì không lặp lại tiêu đề
+      const bang = tao("table", "hang-hoa");
+      const than = tao("tbody");
+      const dauBang = tao("tr");
+      for (const ten of ["STT", "Tên HH", "ĐVT", "Số lượng", "Đơn giá", "Chiết khấu", "Đơn giá sau CK", "Thành tiền"]) dauBang.appendChild(tao("th", null, ten));
+      than.appendChild(dauBang);
+      const o = (lop, chinh, phu) => { const td = tao("td", lop, chinh); if (phu) td.appendChild(tao("span", "nho-hon", phu)); return td; };
+      p.cacDong.forEach((d, i) => {
+        const giaSau = giaSauChietKhau(d.donGia, d.ckKieu, d.ckGiaTri);
+        const quyDoi = d.heSo !== 1;
+        const ck = !(d.ckGiaTri > 0) ? "" : (d.ckKieu === "phan_tram" ? `${hienSo(d.ckGiaTri, 2)}%` : dinhDangTien(d.ckGiaTri));
+        const tr = tao("tr");
+        tr.append(
+          o("giua", String(i + 1)), o("", d.ten), o("giua", d.donVi),
+          o("so", hienSo(d.soLuong, 3), quyDoi ? `${hienSo(d.soLuong * d.heSo, 3)} ${d.donViChinh}` : ""),
+          o("so", dinhDangTien(d.donGia), quyDoi ? giaGon(d.donGia / d.heSo) : ""),
+          o("giua", ck),
+          o("so", dinhDangTien(giaSau), quyDoi ? giaGon(giaSau / d.heSo) : ""),
+          o("so", dinhDangTien(d.thanhTien)),
+        );
+        than.appendChild(tr);
+      });
+      bang.appendChild(than);
+      to.appendChild(bang);
+
+      const cuoi = tao("div", "cuoi-phieu");
+      const tong = tao("div", "tong");
+      const hang = (nhan, giaTri, lop) => { const h = tao("div", "hang" + (lop ? " " + lop : "")); h.append(tao("span", null, nhan), tao("span", null, giaTri)); return h; };
+      const ckChung = p.tong.chietKhau > 0
+        ? (p.ckKieu === "phan_tram" ? `${hienSo(p.ckGiaTri, 2)}%  (-${dinhDangTien(p.tong.chietKhau)})` : `-${dinhDangTien(p.tong.chietKhau)}`) : "0";
+      tong.append(hang("Cộng tiền hàng:", dinhDangTien(p.tong.cong)), hang("Chiết khấu:", ckChung), hang("Thành tiền:", dinhDangTien(p.tong.tong), "dam"));
+      cuoi.appendChild(tong);
+      const ky = tao("div", "ky-ten");
+      const oKy = (tieuDe, ghiChu, ten) => { const d = tao("div"); d.append(tao("b", null, tieuDe), tao("i", null, ghiChu), tao("div", "ten-nguoi", ten || "")); return d; };
+      ky.append(
+        oKy("Người lập phiếu", "(Ký, ghi rõ họ tên)", p.nguoiLap),
+        oKy("Nhân viên kiểm hàng", "(Ký, ghi rõ họ tên)"),
+        oKy("Nhân viên giao hàng", "(Ký, ghi rõ họ tên)"),
+        oKy("Khách hàng", "(Ký nhận đủ hàng)"),
+      );
+      cuoi.appendChild(ky);
+      to.appendChild(cuoi);
+    }
+
+    // Khổ giấy đã chọn lần trước (nhớ trên máy này); mặc định A4
+    function docKhoIn() { try { return localStorage.getItem("kho-in-phieu-ban") || "a4"; } catch (e) { return "a4"; } }
+    function luuKhoIn(kho) { try { localStorage.setItem("kho-in-phieu-ban", kho); } catch (e) { /* bỏ qua */ } }
+    let phieuDangIn = null;
+    function hienKhoIn(kho) {
+      const giay = kho !== "nhiet";
+      $("hop-in").classList.toggle("kho-giay", giay);
+      $("to-in").hidden = !giay; $("bien-lai").hidden = giay;
+      $("to-in").className = "to-in " + (giay ? kho : "");
+      // Cỡ giấy và số trang "page 1/2" nhỏ ở góc trên bên trái mỗi trang (chỉ khi in khổ giấy)
+      let kieu = document.getElementById("kieu-trang");
+      if (!kieu) { kieu = document.createElement("style"); kieu.id = "kieu-trang"; document.head.appendChild(kieu); }
+      kieu.textContent = giay
+        ? `@page { size: ${KHO_GIAY[kho]}; margin: 12mm 10mm 12mm 10mm; @top-left { content: "page " counter(page) "/" counter(pages); font: 7pt Arial, sans-serif; color: #555; } }`
+        : "";
+      if (giay) veToIn(phieuDangIn); else veBienLai(phieuDangIn);
+    }
+    for (const r of document.querySelectorAll('input[name="kho-in"]')) {
+      r.addEventListener("change", () => { luuKhoIn(r.value); hienKhoIn(r.value); });
     }
 
     function veBienLai(p) {
@@ -1704,7 +1840,10 @@
       inSauThanhToan = sauThanhToan;
       $("in-tieu-de").textContent = sauThanhToan ? "In phiếu" : "Xem trước phiếu in";
       $("in-dong").textContent = sauThanhToan ? "Hóa đơn mới" : "Đóng";
-      veBienLai(banChup);
+      phieuDangIn = banChup;
+      const kho = docKhoIn();
+      for (const r of document.querySelectorAll('input[name="kho-in"]')) r.checked = r.value === kho;
+      hienKhoIn(kho);
       $("hop-in").showModal();
     }
     $("nut-in").addEventListener("click", () => {
@@ -1712,6 +1851,20 @@
       moHopIn(chupPhieu(), false);
     });
     $("in-in").addEventListener("click", () => window.print());
+    // Chuẩn bị / dọn khối in khổ giấy (cả khi bấm Ctrl+P lúc đang xem trước)
+    window.addEventListener("beforeprint", () => {
+      if (!$("hop-in").open || $("to-in").hidden) return;
+      const cu = document.getElementById("vung-in"); if (cu) cu.remove();
+      const vung = tao("div"); vung.id = "vung-in";
+      vung.appendChild($("to-in").cloneNode(true));
+      document.body.appendChild(vung);
+      document.body.classList.add("in-giay");
+    });
+    window.addEventListener("afterprint", () => {
+      document.body.classList.remove("in-giay");
+      const vung = document.getElementById("vung-in");
+      if (vung) vung.remove();
+    });
     $("in-dong").addEventListener("click", () => $("hop-in").close());
     $("hop-in").addEventListener("close", () => { if (inSauThanhToan) { inSauThanhToan = false; hoaDonMoi(); } });
 
@@ -1833,6 +1986,7 @@
       try { ds = await goiApi("/doi-tac?la_khach_hang=true&chi_dang_giao_dich=true"); } catch (e) { ds = []; }
       const khac = idHienTai && !ds.some((k) => k.id === Number(idHienTai))
         ? { id: idHienTai, nhan: `${tenHienTai || "Khách hàng"} (đã ngừng giao dịch)` } : null;
+      dsKhachDaNap = ds;
       chonKhach.datDanhSach(ds, khac);
       oKhach.value = hoaDon && hoaDon.khachHangId ? String(hoaDon.khachHangId) : "";    // lúc mở trang chưa có hóa đơn nên hoaDon còn trống
     }
@@ -1898,6 +2052,20 @@
 
     // Cảnh báo khi đóng trang lúc hóa đơn đang nhập chưa lưu
     window.addEventListener("beforeunload", (su) => { if (daSua && cacDong.length > 0) { su.preventDefault(); su.returnValue = ""; } });
+  </script>
+  <script>
+    // Nhân viên bán hàng: khóa ô đơn giá / chiết khấu nếu Admin chưa cho phép trong Cài đặt (máy chủ cũng kiểm tra lại)
+    PhienLamViec.sanSang.then((nguoi) => {
+      if (nguoi.vai_tro !== "ban_hang") return;
+      const khoaGia = !nguoi.nvbh_sua_gia, khoaCk = !nguoi.nvbh_chiet_khau;
+      if (!khoaGia && !khoaCk) return;
+      const ap = () => {
+        if (khoaGia) document.querySelectorAll(".o-gia").forEach((o) => { o.disabled = true; o.title = "Bạn không có quyền sửa giá"; });
+        if (khoaCk) document.querySelectorAll(".o-ck, .o-kieu, #f-ck-kieu, #f-ck").forEach((o) => { o.disabled = true; o.title = "Bạn không có quyền nhập chiết khấu"; });
+      };
+      ap();
+      new MutationObserver(ap).observe(document.body, { childList: true, subtree: true });
+    });
   </script>
 </body>
 </html>
