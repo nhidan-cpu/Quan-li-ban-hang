@@ -260,7 +260,7 @@ _CAU_DOC = """SELECT phieu_thu.*, phieu_ban.ma_phieu AS ma_phieu_ban FROM phieu_
 
 
 def doc_phieu_thu(ket_noi, phieu_id):
-    d = ket_noi.execute(_CAU_DOC + " WHERE phieu_thu.id = ?", (phieu_id,)).fetchone()
+    d = ket_noi.execute(_CAU_DOC + " WHERE phieu_thu.id = ? AND phieu_thu.da_xoa = 0", (phieu_id,)).fetchone()
     return None if d is None else _tu_dong(d)
 
 
@@ -272,7 +272,7 @@ def tim_kiem(ket_noi, tu_khoa="", trang_thai="", hang_muc=""):
         raise ValueError("Hạng mục thu không hợp lệ.")
     tu_khoa = tu_khoa.strip().lower()
     ket_qua = []
-    for d in ket_noi.execute(_CAU_DOC + " ORDER BY phieu_thu.ngay_gio DESC, phieu_thu.id DESC"):
+    for d in ket_noi.execute(_CAU_DOC + " WHERE phieu_thu.da_xoa = 0 ORDER BY phieu_thu.ngay_gio DESC, phieu_thu.id DESC"):
         if trang_thai and d["trang_thai"] != trang_thai:
             continue
         if hang_muc and d["hang_muc"] != hang_muc:
@@ -314,18 +314,18 @@ def sua_phieu_thu(phieu):
 
 
 def xoa_phieu_thu(phieu_id):
-    """Xóa phiếu thu: phiếu đang hoàn thành thì chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa hẳn.
+    """Xóa phiếu thu: phiếu đang hoàn thành thì chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa mềm (ẩn khỏi giao diện, vẫn lưu trong cơ sở dữ liệu).
     Trả về 'da_huy' hoặc 'da_xoa'."""
     ket_noi = mo_ket_noi()
     try:
-        cu = ket_noi.execute("SELECT trang_thai FROM phieu_thu WHERE id = ?", (phieu_id,)).fetchone()
+        cu = ket_noi.execute("SELECT trang_thai FROM phieu_thu WHERE id = ? AND da_xoa = 0", (phieu_id,)).fetchone()
         if cu is None:
             raise ValueError("Không tìm thấy phiếu thu.")
         if cu["trang_thai"] == "hoan_thanh":
             ket_noi.execute("UPDATE phieu_thu SET trang_thai = 'da_huy' WHERE id = ?", (phieu_id,))
             ket = "da_huy"
         else:
-            ket_noi.execute("DELETE FROM phieu_thu WHERE id = ?", (phieu_id,))
+            ket_noi.execute("UPDATE phieu_thu SET da_xoa = 1 WHERE id = ?", (phieu_id,))
             ket = "da_xoa"
         ket_noi.commit()
         return ket

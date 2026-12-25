@@ -1,0 +1,183 @@
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index b47617d..4b6fd05 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -214,7 +214,7 @@
+     #hop-xac-nhan { width: min(420px, 96vw); }
+ 
+     /* Phiếu in (khổ 80mm) */
+-    #hop-in { width: min(420px, 96vw); }
++    #hop-in { width: min(360px, 96vw); }
+     #hop-in.kho-giay { width: min(920px, 96vw); }
+     .chon-kho-in { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--vien); font-size: 14px; }
+     .chon-kho-in label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+@@ -245,15 +245,21 @@
+     .to-in .ky-ten b { display: block; }
+     .to-in .ky-ten i { display: block; font-size: 10px; color: #444; }
+     .to-in .ky-ten .ten-nguoi { margin-top: 56px; font-weight: 600; min-height: 1.4em; }
+-    .bien-lai { width: 302px; margin: 0 auto; font-size: 13px; line-height: 1.45; color: #000; }
+-    .bien-lai h2 { font-size: 16px; text-align: center; margin: 0 0 2px; }
++    /* Phiếu thanh toán nhỏ cho máy in nhiệt (58mm / 80mm); chiều rộng tính bằng mm nên xem trước và in giống nhau */
++    .bien-lai { margin: 0 auto; padding: 3mm; box-sizing: content-box; background: #fff; color: #000; font-family: Arial, "Segoe UI", sans-serif; font-size: 12px; line-height: 1.35; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
++    .bien-lai.mm80 { width: 74mm; }
++    .bien-lai.mm58 { width: 52mm; font-size: 11px; }
+     .bien-lai .giua { text-align: center; }
+-    .bien-lai hr { border: 0; border-top: 1px dashed #777; margin: 8px 0; }
+-    .bien-lai table { width: 100%; border-collapse: collapse; }
+-    .bien-lai td { padding: 2px 0; vertical-align: top; }
+-    .bien-lai td.so { white-space: nowrap; padding-left: 8px; }
++    .bien-lai .ten-cua-hang { font-weight: 700; font-size: 14px; text-align: center; }
++    .bien-lai .tieu-de { font-weight: 700; font-size: 14px; text-align: center; margin-top: 2px; }
++    .bien-lai hr { border: 0; border-top: 1px solid #000; margin: 6px 0; }
++    .bien-lai .thong-tin-nho { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; }
++    .bien-lai .dong-hang { margin-top: 5px; break-inside: avoid; }
++    .bien-lai .ten-hang { display: grid; grid-template-columns: 1.6em 1fr; font-weight: 600; }
++    .bien-lai .so-hang { display: flex; justify-content: space-between; gap: 6px; padding-left: 1.6em; }
++    .bien-lai .ghi-nho { padding-left: 1.6em; font-size: .85em; }
+     .bien-lai .hang { display: flex; justify-content: space-between; gap: 8px; }
+-    .bien-lai .dam { font-weight: 700; font-size: 15px; }
++    .bien-lai .dam { font-weight: 700; font-size: 1.1em; }
+ 
+     /* Thông báo nhanh */
+     .thong-bao-nhanh { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; background: var(--chu); color: #fff;
+@@ -278,6 +284,7 @@
+       #hop-in, #hop-in.kho-giay { position: static; width: auto; border: 0; }
+       #hop-in .dau-hop, #hop-in .chan-hop, #hop-in .chon-kho-in { display: none; }
+       #hop-in .than-hop { max-height: none; padding: 0; overflow: visible; background: #fff; }
++      .bien-lai { box-shadow: none; margin: 0; }
+       .to-in { zoom: 1 !important; width: auto !important; min-height: 0 !important; padding: 0 !important; box-shadow: none; }
+     }
+   </style>
+@@ -516,7 +523,8 @@
+       <label><input type="radio" name="kho-in" value="a4"> A4</label>
+       <label><input type="radio" name="kho-in" value="a5-dung"> A5 đứng</label>
+       <label><input type="radio" name="kho-in" value="a5-ngang"> A5 ngang</label>
+-      <label><input type="radio" name="kho-in" value="nhiet"> Bill nhỏ (80mm)</label>
++      <label><input type="radio" name="kho-in" value="nhiet80"> Bill nhỏ 80mm</label>
++      <label><input type="radio" name="kho-in" value="nhiet58"> Bill nhỏ 58mm</label>
+     </div>
+     <div class="than-hop"><div class="to-in" id="to-in" hidden></div><div class="bien-lai" id="bien-lai"></div></div>
+     <div class="chan-hop">
+@@ -1719,6 +1727,8 @@
+     const KHO_GIAY = {
+       "a4": "A4 portrait", "a5-dung": "A5 portrait", "a5-ngang": "A5 landscape",
+     };
++    // Bill nhỏ cho máy in nhiệt: bề rộng giấy và lề hai bên
++    const KHO_NHIET = { "nhiet80": "80mm", "nhiet58": "58mm" };
+     const giaGon = (x) => (Number.isInteger(x) ? dinhDangTien(x) : dinhDangGia(x));
+     function veToIn(p) {
+       const to = $("to-in");
+@@ -1778,60 +1788,64 @@
+     }
+ 
+     // Khổ giấy đã chọn lần trước (nhớ trên máy này); mặc định A4
+-    function docKhoIn() { try { return localStorage.getItem("kho-in-phieu-ban") || "a4"; } catch (e) { return "a4"; } }
++    function docKhoIn() {
++      try {
++        const k = localStorage.getItem("kho-in-phieu-ban") || "a4";
++        return k === "nhiet" ? "nhiet80" : k;     // giá trị cũ "nhiet" (bill 80mm)
++      } catch (e) { return "a4"; }
++    }
+     function luuKhoIn(kho) { try { localStorage.setItem("kho-in-phieu-ban", kho); } catch (e) { /* bỏ qua */ } }
+     let phieuDangIn = null;
+     function hienKhoIn(kho) {
+-      const giay = kho !== "nhiet";
++      const giay = !(kho in KHO_NHIET);
+       $("hop-in").classList.toggle("kho-giay", giay);
+       $("to-in").hidden = !giay; $("bien-lai").hidden = giay;
+       $("to-in").className = "to-in " + (giay ? kho : "");
++      $("bien-lai").className = "bien-lai " + (giay ? "" : kho.replace("nhiet", "mm"));
+       // Cỡ giấy và số trang "page 1/2" nhỏ ở góc trên bên trái mỗi trang (chỉ khi in khổ giấy)
+       let kieu = document.getElementById("kieu-trang");
+       if (!kieu) { kieu = document.createElement("style"); kieu.id = "kieu-trang"; document.head.appendChild(kieu); }
+       kieu.textContent = giay
+         ? `@page { size: ${KHO_GIAY[kho]}; margin: 12mm 10mm 12mm 10mm; @top-left { content: "page " counter(page) "/" counter(pages); font: 7pt Arial, sans-serif; color: #555; } }`
+-        : "";
++        : `@page { size: ${KHO_NHIET[kho]} auto; margin: 0; }`;
+       if (giay) veToIn(phieuDangIn); else veBienLai(phieuDangIn);
+     }
+     for (const r of document.querySelectorAll('input[name="kho-in"]')) {
+       r.addEventListener("change", () => { luuKhoIn(r.value); hienKhoIn(r.value); });
+     }
+ 
++    // Phiếu thanh toán nhỏ (58mm / 80mm): tên hàng dài thì xuống dòng; dưới mỗi hàng là "số lượng đơn vị x đơn giá ... thành tiền"
+     function veBienLai(p) {
+       const bl = $("bien-lai");
+       bl.innerHTML = "";
+-      bl.appendChild(tao("h2", null, TEN_CUA_HANG));
+-      bl.appendChild(tao("div", "giua", "HÓA ĐƠN BÁN LẺ"));
+-      bl.appendChild(tao("hr"));
+-      const hang = (nhan, giaTri, lop) => { const h = tao("div", "hang" + (lop ? " " + lop : "")); h.append(tao("span", null, nhan), tao("span", null, giaTri)); return h; };
+-      bl.appendChild(hang("Số:", p.ma || "(chưa lưu)"));
+-      bl.appendChild(hang("Ngày:", p.ngayGio));
+-      bl.appendChild(hang("Nhân viên:", p.nhanVien));
+-      if (p.ghiChu) bl.appendChild(hang("Ghi chú:", p.ghiChu));
++      const tenCuaHang = (window.PhienLamViec && PhienLamViec.nguoi && PhienLamViec.nguoi.ten_cua_hang) || "";
++      if (tenCuaHang) bl.appendChild(tao("div", "ten-cua-hang", tenCuaHang));
++      bl.appendChild(tao("div", "tieu-de", "PHIẾU THANH TOÁN"));
++      bl.appendChild(tao("div", "giua", p.ma || "(chưa lưu)"));
++      bl.appendChild(tao("div", "giua", `${p.ngay} - ${p.gio}`));
++      bl.appendChild(tao("div", null, "\u00a0"));
++      const tt = tao("div", "thong-tin-nho");
++      const them = (nhan, giaTri) => { tt.append(tao("span", null, nhan), tao("span", null, giaTri || "")); };
++      them("Khách hàng:", p.khach.ten); them("SĐT:", p.khach.sdt); them("Thu ngân:", p.nguoiLap || p.nhanVien);
++      bl.appendChild(tt);
+       bl.appendChild(tao("hr"));
+-      const bang = tao("table");
+-      for (const d of p.cacDong) {
+-        const tr1 = tao("tr"); const o1 = tao("td", null, d.ten); o1.colSpan = 2; tr1.appendChild(o1);
++      p.cacDong.forEach((d, i) => {
+         const giaSau = giaSauChietKhau(d.donGia, d.ckKieu, d.ckGiaTri);
+-        const tr2 = tao("tr");
+-        tr2.append(tao("td", null, `${hienSo(d.soLuong, 3)} ${d.donVi} × ${dinhDangTien(giaSau)}`), tao("td", "so", dinhDangTien(d.thanhTien)));
+-        bang.append(tr1, tr2);
+-      }
+-      bl.appendChild(bang);
++        const dong = tao("div", "dong-hang");
++        const ten = tao("div", "ten-hang"); ten.append(tao("span", null, String(i + 1)), tao("span", null, d.ten));
++        const so = tao("div", "so-hang");
++        so.append(tao("span", null, `${hienSo(d.soLuong, 3)} ${d.donVi} x ${dinhDangTien(giaSau)}`), tao("span", null, dinhDangTien(d.thanhTien)));
++        dong.append(ten, so);
++        bl.appendChild(dong);
++      });
+       bl.appendChild(tao("hr"));
+-      bl.appendChild(hang("Cộng tiền hàng", dinhDangTien(p.tong.cong)));
+-      if (p.tong.chietKhau > 0) bl.appendChild(hang("Chiết khấu", "-" + dinhDangTien(p.tong.chietKhau)));
+-      bl.appendChild(hang("TỔNG THANH TOÁN", dinhDangTien(p.tong.tong), "dam"));
+-      if (p.trangThai === "hoan_thanh") {
+-        bl.appendChild(hang("Hình thức", HINH_THUC[p.hinhThuc]));
+-        bl.appendChild(hang("Khách trả", dinhDangTien(p.khachTra)));
+-        bl.appendChild(hang("Tiền thừa", dinhDangTien(Math.max(0, p.khachTra - p.tong.tong))));
+-      } else {
+-        bl.appendChild(tao("div", "giua", "(Đơn đặt hàng, chưa thanh toán)"));
+-      }
++      bl.appendChild(tao("div", null, `Tổng cộng: ${p.cacDong.length} dòng`));
++      const hang = (nhan, giaTri, lop) => { const h = tao("div", "hang" + (lop ? " " + lop : "")); h.append(tao("span", null, nhan), tao("span", null, giaTri)); return h; };
++      const ck = p.tong.chietKhau > 0
++        ? (p.ckKieu === "phan_tram" ? `${hienSo(p.ckGiaTri, 2)}% (-${dinhDangTien(p.tong.chietKhau)})` : `-${dinhDangTien(p.tong.chietKhau)}`) : "0";
++      bl.append(hang("Cộng tiền hàng:", dinhDangTien(p.tong.cong)), hang("Giảm giá / chiết khấu:", ck), hang("Tiền thanh toán:", dinhDangTien(p.tong.tong), "dam"));
+       bl.appendChild(tao("hr"));
+-      bl.appendChild(tao("div", "giua", "Cảm ơn quý khách!"));
++      bl.appendChild(tao("div", "giua", "CẢM ƠN VÀ HẸN GẶP LẠI QUÝ KHÁCH !"));
+     }
+ 
+     // sauThanhToan: mở ngay sau khi bấm Thanh toán. Đóng phiếu xong thì chuyển sang hóa đơn mới
+@@ -1853,10 +1867,16 @@
+     $("in-in").addEventListener("click", () => window.print());
+     // Chuẩn bị / dọn khối in khổ giấy (cả khi bấm Ctrl+P lúc đang xem trước)
+     window.addEventListener("beforeprint", () => {
+-      if (!$("hop-in").open || $("to-in").hidden) return;
++      if (!$("hop-in").open) return;
+       const cu = document.getElementById("vung-in"); if (cu) cu.remove();
+       const vung = tao("div"); vung.id = "vung-in";
+-      vung.appendChild($("to-in").cloneNode(true));
++      vung.appendChild(($("to-in").hidden ? $("bien-lai") : $("to-in")).cloneNode(true));
++      // Bill nhỏ: tờ giấy dài đúng bằng phiếu (máy in nhiệt là cuộn giấy, không cắt thành từng trang)
++      const kho = docKhoIn();
++      if (kho in KHO_NHIET) {
++        const cao = Math.ceil($("bien-lai").getBoundingClientRect().height / 3.7795) + 6;
++        document.getElementById("kieu-trang").textContent = `@page { size: ${KHO_NHIET[kho]} ${cao}mm; margin: 0; }`;
++      }
+       document.body.appendChild(vung);
+       document.body.classList.add("in-giay");
+     });

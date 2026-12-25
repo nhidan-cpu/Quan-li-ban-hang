@@ -243,7 +243,7 @@
   // Xóa phiếu chi: phiếu đang hoàn thành chỉ chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa hẳn
   async function xoa(phieu, khiXong) {
     const huy = phieu.trang_thai === "da_huy";
-    const hoi = huy ? `Xóa hẳn phiếu chi ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`
+    const hoi = huy ? `Xóa phiếu chi ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`
       : `Hủy phiếu chi ${phieu.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy` +
         (phieu.phieu_nhap_id ? " và số tiền sẽ trở lại thành còn nợ của phiếu nhập." : ".");
     if (!(await ThaoTac.xacNhan(hoi))) return;

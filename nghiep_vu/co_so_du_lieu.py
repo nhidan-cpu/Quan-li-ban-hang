@@ -402,6 +402,17 @@ def tao_bang():
         cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
         if "nguoi_lap_id" not in cac_cot:
             ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN nguoi_lap_id INTEGER")
+    # "Xóa" phiếu nhập/bán/thu/chi là xóa mềm: phiếu biến mất khỏi giao diện nhưng vẫn nằm trong cơ sở dữ liệu (da_xoa = 1)
+    for bang in ("phieu_nhap", "phieu_ban", "phieu_thu", "phieu_chi"):
+        cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
+        if "da_xoa" not in cac_cot:
+            ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN da_xoa INTEGER NOT NULL DEFAULT 0")
+    # Lịch sử sửa phiếu: mỗi lần sửa / hủy / mở lại / xóa một phiếu ghi một dòng, kèm nội dung trước và sau khi đổi
+    ket_noi.execute("""CREATE TABLE IF NOT EXISTS lich_su_sua_phieu (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, loai TEXT NOT NULL, phieu_id INTEGER NOT NULL, ma_phieu TEXT NOT NULL DEFAULT '',
+        nguoi_dung_id INTEGER, ten_nguoi_dung TEXT NOT NULL DEFAULT '', thoi_gian TEXT NOT NULL,
+        hanh_dong TEXT NOT NULL, tom_tat TEXT NOT NULL DEFAULT '', truoc TEXT, sau TEXT)""")
+    ket_noi.execute("CREATE INDEX IF NOT EXISTS ix_lich_su_sua_phieu ON lich_su_sua_phieu (loai, phieu_id)")
     # Phiếu bán tạo từ trước chưa có cột "thu tiền ngay" thì thêm vào (phiếu cũ coi như chưa chọn)
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
     if "thu_tien_ngay" not in cac_cot:

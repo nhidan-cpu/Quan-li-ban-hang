@@ -27,6 +27,10 @@
       width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
       border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
     }
+    .nut-lich-su { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: #0e6655; font-size: 12px; text-decoration: underline; }
+    #hop-lich-su { border: 1px solid #d6dad3; border-radius: 10px; padding: 18px; width: min(560px, 92vw); max-height: 80vh; overflow: auto; }
+    .lich-su-dong { border-top: 1px solid #e6e9e3; padding: 8px 0; font-size: 14px; }
+    .lich-su-dau { font-weight: 600; margin-bottom: 3px; }
     button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
     button:disabled { opacity: .5; cursor: not-allowed; }
     button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
@@ -165,6 +169,11 @@
     </div>
   </div>
 
+  <dialog id="hop-lich-su">
+    <h2 id="lich-su-tieu-de" style="font-size:17px;margin:0 0 10px"></h2>
+    <div id="lich-su-noi-dung"></div>
+    <div style="text-align:right;margin-top:12px"><button type="button" onclick="this.closest('dialog').close()">Đóng</button></div>
+  </dialog>
   <script src="/tai-nguyen/thao_tac.js"></script>
   <script src="/tai-nguyen/phieu_chi.js"></script>
   <script src="/tai-nguyen/phieu_thu.js"></script>
@@ -189,7 +198,7 @@
     async function xoaPhieu(phieu) {
       if (phieu.loai === "phieu_chi") { PhieuChiForm.xoa(phieu, taiDanhSach); return; }
       if (phieu.loai === "phieu_thu") { PhieuThuForm.xoa(phieu, taiDanhSach); return; }
-      if (!(await ThaoTac.xacNhan(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
+      if (!(await ThaoTac.xacNhan(`Xóa phiếu ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`, { nutCo: "Xóa", nguy: true }))) return;
       const phanHoi = await fetch(API_CUA_LOAI[phieu.loai] + phieu.id, { method: "DELETE" });
       if (!phanHoi.ok) {
         ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
@@ -197,6 +206,28 @@
       }
       ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
       taiDanhSach();
+    }
+
+    // Hộp lịch sử sửa của một phiếu
+    async function xemLichSu(phieu) {
+      const phanHoi = await fetch(`/danh-sach-phieu/lich-su?loai=${phieu.loai}&id=${phieu.id}`);
+      if (!phanHoi.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không tải được lịch sử sửa."), "loi"); return; }
+      const lich = await phanHoi.json();
+      const hop = $("hop-lich-su"), than = $("lich-su-noi-dung");
+      $("lich-su-tieu-de").textContent = `Lịch sử sửa phiếu ${phieu.ma_phieu}`;
+      than.innerHTML = "";
+      if (lich.length === 0) than.textContent = "Chưa có lần sửa nào.";
+      for (const d of lich) {
+        const khung = document.createElement("div");
+        khung.className = "lich-su-dong";
+        const dau = document.createElement("div");
+        dau.className = "lich-su-dau";
+        dau.textContent = `${dinhDangNgayGio(d.thoi_gian)} · ${d.nguoi} · ${d.ten_hanh_dong}`;
+        khung.appendChild(dau);
+        for (const y of d.thay_doi) { const r = document.createElement("div"); r.textContent = "• " + y; khung.appendChild(r); }
+        than.appendChild(khung);
+      }
+      hop.showModal();
     }
 
     // Đổi "2026-11-25 16:28:16" thành "25/11/2026 16:28"
@@ -235,7 +266,15 @@
         const dong = document.createElement("tr");
         dong.style.cursor = "pointer";
         dong.title = phieu.loai === "phieu_chi" ? "Mở phiếu chi" : phieu.loai === "phieu_thu" ? "Mở phiếu thu" : "Mở trang " + phieu.ten_loai.toLowerCase();
-        dong.appendChild(oChu(phieu.ma_phieu));
+        const oMa = oChu(phieu.ma_phieu);
+        if (phieu.so_lan_sua > 0) {
+          // "Đã sửa n lần": bấm để xem ai sửa, lúc nào, đổi gì
+          const nutSu = document.createElement("button");
+          nutSu.type = "button"; nutSu.className = "nut-lich-su"; nutSu.textContent = `Đã sửa ${phieu.so_lan_sua} lần`;
+          nutSu.addEventListener("click", (suKien) => { suKien.stopPropagation(); xemLichSu(phieu); });
+          oMa.appendChild(nutSu);
+        }
+        dong.appendChild(oMa);
         dong.appendChild(oChu(phieu.ten_loai));
         dong.appendChild(oChu(dinhDangNgayGio(phieu.ngay_gio)));
         dong.appendChild(oChu(phieu.doi_tac || ""));
@@ -277,10 +316,16 @@
           oTra.appendChild(nut);
         }
         dong.appendChild(oTra);
+        // Sửa: chỉ người lập phiếu (và Admin). Xóa: chỉ Admin. Không đủ quyền thì nút mờ đi và không bấm được
+        const tat = {};
+        const nguoiLap = phieu.nguoi_lap_ten ? ` (${phieu.nguoi_lap_ten})` : "";
+        if (!phieu.duoc_sua) tat.sua = "Chỉ người lập phiếu hoặc Admin được sửa" + (nguoiLap ? " phiếu này" + nguoiLap : " (phiếu chưa có người lập)");
+        else if (phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" && phieu.loai !== "phieu_thu") tat.sua = "Phiếu đã hủy không sửa được";
+        if (!phieu.duoc_xoa) tat.xoa = "Chỉ Admin được xóa phiếu";
         dong.appendChild(ThaoTac.taoO({
           sua: () => moPhieu(phieu, true),
           xoa: () => xoaPhieu(phieu),
-        }, phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" && phieu.loai !== "phieu_thu" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
+        }, tat));
         // Bấm vào dòng thì mở trang của loại phiếu đó, đúng phiếu này
         dong.addEventListener("click", () => moPhieu(phieu, false));
         thanBang.appendChild(dong);

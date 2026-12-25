@@ -775,7 +775,7 @@ def dong_thanh_phieu(dong):
 
 def doc_phieu_ban(ket_noi, phieu_id):
     """Một phiếu bán (kèm các dòng hàng và các khối định mức) theo id nội bộ; không có thì trả về None."""
-    dong = ket_noi.execute(CAU_LENH_DOC_PHIEU + " WHERE p.id = ?", (phieu_id,)).fetchone()
+    dong = ket_noi.execute(CAU_LENH_DOC_PHIEU + " WHERE p.id = ? AND p.da_xoa = 0", (phieu_id,)).fetchone()
     if dong is None:
         return None
     phieu = dong_thanh_phieu(dong)
@@ -788,10 +788,10 @@ def tim_kiem_phieu_ban(ket_noi, tu_khoa="", trang_thai=""):
     """Danh sách phiếu bán (không kèm dòng hàng), mới nhất lên trước. tu_khoa tìm trong mã phiếu, loại hình,
     mã và tên khách hàng, ghi chú (không phân biệt hoa thường); trang_thai để trống là lấy mọi trạng thái."""
     tu_khoa = " ".join((tu_khoa or "").split()).lower()
-    cau_lenh = CAU_LENH_DOC_PHIEU
+    cau_lenh = CAU_LENH_DOC_PHIEU + " WHERE p.da_xoa = 0"
     tham_so = []
     if trang_thai:
-        cau_lenh += " WHERE p.trang_thai = ?"
+        cau_lenh += " AND p.trang_thai = ?"
         tham_so.append(trang_thai)
     cau_lenh += " ORDER BY p.ngay_gio DESC, p.id DESC"
 
@@ -1021,7 +1021,8 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
 
 
 def xoa_phieu_ban(phieu_id):
-    """Xóa hẳn một phiếu bán cùng các dòng hàng và khối định mức của nó. Chỉ xóa được phiếu đang Đặt hàng hoặc
+    """Xóa (xóa mềm) một phiếu bán: phiếu, dòng hàng và khối định mức vẫn nằm trong cơ sở dữ liệu nhưng không còn
+    hiện ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc
     đã Hủy (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải hủy phiếu (tồn kho được trả lại)
     hoặc mở lại rồi mới xóa được."""
     ket_noi = mo_ket_noi()
@@ -1034,12 +1035,7 @@ def xoa_phieu_ban(phieu_id):
                 f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
                 "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
             )
-        # Phiếu thu đã hủy của phiếu này giữ lại (còn dấu vết), chỉ bỏ liên kết
-        ket_noi.execute("UPDATE phieu_thu SET phieu_ban_id = NULL WHERE phieu_ban_id = ?", (phieu_id,))
-        # Xóa các bảng con trước (khóa ngoại), rồi xóa phiếu
-        for bang in ("chi_tiet_phieu_ban", "khoi_dinh_muc_phieu_ban"):
-            ket_noi.execute(f"DELETE FROM {bang} WHERE phieu_ban_id = ?", (phieu_id,))
-        ket_noi.execute("DELETE FROM phieu_ban WHERE id = ?", (phieu_id,))
+        ket_noi.execute("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (phieu_id,))
         ket_noi.commit()
     except Exception:
         ket_noi.rollback()

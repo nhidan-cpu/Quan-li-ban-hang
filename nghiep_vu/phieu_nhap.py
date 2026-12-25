@@ -353,7 +353,7 @@ def doc_phieu(ket_noi, phieu_id):
         """SELECT phieu_nhap.*, doi_tac.ten_doi_tac AS ten_nha_cung_cap
            FROM phieu_nhap
            JOIN doi_tac ON doi_tac.id = phieu_nhap.nha_cung_cap_id
-           WHERE phieu_nhap.id = ?""",
+           WHERE phieu_nhap.id = ? AND phieu_nhap.da_xoa = 0""",
         (phieu_id,),
     ).fetchone()
     if dong is None:
@@ -409,6 +409,7 @@ def tim_kiem_phieu(ket_noi, tu_khoa="", trang_thai=""):
             doi_tac.ten_doi_tac AS ten_nha_cung_cap, doi_tac.ma_doi_tac AS ma_nha_cung_cap
            FROM phieu_nhap
            JOIN doi_tac ON doi_tac.id = phieu_nhap.nha_cung_cap_id
+           WHERE phieu_nhap.da_xoa = 0
            ORDER BY phieu_nhap.ngay_gio DESC, phieu_nhap.id DESC"""
     ).fetchall()
 
@@ -438,7 +439,8 @@ CHUYEN_TRANG_THAI = {
 
 
 def xoa_phieu(phieu_id):
-    """Xóa hẳn một phiếu nhập cùng các dòng hàng của nó. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
+    """Xóa (xóa mềm) một phiếu nhập: phiếu và các dòng hàng vẫn nằm trong cơ sở dữ liệu nhưng không còn hiện
+    ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
     (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải mở lại rồi mới xóa được,
     để tồn kho và giá vốn không bị đổi mà người dùng không biết."""
     ket_noi = mo_ket_noi()
@@ -451,10 +453,7 @@ def xoa_phieu(phieu_id):
                 f"Phiếu {phieu.ma_phieu} đã hoàn thành nên chưa xóa được. "
                 "Hãy mở lại phiếu (về Đặt hàng) rồi hủy hoặc xóa."
             )
-        # Phiếu chi đã hủy của phiếu này giữ lại (còn dấu vết), chỉ bỏ liên kết
-        ket_noi.execute("UPDATE phieu_chi SET phieu_nhap_id = NULL WHERE phieu_nhap_id = ?", (phieu_id,))
-        ket_noi.execute("DELETE FROM chi_tiet_phieu_nhap WHERE phieu_nhap_id = ?", (phieu_id,))
-        ket_noi.execute("DELETE FROM phieu_nhap WHERE id = ?", (phieu_id,))
+        ket_noi.execute("UPDATE phieu_nhap SET da_xoa = 1 WHERE id = ?", (phieu_id,))
         ket_noi.commit()
     except Exception:
         ket_noi.rollback()

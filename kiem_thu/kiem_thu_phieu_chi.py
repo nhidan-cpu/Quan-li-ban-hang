@@ -115,12 +115,12 @@ kiem_tra("hoàn thành lại: tạo thêm 1 phiếu chi mới", phieu(n2.id)["da
 
 # ---- Xóa hẳn phiếu chi đã hủy; xóa phiếu nhập giữ phiếu chi đã hủy
 xoa_phieu_chi(pc1.id)
-kn = mo_ket_noi(); kiem_tra("xóa phiếu chi đã hủy: mất hẳn", doc_phieu_chi(kn, pc1.id) is None); kn.close()
+kn = mo_ket_noi(); kiem_tra("xóa phiếu chi đã hủy: ẩn khỏi giao diện", doc_phieu_chi(kn, pc1.id) is None and kn.execute("SELECT da_xoa FROM phieu_chi WHERE id = ?", (pc1.id,)).fetchone()["da_xoa"] == 1); kn.close()
 n3 = tao_nhap()
 doi_trang_thai_phieu(n3.id, "hoan_thanh")
 x = them_phieu_chi(PhieuChi("tra_tien_hang", 1000, phieu_nhap_id=n3.id)); xoa_phieu_chi(x.id)
 doi_trang_thai_phieu(n3.id, "dat_hang"); xoa_phieu(n3.id)
-kn = mo_ket_noi(); kiem_tra("xóa phiếu nhập: phiếu chi hủy còn, bỏ liên kết", doc_phieu_chi(kn, x.id).phieu_nhap_id is None); kn.close()
+kn = mo_ket_noi(); kiem_tra("xóa phiếu nhập: phiếu chi hủy còn, giữ liên kết", doc_phieu_chi(kn, x.id).phieu_nhap_id == n3.id); kn.close()
 
 # ---- Danh sách phiếu
 kn = mo_ket_noi()

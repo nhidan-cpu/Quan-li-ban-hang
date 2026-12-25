@@ -10,7 +10,7 @@ from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
 from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
 from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
 from nghiep_vu.bang_gia import dat_gia_don_vi
-from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu, xoa_phieu, doc_phieu
+from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu, xoa_phieu, doc_phieu, tim_kiem_phieu
 from nghiep_vu.phieu_ban import (
     PhieuBan, DongPhieuBan, luu_phieu_ban_moi, doi_trang_thai_phieu_ban, xoa_phieu_ban, doc_phieu_ban,
 )
@@ -34,7 +34,13 @@ def phai_bao_loi(mo_ta, ham, noi_dung_loi):
 def dem(bang):
     kn = mo_ket_noi()
     try:
-        return kn.execute(f"SELECT COUNT(*) AS n FROM {bang}").fetchone()["n"]
+        # Xóa là xóa mềm: chỉ đếm phiếu (và dòng hàng của phiếu) chưa bị xóa
+        if bang in ("phieu_nhap", "phieu_ban"):
+            cau = f"SELECT COUNT(*) AS n FROM {bang} WHERE da_xoa = 0"
+        else:
+            cha = bang.replace("chi_tiet_", "")
+            cau = f"SELECT COUNT(*) AS n FROM {bang} c JOIN {cha} p ON p.id = c.{cha}_id WHERE p.da_xoa = 0"
+        return kn.execute(cau).fetchone()["n"]
     finally:
         kn.close()
 
@@ -71,6 +77,13 @@ kiem_tra("xóa phiếu nhập Đặt hàng: phiếu và dòng hàng mất", doc_
 xoa_phieu(n3.id)
 kiem_tra("xóa phiếu nhập Đã hủy được", doc_phieu(mo_ket_noi(), n3.id) is None and dem("chi_tiet_phieu_nhap") == 1)
 kiem_tra("tồn kho không đổi sau khi xóa", ton(sp) == 20)
+_kn = mo_ket_noi()
+kiem_tra("xóa mềm: phiếu và dòng hàng vẫn nằm trong cơ sở dữ liệu",
+         _kn.execute("SELECT da_xoa FROM phieu_nhap WHERE id = ?", (n1.id,)).fetchone()["da_xoa"] == 1
+         and _kn.execute("SELECT COUNT(*) AS n FROM chi_tiet_phieu_nhap WHERE phieu_nhap_id = ?", (n1.id,)).fetchone()["n"] >= 1)
+_kn.close()
+kiem_tra("phiếu đã xóa không còn trong danh sách tìm kiếm", all(x.id != n1.id for x in tim_kiem_phieu(mo_ket_noi(), "")))
+phai_bao_loi("xóa lại phiếu đã xóa", lambda: xoa_phieu(n1.id), "Không tìm thấy")
 phai_bao_loi("xóa phiếu nhập không tồn tại", lambda: xoa_phieu(9999), "Không tìm thấy")
 doi_trang_thai_phieu(n2.id, "dat_hang")
 xoa_phieu(n2.id)

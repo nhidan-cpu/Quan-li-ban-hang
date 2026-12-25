@@ -1,0 +1,666 @@
+diff --git a/giao_dien/danh_sach_phieu.html b/giao_dien/danh_sach_phieu.html
+index e17d3de..ea4291a 100644
+--- a/giao_dien/danh_sach_phieu.html
++++ b/giao_dien/danh_sach_phieu.html
+@@ -27,6 +27,10 @@
+       width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
+       border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
+     }
++    .nut-lich-su { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: #0e6655; font-size: 12px; text-decoration: underline; }
++    #hop-lich-su { border: 1px solid #d6dad3; border-radius: 10px; padding: 18px; width: min(560px, 92vw); max-height: 80vh; overflow: auto; }
++    .lich-su-dong { border-top: 1px solid #e6e9e3; padding: 8px 0; font-size: 14px; }
++    .lich-su-dau { font-weight: 600; margin-bottom: 3px; }
+     button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+     button:disabled { opacity: .5; cursor: not-allowed; }
+     button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+@@ -165,6 +169,11 @@
+     </div>
+   </div>
+ 
++  <dialog id="hop-lich-su">
++    <h2 id="lich-su-tieu-de" style="font-size:17px;margin:0 0 10px"></h2>
++    <div id="lich-su-noi-dung"></div>
++    <div style="text-align:right;margin-top:12px"><button type="button" onclick="this.closest('dialog').close()">Đóng</button></div>
++  </dialog>
+   <script src="/tai-nguyen/thao_tac.js"></script>
+   <script src="/tai-nguyen/phieu_chi.js"></script>
+   <script src="/tai-nguyen/phieu_thu.js"></script>
+@@ -189,7 +198,7 @@
+     async function xoaPhieu(phieu) {
+       if (phieu.loai === "phieu_chi") { PhieuChiForm.xoa(phieu, taiDanhSach); return; }
+       if (phieu.loai === "phieu_thu") { PhieuThuForm.xoa(phieu, taiDanhSach); return; }
+-      if (!(await ThaoTac.xacNhan(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
++      if (!(await ThaoTac.xacNhan(`Xóa phiếu ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`, { nutCo: "Xóa", nguy: true }))) return;
+       const phanHoi = await fetch(API_CUA_LOAI[phieu.loai] + phieu.id, { method: "DELETE" });
+       if (!phanHoi.ok) {
+         ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
+@@ -199,6 +208,28 @@
+       taiDanhSach();
+     }
+ 
++    // Hộp lịch sử sửa của một phiếu
++    async function xemLichSu(phieu) {
++      const phanHoi = await fetch(`/danh-sach-phieu/lich-su?loai=${phieu.loai}&id=${phieu.id}`);
++      if (!phanHoi.ok) { ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không tải được lịch sử sửa."), "loi"); return; }
++      const lich = await phanHoi.json();
++      const hop = $("hop-lich-su"), than = $("lich-su-noi-dung");
++      $("lich-su-tieu-de").textContent = `Lịch sử sửa phiếu ${phieu.ma_phieu}`;
++      than.innerHTML = "";
++      if (lich.length === 0) than.textContent = "Chưa có lần sửa nào.";
++      for (const d of lich) {
++        const khung = document.createElement("div");
++        khung.className = "lich-su-dong";
++        const dau = document.createElement("div");
++        dau.className = "lich-su-dau";
++        dau.textContent = `${dinhDangNgayGio(d.thoi_gian)} · ${d.nguoi} · ${d.ten_hanh_dong}`;
++        khung.appendChild(dau);
++        for (const y of d.thay_doi) { const r = document.createElement("div"); r.textContent = "• " + y; khung.appendChild(r); }
++        than.appendChild(khung);
++      }
++      hop.showModal();
++    }
++
+     // Đổi "2026-11-25 16:28:16" thành "25/11/2026 16:28"
+     function dinhDangNgayGio(chuoi) {
+       const [ngay, gio] = chuoi.split(" ");
+@@ -235,7 +266,15 @@
+         const dong = document.createElement("tr");
+         dong.style.cursor = "pointer";
+         dong.title = phieu.loai === "phieu_chi" ? "Mở phiếu chi" : phieu.loai === "phieu_thu" ? "Mở phiếu thu" : "Mở trang " + phieu.ten_loai.toLowerCase();
+-        dong.appendChild(oChu(phieu.ma_phieu));
++        const oMa = oChu(phieu.ma_phieu);
++        if (phieu.so_lan_sua > 0) {
++          // "Đã sửa n lần": bấm để xem ai sửa, lúc nào, đổi gì
++          const nutSu = document.createElement("button");
++          nutSu.type = "button"; nutSu.className = "nut-lich-su"; nutSu.textContent = `Đã sửa ${phieu.so_lan_sua} lần`;
++          nutSu.addEventListener("click", (suKien) => { suKien.stopPropagation(); xemLichSu(phieu); });
++          oMa.appendChild(nutSu);
++        }
++        dong.appendChild(oMa);
+         dong.appendChild(oChu(phieu.ten_loai));
+         dong.appendChild(oChu(dinhDangNgayGio(phieu.ngay_gio)));
+         dong.appendChild(oChu(phieu.doi_tac || ""));
+@@ -277,10 +316,16 @@
+           oTra.appendChild(nut);
+         }
+         dong.appendChild(oTra);
++        // Sửa: chỉ người lập phiếu (và Admin). Xóa: chỉ Admin. Không đủ quyền thì nút mờ đi và không bấm được
++        const tat = {};
++        const nguoiLap = phieu.nguoi_lap_ten ? ` (${phieu.nguoi_lap_ten})` : "";
++        if (!phieu.duoc_sua) tat.sua = "Chỉ người lập phiếu hoặc Admin được sửa" + (nguoiLap ? " phiếu này" + nguoiLap : " (phiếu chưa có người lập)");
++        else if (phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" && phieu.loai !== "phieu_thu") tat.sua = "Phiếu đã hủy không sửa được";
++        if (!phieu.duoc_xoa) tat.xoa = "Chỉ Admin được xóa phiếu";
+         dong.appendChild(ThaoTac.taoO({
+           sua: () => moPhieu(phieu, true),
+           xoa: () => xoaPhieu(phieu),
+-        }, phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" && phieu.loai !== "phieu_thu" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
++        }, tat));
+         // Bấm vào dòng thì mở trang của loại phiếu đó, đúng phiếu này
+         dong.addEventListener("click", () => moPhieu(phieu, false));
+         thanBang.appendChild(dong);
+diff --git a/giao_dien/phieu_chi.js b/giao_dien/phieu_chi.js
+index b281e09..788d705 100644
+--- a/giao_dien/phieu_chi.js
++++ b/giao_dien/phieu_chi.js
+@@ -243,7 +243,7 @@
+   // Xóa phiếu chi: phiếu đang hoàn thành chỉ chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa hẳn
+   async function xoa(phieu, khiXong) {
+     const huy = phieu.trang_thai === "da_huy";
+-    const hoi = huy ? `Xóa hẳn phiếu chi ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`
++    const hoi = huy ? `Xóa phiếu chi ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`
+       : `Hủy phiếu chi ${phieu.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy` +
+         (phieu.phieu_nhap_id ? " và số tiền sẽ trở lại thành còn nợ của phiếu nhập." : ".");
+     if (!(await ThaoTac.xacNhan(hoi))) return;
+diff --git a/giao_dien/phieu_thu.js b/giao_dien/phieu_thu.js
+index b428597..933834a 100644
+--- a/giao_dien/phieu_thu.js
++++ b/giao_dien/phieu_thu.js
+@@ -240,7 +240,7 @@
+   // Xóa phiếu thu: phiếu đang hoàn thành chỉ chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa hẳn
+   async function xoa(phieu, khiXong) {
+     const huy = phieu.trang_thai === "da_huy";
+-    const hoi = huy ? `Xóa hẳn phiếu thu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`
++    const hoi = huy ? `Xóa phiếu thu ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`
+       : `Hủy phiếu thu ${phieu.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy` +
+         (phieu.phieu_ban_id ? " và số tiền sẽ trở lại thành còn nợ của phiếu bán." : ".");
+     if (!(await ThaoTac.xacNhan(hoi))) return;
+diff --git a/kiem_thu/kiem_thu_phieu_chi.py b/kiem_thu/kiem_thu_phieu_chi.py
+index 1aba3cf..abb83f1 100644
+--- a/kiem_thu/kiem_thu_phieu_chi.py
++++ b/kiem_thu/kiem_thu_phieu_chi.py
+@@ -115,12 +115,12 @@ kiem_tra("hoàn thành lại: tạo thêm 1 phiếu chi mới", phieu(n2.id)["da
+ 
+ # ---- Xóa hẳn phiếu chi đã hủy; xóa phiếu nhập giữ phiếu chi đã hủy
+ xoa_phieu_chi(pc1.id)
+-kn = mo_ket_noi(); kiem_tra("xóa phiếu chi đã hủy: mất hẳn", doc_phieu_chi(kn, pc1.id) is None); kn.close()
++kn = mo_ket_noi(); kiem_tra("xóa phiếu chi đã hủy: ẩn khỏi giao diện", doc_phieu_chi(kn, pc1.id) is None and kn.execute("SELECT da_xoa FROM phieu_chi WHERE id = ?", (pc1.id,)).fetchone()["da_xoa"] == 1); kn.close()
+ n3 = tao_nhap()
+ doi_trang_thai_phieu(n3.id, "hoan_thanh")
+ x = them_phieu_chi(PhieuChi("tra_tien_hang", 1000, phieu_nhap_id=n3.id)); xoa_phieu_chi(x.id)
+ doi_trang_thai_phieu(n3.id, "dat_hang"); xoa_phieu(n3.id)
+-kn = mo_ket_noi(); kiem_tra("xóa phiếu nhập: phiếu chi hủy còn, bỏ liên kết", doc_phieu_chi(kn, x.id).phieu_nhap_id is None); kn.close()
++kn = mo_ket_noi(); kiem_tra("xóa phiếu nhập: phiếu chi hủy còn, giữ liên kết", doc_phieu_chi(kn, x.id).phieu_nhap_id == n3.id); kn.close()
+ 
+ # ---- Danh sách phiếu
+ kn = mo_ket_noi()
+diff --git a/kiem_thu/kiem_thu_phieu_thu.py b/kiem_thu/kiem_thu_phieu_thu.py
+index 2338f8f..efe352f 100644
+--- a/kiem_thu/kiem_thu_phieu_thu.py
++++ b/kiem_thu/kiem_thu_phieu_thu.py
+@@ -137,11 +137,11 @@ kiem_tra("lưu sửa không gửi cờ thì giữ cũ", phieu(b5.id)["thu_tien_n
+ 
+ # ---- Xóa hẳn phiếu thu đã hủy; xóa phiếu bán giữ phiếu thu đã hủy
+ xoa_phieu_thu(pt1.id)
+-kn = mo_ket_noi(); kiem_tra("xóa phiếu thu đã hủy: mất hẳn", doc_phieu_thu(kn, pt1.id) is None); kn.close()
++kn = mo_ket_noi(); kiem_tra("xóa phiếu thu đã hủy: ẩn khỏi giao diện", doc_phieu_thu(kn, pt1.id) is None and kn.execute("SELECT da_xoa FROM phieu_thu WHERE id = ?", (pt1.id,)).fetchone()["da_xoa"] == 1); kn.close()
+ b6 = tao_ban(); doi_trang_thai_phieu_ban(b6.id, "hoan_thanh")
+ x = them_phieu_thu(PhieuThu("thu_tien_hang", 1000, phieu_ban_id=b6.id)); xoa_phieu_thu(x.id)
+ doi_trang_thai_phieu_ban(b6.id, "dat_hang"); xoa_phieu_ban(b6.id)
+-kn = mo_ket_noi(); kiem_tra("xóa phiếu bán: phiếu thu hủy còn, bỏ liên kết", doc_phieu_thu(kn, x.id).phieu_ban_id is None); kn.close()
++kn = mo_ket_noi(); kiem_tra("xóa phiếu bán: phiếu thu hủy còn, giữ liên kết", doc_phieu_thu(kn, x.id).phieu_ban_id == b6.id); kn.close()
+ 
+ # ---- Danh sách phiếu
+ kn = mo_ket_noi()
+diff --git a/kiem_thu/kiem_thu_xoa_phieu.py b/kiem_thu/kiem_thu_xoa_phieu.py
+index af16028..66f0dad 100644
+--- a/kiem_thu/kiem_thu_xoa_phieu.py
++++ b/kiem_thu/kiem_thu_xoa_phieu.py
+@@ -10,7 +10,7 @@ from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
+ from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
+ from nghiep_vu.doi_tac import DoiTac, luu_doi_tac_moi
+ from nghiep_vu.bang_gia import dat_gia_don_vi
+-from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu, xoa_phieu, doc_phieu
++from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu, xoa_phieu, doc_phieu, tim_kiem_phieu
+ from nghiep_vu.phieu_ban import (
+     PhieuBan, DongPhieuBan, luu_phieu_ban_moi, doi_trang_thai_phieu_ban, xoa_phieu_ban, doc_phieu_ban,
+ )
+@@ -34,7 +34,13 @@ def phai_bao_loi(mo_ta, ham, noi_dung_loi):
+ def dem(bang):
+     kn = mo_ket_noi()
+     try:
+-        return kn.execute(f"SELECT COUNT(*) AS n FROM {bang}").fetchone()["n"]
++        # Xóa là xóa mềm: chỉ đếm phiếu (và dòng hàng của phiếu) chưa bị xóa
++        if bang in ("phieu_nhap", "phieu_ban"):
++            cau = f"SELECT COUNT(*) AS n FROM {bang} WHERE da_xoa = 0"
++        else:
++            cha = bang.replace("chi_tiet_", "")
++            cau = f"SELECT COUNT(*) AS n FROM {bang} c JOIN {cha} p ON p.id = c.{cha}_id WHERE p.da_xoa = 0"
++        return kn.execute(cau).fetchone()["n"]
+     finally:
+         kn.close()
+ 
+@@ -71,6 +77,13 @@ kiem_tra("xóa phiếu nhập Đặt hàng: phiếu và dòng hàng mất", doc_
+ xoa_phieu(n3.id)
+ kiem_tra("xóa phiếu nhập Đã hủy được", doc_phieu(mo_ket_noi(), n3.id) is None and dem("chi_tiet_phieu_nhap") == 1)
+ kiem_tra("tồn kho không đổi sau khi xóa", ton(sp) == 20)
++_kn = mo_ket_noi()
++kiem_tra("xóa mềm: phiếu và dòng hàng vẫn nằm trong cơ sở dữ liệu",
++         _kn.execute("SELECT da_xoa FROM phieu_nhap WHERE id = ?", (n1.id,)).fetchone()["da_xoa"] == 1
++         and _kn.execute("SELECT COUNT(*) AS n FROM chi_tiet_phieu_nhap WHERE phieu_nhap_id = ?", (n1.id,)).fetchone()["n"] >= 1)
++_kn.close()
++kiem_tra("phiếu đã xóa không còn trong danh sách tìm kiếm", all(x.id != n1.id for x in tim_kiem_phieu(mo_ket_noi(), "")))
++phai_bao_loi("xóa lại phiếu đã xóa", lambda: xoa_phieu(n1.id), "Không tìm thấy")
+ phai_bao_loi("xóa phiếu nhập không tồn tại", lambda: xoa_phieu(9999), "Không tìm thấy")
+ doi_trang_thai_phieu(n2.id, "dat_hang")
+ xoa_phieu(n2.id)
+diff --git a/main.py b/main.py
+index d61d42e..e758d25 100644
+--- a/main.py
++++ b/main.py
+@@ -13,7 +13,7 @@ from pathlib import Path
+ from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
+ 
+ # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
+-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi
++from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi, quyen_phieu
+ 
+ # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
+ app = FastAPI()
+@@ -63,8 +63,22 @@ async def kiem_tra_dang_nhap_va_quyen(request: Request, call_next):
+         if phieu and pham_vi.la_phieu_cua_toi(phieu[0], phieu[1], nguoi["id"]) is False:
+             return JSONResponse({"detail": "Phiếu này không phải do bạn lập."}, status_code=403)
+ 
++    # Sửa / hủy / mở lại / xóa phiếu nhập, bán, thu, chi: chỉ người lập phiếu hoặc Admin; mỗi lần ghi vào lịch sử sửa
++    phieu_ghi = None
++    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
++        phieu = pham_vi.phieu_trong_duong_dan(duong_dan)
++        if phieu and phieu[0] in quyen_phieu.BANG_PHIEU:
++            loi = quyen_phieu.kiem_tra_ghi(nguoi, phieu[0], phieu[1])
++            if loi:
++                return JSONResponse({"detail": loi[1]}, status_code=loi[0])
++            phieu_ghi = (phieu[0], phieu[1], quyen_phieu.chup(phieu[0], phieu[1]))
++
+     phan_hoi = await call_next(request)
+ 
++    if phieu_ghi and phan_hoi.status_code < 300:
++        quyen_phieu.ghi_lich_su(nguoi, phieu_ghi[0], phieu_ghi[1], request.method, duong_dan,
++                                phieu_ghi[2], quyen_phieu.chup(phieu_ghi[0], phieu_ghi[1]))
++
+     # Cần đọc kết quả để: ghi người lập khi tạo phiếu, lọc danh sách phiếu của mình, che giá vốn
+     can_loc_danh_sach = vai_tro in pham_vi.VAI_TRO_CHI_THAY_PHIEU_CUA_MINH and request.method == "GET" and (
+         duong_dan in pham_vi.CAC_API_DANH_SACH or duong_dan in ("/danh-sach-phieu", "/tra-hang/hoa-don"))
+@@ -1243,14 +1257,28 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
+ 
+ # /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|phieu_chi|phieu_thu&trang_thai=dat_hang|hoan_thanh|da_huy
+ @app.get("/danh-sach-phieu")
+-def liet_ke_danh_sach_phieu(tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
++def liet_ke_danh_sach_phieu(request: Request, tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
+     ket_noi = mo_ket_noi()
+     try:
+-        return danh_sach_phieu.liet_ke_phieu(ket_noi, tu_khoa, loai, trang_thai)
++        danh_sach = danh_sach_phieu.liet_ke_phieu(ket_noi, tu_khoa, loai, trang_thai)
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+     finally:
+         ket_noi.close()
++    # Kèm người lập, số lần sửa và việc nút Sửa / Xóa của người đang đăng nhập có bấm được không
++    return quyen_phieu.bo_sung_danh_sach(danh_sach, request.state.nguoi_dung, pham_vi.BANG_THEO_LOAI_DANH_SACH)
++
++
++# Lịch sử sửa của một phiếu: /danh-sach-phieu/lich-su?loai=nhap_hang|ban_le|phieu_chi|phieu_thu&id=12
++@app.get("/danh-sach-phieu/lich-su")
++def xem_lich_su_sua_phieu(request: Request, loai: str, id: int):
++    bang = pham_vi.BANG_THEO_LOAI_DANH_SACH.get(loai)
++    if bang is None:
++        raise HTTPException(status_code=400, detail="Loại phiếu không hợp lệ.")
++    nguoi = request.state.nguoi_dung
++    if nguoi["vai_tro"] in pham_vi.VAI_TRO_CHI_THAY_PHIEU_CUA_MINH and pham_vi.la_phieu_cua_toi(bang, id, nguoi["id"]) is not True:
++        raise HTTPException(status_code=403, detail="Phiếu này không phải do bạn lập.")
++    return quyen_phieu.doc_lich_su(bang, id)
+ 
+ 
+ # ---------------------------------------------------------------------------
+diff --git a/nghiep_vu/co_so_du_lieu.py b/nghiep_vu/co_so_du_lieu.py
+index c81229e..22fe5ac 100644
+--- a/nghiep_vu/co_so_du_lieu.py
++++ b/nghiep_vu/co_so_du_lieu.py
+@@ -402,6 +402,17 @@ def tao_bang():
+         cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
+         if "nguoi_lap_id" not in cac_cot:
+             ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN nguoi_lap_id INTEGER")
++    # "Xóa" phiếu nhập/bán/thu/chi là xóa mềm: phiếu biến mất khỏi giao diện nhưng vẫn nằm trong cơ sở dữ liệu (da_xoa = 1)
++    for bang in ("phieu_nhap", "phieu_ban", "phieu_thu", "phieu_chi"):
++        cac_cot = [dong["name"] for dong in ket_noi.execute(f"PRAGMA table_info({bang})")]
++        if "da_xoa" not in cac_cot:
++            ket_noi.execute(f"ALTER TABLE {bang} ADD COLUMN da_xoa INTEGER NOT NULL DEFAULT 0")
++    # Lịch sử sửa phiếu: mỗi lần sửa / hủy / mở lại / xóa một phiếu ghi một dòng, kèm nội dung trước và sau khi đổi
++    ket_noi.execute("""CREATE TABLE IF NOT EXISTS lich_su_sua_phieu (
++        id INTEGER PRIMARY KEY AUTOINCREMENT, loai TEXT NOT NULL, phieu_id INTEGER NOT NULL, ma_phieu TEXT NOT NULL DEFAULT '',
++        nguoi_dung_id INTEGER, ten_nguoi_dung TEXT NOT NULL DEFAULT '', thoi_gian TEXT NOT NULL,
++        hanh_dong TEXT NOT NULL, tom_tat TEXT NOT NULL DEFAULT '', truoc TEXT, sau TEXT)""")
++    ket_noi.execute("CREATE INDEX IF NOT EXISTS ix_lich_su_sua_phieu ON lich_su_sua_phieu (loai, phieu_id)")
+     # Phiếu bán tạo từ trước chưa có cột "thu tiền ngay" thì thêm vào (phiếu cũ coi như chưa chọn)
+     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(phieu_ban)")]
+     if "thu_tien_ngay" not in cac_cot:
+diff --git a/nghiep_vu/phieu_ban.py b/nghiep_vu/phieu_ban.py
+index 67ba8fc..6ae7402 100644
+--- a/nghiep_vu/phieu_ban.py
++++ b/nghiep_vu/phieu_ban.py
+@@ -775,7 +775,7 @@ def dong_thanh_phieu(dong):
+ 
+ def doc_phieu_ban(ket_noi, phieu_id):
+     """Một phiếu bán (kèm các dòng hàng và các khối định mức) theo id nội bộ; không có thì trả về None."""
+-    dong = ket_noi.execute(CAU_LENH_DOC_PHIEU + " WHERE p.id = ?", (phieu_id,)).fetchone()
++    dong = ket_noi.execute(CAU_LENH_DOC_PHIEU + " WHERE p.id = ? AND p.da_xoa = 0", (phieu_id,)).fetchone()
+     if dong is None:
+         return None
+     phieu = dong_thanh_phieu(dong)
+@@ -788,10 +788,10 @@ def tim_kiem_phieu_ban(ket_noi, tu_khoa="", trang_thai=""):
+     """Danh sách phiếu bán (không kèm dòng hàng), mới nhất lên trước. tu_khoa tìm trong mã phiếu, loại hình,
+     mã và tên khách hàng, ghi chú (không phân biệt hoa thường); trang_thai để trống là lấy mọi trạng thái."""
+     tu_khoa = " ".join((tu_khoa or "").split()).lower()
+-    cau_lenh = CAU_LENH_DOC_PHIEU
++    cau_lenh = CAU_LENH_DOC_PHIEU + " WHERE p.da_xoa = 0"
+     tham_so = []
+     if trang_thai:
+-        cau_lenh += " WHERE p.trang_thai = ?"
++        cau_lenh += " AND p.trang_thai = ?"
+         tham_so.append(trang_thai)
+     cau_lenh += " ORDER BY p.ngay_gio DESC, p.id DESC"
+ 
+@@ -1021,7 +1021,8 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
+ 
+ 
+ def xoa_phieu_ban(phieu_id):
+-    """Xóa hẳn một phiếu bán cùng các dòng hàng và khối định mức của nó. Chỉ xóa được phiếu đang Đặt hàng hoặc
++    """Xóa (xóa mềm) một phiếu bán: phiếu, dòng hàng và khối định mức vẫn nằm trong cơ sở dữ liệu nhưng không còn
++    hiện ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc
+     đã Hủy (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải hủy phiếu (tồn kho được trả lại)
+     hoặc mở lại rồi mới xóa được."""
+     ket_noi = mo_ket_noi()
+@@ -1034,12 +1035,7 @@ def xoa_phieu_ban(phieu_id):
+                 f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
+                 "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
+             )
+-        # Phiếu thu đã hủy của phiếu này giữ lại (còn dấu vết), chỉ bỏ liên kết
+-        ket_noi.execute("UPDATE phieu_thu SET phieu_ban_id = NULL WHERE phieu_ban_id = ?", (phieu_id,))
+-        # Xóa các bảng con trước (khóa ngoại), rồi xóa phiếu
+-        for bang in ("chi_tiet_phieu_ban", "khoi_dinh_muc_phieu_ban"):
+-            ket_noi.execute(f"DELETE FROM {bang} WHERE phieu_ban_id = ?", (phieu_id,))
+-        ket_noi.execute("DELETE FROM phieu_ban WHERE id = ?", (phieu_id,))
++        ket_noi.execute("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+         ket_noi.commit()
+     except Exception:
+         ket_noi.rollback()
+diff --git a/nghiep_vu/phieu_chi.py b/nghiep_vu/phieu_chi.py
+index bcc3831..f7fe4c1 100644
+--- a/nghiep_vu/phieu_chi.py
++++ b/nghiep_vu/phieu_chi.py
+@@ -260,7 +260,7 @@ _CAU_DOC = """SELECT phieu_chi.*, phieu_nhap.ma_phieu AS ma_phieu_nhap FROM phie
+ 
+ 
+ def doc_phieu_chi(ket_noi, phieu_id):
+-    d = ket_noi.execute(_CAU_DOC + " WHERE phieu_chi.id = ?", (phieu_id,)).fetchone()
++    d = ket_noi.execute(_CAU_DOC + " WHERE phieu_chi.id = ? AND phieu_chi.da_xoa = 0", (phieu_id,)).fetchone()
+     return None if d is None else _tu_dong(d)
+ 
+ 
+@@ -272,7 +272,7 @@ def tim_kiem(ket_noi, tu_khoa="", trang_thai="", hang_muc=""):
+         raise ValueError("Hạng mục chi không hợp lệ.")
+     tu_khoa = tu_khoa.strip().lower()
+     ket_qua = []
+-    for d in ket_noi.execute(_CAU_DOC + " ORDER BY phieu_chi.ngay_gio DESC, phieu_chi.id DESC"):
++    for d in ket_noi.execute(_CAU_DOC + " WHERE phieu_chi.da_xoa = 0 ORDER BY phieu_chi.ngay_gio DESC, phieu_chi.id DESC"):
+         if trang_thai and d["trang_thai"] != trang_thai:
+             continue
+         if hang_muc and d["hang_muc"] != hang_muc:
+@@ -314,18 +314,18 @@ def sua_phieu_chi(phieu):
+ 
+ 
+ def xoa_phieu_chi(phieu_id):
+-    """Xóa phiếu chi: phiếu đang hoàn thành thì chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa hẳn.
++    """Xóa phiếu chi: phiếu đang hoàn thành thì chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa mềm (ẩn khỏi giao diện, vẫn lưu trong cơ sở dữ liệu).
+     Trả về 'da_huy' hoặc 'da_xoa'."""
+     ket_noi = mo_ket_noi()
+     try:
+-        cu = ket_noi.execute("SELECT trang_thai FROM phieu_chi WHERE id = ?", (phieu_id,)).fetchone()
++        cu = ket_noi.execute("SELECT trang_thai FROM phieu_chi WHERE id = ? AND da_xoa = 0", (phieu_id,)).fetchone()
+         if cu is None:
+             raise ValueError("Không tìm thấy phiếu chi.")
+         if cu["trang_thai"] == "hoan_thanh":
+             ket_noi.execute("UPDATE phieu_chi SET trang_thai = 'da_huy' WHERE id = ?", (phieu_id,))
+             ket = "da_huy"
+         else:
+-            ket_noi.execute("DELETE FROM phieu_chi WHERE id = ?", (phieu_id,))
++            ket_noi.execute("UPDATE phieu_chi SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+             ket = "da_xoa"
+         ket_noi.commit()
+         return ket
+diff --git a/nghiep_vu/phieu_nhap.py b/nghiep_vu/phieu_nhap.py
+index 0a11928..43bc458 100644
+--- a/nghiep_vu/phieu_nhap.py
++++ b/nghiep_vu/phieu_nhap.py
+@@ -353,7 +353,7 @@ def doc_phieu(ket_noi, phieu_id):
+         """SELECT phieu_nhap.*, doi_tac.ten_doi_tac AS ten_nha_cung_cap
+            FROM phieu_nhap
+            JOIN doi_tac ON doi_tac.id = phieu_nhap.nha_cung_cap_id
+-           WHERE phieu_nhap.id = ?""",
++           WHERE phieu_nhap.id = ? AND phieu_nhap.da_xoa = 0""",
+         (phieu_id,),
+     ).fetchone()
+     if dong is None:
+@@ -409,6 +409,7 @@ def tim_kiem_phieu(ket_noi, tu_khoa="", trang_thai=""):
+             doi_tac.ten_doi_tac AS ten_nha_cung_cap, doi_tac.ma_doi_tac AS ma_nha_cung_cap
+            FROM phieu_nhap
+            JOIN doi_tac ON doi_tac.id = phieu_nhap.nha_cung_cap_id
++           WHERE phieu_nhap.da_xoa = 0
+            ORDER BY phieu_nhap.ngay_gio DESC, phieu_nhap.id DESC"""
+     ).fetchall()
+ 
+@@ -438,7 +439,8 @@ CHUYEN_TRANG_THAI = {
+ 
+ 
+ def xoa_phieu(phieu_id):
+-    """Xóa hẳn một phiếu nhập cùng các dòng hàng của nó. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
++    """Xóa (xóa mềm) một phiếu nhập: phiếu và các dòng hàng vẫn nằm trong cơ sở dữ liệu nhưng không còn hiện
++    ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
+     (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải mở lại rồi mới xóa được,
+     để tồn kho và giá vốn không bị đổi mà người dùng không biết."""
+     ket_noi = mo_ket_noi()
+@@ -451,10 +453,7 @@ def xoa_phieu(phieu_id):
+                 f"Phiếu {phieu.ma_phieu} đã hoàn thành nên chưa xóa được. "
+                 "Hãy mở lại phiếu (về Đặt hàng) rồi hủy hoặc xóa."
+             )
+-        # Phiếu chi đã hủy của phiếu này giữ lại (còn dấu vết), chỉ bỏ liên kết
+-        ket_noi.execute("UPDATE phieu_chi SET phieu_nhap_id = NULL WHERE phieu_nhap_id = ?", (phieu_id,))
+-        ket_noi.execute("DELETE FROM chi_tiet_phieu_nhap WHERE phieu_nhap_id = ?", (phieu_id,))
+-        ket_noi.execute("DELETE FROM phieu_nhap WHERE id = ?", (phieu_id,))
++        ket_noi.execute("UPDATE phieu_nhap SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+         ket_noi.commit()
+     except Exception:
+         ket_noi.rollback()
+diff --git a/nghiep_vu/phieu_thu.py b/nghiep_vu/phieu_thu.py
+index 7589008..599a327 100644
+--- a/nghiep_vu/phieu_thu.py
++++ b/nghiep_vu/phieu_thu.py
+@@ -260,7 +260,7 @@ _CAU_DOC = """SELECT phieu_thu.*, phieu_ban.ma_phieu AS ma_phieu_ban FROM phieu_
+ 
+ 
+ def doc_phieu_thu(ket_noi, phieu_id):
+-    d = ket_noi.execute(_CAU_DOC + " WHERE phieu_thu.id = ?", (phieu_id,)).fetchone()
++    d = ket_noi.execute(_CAU_DOC + " WHERE phieu_thu.id = ? AND phieu_thu.da_xoa = 0", (phieu_id,)).fetchone()
+     return None if d is None else _tu_dong(d)
+ 
+ 
+@@ -272,7 +272,7 @@ def tim_kiem(ket_noi, tu_khoa="", trang_thai="", hang_muc=""):
+         raise ValueError("Hạng mục thu không hợp lệ.")
+     tu_khoa = tu_khoa.strip().lower()
+     ket_qua = []
+-    for d in ket_noi.execute(_CAU_DOC + " ORDER BY phieu_thu.ngay_gio DESC, phieu_thu.id DESC"):
++    for d in ket_noi.execute(_CAU_DOC + " WHERE phieu_thu.da_xoa = 0 ORDER BY phieu_thu.ngay_gio DESC, phieu_thu.id DESC"):
+         if trang_thai and d["trang_thai"] != trang_thai:
+             continue
+         if hang_muc and d["hang_muc"] != hang_muc:
+@@ -314,18 +314,18 @@ def sua_phieu_thu(phieu):
+ 
+ 
+ def xoa_phieu_thu(phieu_id):
+-    """Xóa phiếu thu: phiếu đang hoàn thành thì chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa hẳn.
++    """Xóa phiếu thu: phiếu đang hoàn thành thì chuyển sang Đã hủy (còn dấu vết); phiếu đã hủy thì xóa mềm (ẩn khỏi giao diện, vẫn lưu trong cơ sở dữ liệu).
+     Trả về 'da_huy' hoặc 'da_xoa'."""
+     ket_noi = mo_ket_noi()
+     try:
+-        cu = ket_noi.execute("SELECT trang_thai FROM phieu_thu WHERE id = ?", (phieu_id,)).fetchone()
++        cu = ket_noi.execute("SELECT trang_thai FROM phieu_thu WHERE id = ? AND da_xoa = 0", (phieu_id,)).fetchone()
+         if cu is None:
+             raise ValueError("Không tìm thấy phiếu thu.")
+         if cu["trang_thai"] == "hoan_thanh":
+             ket_noi.execute("UPDATE phieu_thu SET trang_thai = 'da_huy' WHERE id = ?", (phieu_id,))
+             ket = "da_huy"
+         else:
+-            ket_noi.execute("DELETE FROM phieu_thu WHERE id = ?", (phieu_id,))
++            ket_noi.execute("UPDATE phieu_thu SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+             ket = "da_xoa"
+         ket_noi.commit()
+         return ket
+diff --git a/nghiep_vu/quyen_phieu.py b/nghiep_vu/quyen_phieu.py
+new file mode 100644
+index 0000000..d553e40
+--- /dev/null
++++ b/nghiep_vu/quyen_phieu.py
+@@ -0,0 +1,185 @@
++"""Quyền sửa / xóa và lịch sử sửa của phiếu nhập, phiếu bán, phiếu thu, phiếu chi (nối vào các API có sẵn).
++ - Sửa (và hủy, mở lại, hoàn thành): người lập phiếu hoặc Admin. Phiếu chưa có người lập (phiếu cũ, phiếu hệ thống tự tạo): chỉ Admin.
++ - Xóa: chỉ Admin (đã chặn ở phan_quyen.py). Xóa là xóa mềm: phiếu ẩn khỏi giao diện nhưng vẫn nằm trong cơ sở dữ liệu.
++ - Mỗi lần sửa / đổi trạng thái / xóa ghi một dòng vào bảng lich_su_sua_phieu (ai, lúc nào, đổi gì, nội dung trước và sau)."""
++import json
++from datetime import datetime
++
++from nghiep_vu import phieu_nhap, phieu_ban, phieu_chi, phieu_thu
++from nghiep_vu.co_so_du_lieu import mo_ket_noi
++
++BANG_PHIEU = ("phieu_nhap", "phieu_ban", "phieu_thu", "phieu_chi")
++TEN_LOAI = {"phieu_nhap": "phiếu nhập", "phieu_ban": "phiếu bán", "phieu_thu": "phiếu thu", "phieu_chi": "phiếu chi"}
++TEN_TRANG_THAI = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
++TEN_HANH_DONG = {"sua": "Sửa", "doi_trang_thai": "Đổi trạng thái", "huy": "Hủy", "xoa": "Xóa"}
++
++# Tên tiếng Việt của các trường khi ghi "đổi gì"; trường không có trong bảng này và không nằm trong _BO_QUA thì dùng tên trường
++_NHAN = {
++    "ngay_gio": "Ngày giờ", "trang_thai": "Trạng thái", "nha_cung_cap_id": "Nhà cung cấp", "ten_nha_cung_cap": "Nhà cung cấp",
++    "kho_id": "Kho", "ten_kho": "Kho", "loai_chiet_khau": "Kiểu chiết khấu", "gia_tri_chiet_khau": "Chiết khấu",
++    "thanh_toan_ngay": "Thanh toán ngay", "thanh_tien": "Thành tiền", "khach_hang_id": "Khách hàng", "ten_khach_hang": "Khách hàng",
++    "ghi_chu": "Ghi chú", "loai_hinh": "Loại hình", "ten_bang_gia": "Bảng giá", "chiet_khau_kieu": "Kiểu chiết khấu",
++    "chiet_khau_gia_tri": "Chiết khấu", "hinh_thuc_thanh_toan": "Hình thức thanh toán", "khach_tra": "Khách trả",
++    "thu_tien_ngay": "Thu tiền ngay", "tong_thanh_toan": "Tổng thanh toán", "hang_muc": "Hạng mục", "gia_tri": "Giá trị",
++    "dien_giai": "Diễn giải", "hinh_thuc": "Hình thức", "nguoi_chi_ten": "Người chi", "nguoi_nhan_ten": "Người nhận",
++    "nguoi_thu_ten": "Người thu", "nguoi_nop_ten": "Người nộp", "giam_tru": "Làm tròn / giảm trừ",
++}
++# Trường bỏ qua: mã, id, số tính ra từ trường khác, tên hiển thị trùng với trường đã so
++_BO_QUA = {
++    "id", "ma_phieu", "ten_trang_thai", "tt_thanh_toan", "ten_tt_thanh_toan", "con_no", "da_tra", "da_thu", "so_dong",
++    "cong_tien_hang", "chiet_khau_tong", "tien_chiet_khau", "cac_khoi", "ten_loai_hinh", "ma_khach_hang", "co_dinh_muc",
++    "kho_da_chon", "bang_gia_id", "ngay_gio_hoan_thanh", "nguoi_lap_ten", "ma_phieu_nhap", "ma_phieu_ban",
++    "nha_cung_cap_id", "khach_hang_id", "kho_id", "nguoi_chi_id", "nguoi_nhan_id", "nguoi_thu_id", "nguoi_nop_id",
++    "phieu_nhap_id", "phieu_ban_id",
++}
++
++
++def chup(bang, phieu_id):
++    """Nội dung hiện tại của phiếu dạng dict (có cả dòng hàng); None nếu không có hoặc đã xóa."""
++    ket_noi = mo_ket_noi()
++    try:
++        if bang == "phieu_nhap":
++            p = phieu_nhap.doc_phieu(ket_noi, phieu_id)
++            return None if p is None else p.thanh_dict()
++        if bang == "phieu_ban":
++            return phieu_ban.doc_phieu_ban(ket_noi, phieu_id)
++        if bang == "phieu_chi":
++            p = phieu_chi.doc_phieu_chi(ket_noi, phieu_id)
++            return None if p is None else p.thanh_dict()
++        p = phieu_thu.doc_phieu_thu(ket_noi, phieu_id)
++        return None if p is None else p.thanh_dict()
++    finally:
++        ket_noi.close()
++
++
++def _thong_tin_phieu(bang, phieu_id):
++    ket_noi = mo_ket_noi()
++    try:
++        return ket_noi.execute(f"SELECT nguoi_lap_id, da_xoa FROM {bang} WHERE id = ?", (phieu_id,)).fetchone()
++    finally:
++        ket_noi.close()
++
++
++def duoc_sua(nguoi, nguoi_lap_id):
++    return nguoi["vai_tro"] == "admin" or (nguoi_lap_id is not None and nguoi_lap_id == nguoi["id"])
++
++
++def duoc_xoa(nguoi):
++    return nguoi["vai_tro"] == "admin"
++
++
++def kiem_tra_ghi(nguoi, bang, phieu_id):
++    """None nếu được phép; ngược lại (mã lỗi HTTP, câu báo lỗi)."""
++    dong = _thong_tin_phieu(bang, phieu_id)
++    if dong is None:
++        return None            # để API tự báo 404 đúng câu của nó
++    if dong["da_xoa"]:
++        return 404, f"Không tìm thấy {TEN_LOAI[bang]}."
++    if not duoc_sua(nguoi, dong["nguoi_lap_id"]):
++        return 403, f"Chỉ người lập phiếu hoặc Admin được sửa {TEN_LOAI[bang]} này."
++    return None
++
++
++# ---------------------------------------------------------------- So sánh trước / sau
++
++def _gia_tri(v):
++    if v is None or v == "":
++        return "(trống)"
++    if isinstance(v, bool):
++        return "Có" if v else "Không"
++    if isinstance(v, float) and v == int(v):
++        v = int(v)
++    if isinstance(v, (int, float)):
++        return f"{v:,}".replace(",", ".")
++    return TEN_TRANG_THAI.get(v, str(v))
++
++
++def _mo_ta_dong(d):
++    ten = d.get("ten_san_pham") or "?"
++    return f"{ten} {_gia_tri(d.get('so_luong'))} {d.get('ten_don_vi') or ''} x {_gia_tri(d.get('don_gia'))}".replace("  ", " ")
++
++
++def tom_tat_thay_doi(truoc, sau):
++    """Danh sách câu tiếng Việt mô tả điều gì đã đổi giữa hai bản chụp."""
++    if truoc is None or sau is None:
++        return []
++    ket_qua, da_co = [], set()
++    for khoa, moi in sau.items():
++        if khoa in _BO_QUA or isinstance(moi, (list, dict)):
++            continue
++        cu = truoc.get(khoa)
++        nhan = _NHAN.get(khoa, khoa.replace("_", " ").capitalize())
++        if cu != moi and nhan not in da_co:
++            da_co.add(nhan)
++            ket_qua.append(f"{nhan}: {_gia_tri(cu)} → {_gia_tri(moi)}")
++    if isinstance(sau.get("cac_dong"), list):
++        cu = {(d.get("san_pham_id"), d.get("ten_don_vi")): d for d in truoc.get("cac_dong") or []}
++        moi = {(d.get("san_pham_id"), d.get("ten_don_vi")): d for d in sau["cac_dong"]}
++        for k, d in moi.items():
++            if k not in cu:
++                ket_qua.append(f"Thêm dòng: {_mo_ta_dong(d)}")
++            elif _mo_ta_dong(cu[k]) != _mo_ta_dong(d):
++                ket_qua.append(f"Sửa dòng: {_mo_ta_dong(cu[k])} → {_mo_ta_dong(d)}")
++        for k, d in cu.items():
++            if k not in moi:
++                ket_qua.append(f"Bỏ dòng: {_mo_ta_dong(d)}")
++    return ket_qua
++
++
++def ghi_lich_su(nguoi, bang, phieu_id, phuong_thuc, duong_dan, truoc, sau):
++    """Ghi một dòng lịch sử sau khi API đã thành công."""
++    phieu = sau or truoc or {}
++    if sau is None:                                        # phiếu biến mất: bị xóa mềm
++        hanh_dong, tom_tat = "xoa", ["Xóa phiếu (ẩn khỏi giao diện, vẫn lưu trong cơ sở dữ liệu)"]
++    else:
++        tom_tat = tom_tat_thay_doi(truoc, sau)
++        if phuong_thuc == "PUT":
++            hanh_dong = "sua"
++        elif sau.get("trang_thai") == "da_huy" and (truoc or {}).get("trang_thai") != "da_huy":
++            hanh_dong = "huy"
++        else:
++            hanh_dong = "doi_trang_thai"
++        if not tom_tat:
++            tom_tat = ["Lưu lại, không đổi nội dung"]
++    ket_noi = mo_ket_noi()
++    try:
++        ket_noi.execute(
++            """INSERT INTO lich_su_sua_phieu (loai, phieu_id, ma_phieu, nguoi_dung_id, ten_nguoi_dung, thoi_gian, hanh_dong, tom_tat, truoc, sau)
++               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
++            (bang, phieu_id, phieu.get("ma_phieu", ""), nguoi["id"], nguoi["ten_hien_thi"],
++             datetime.now().strftime("%Y-%m-%d %H:%M:%S"), hanh_dong, "\n".join(tom_tat),
++             json.dumps(truoc, ensure_ascii=False, default=str), json.dumps(sau, ensure_ascii=False, default=str)))
++        ket_noi.commit()
++    finally:
++        ket_noi.close()
++
++
++def doc_lich_su(bang, phieu_id):
++    ket_noi = mo_ket_noi()
++    try:
++        return [
++            {"id": d["id"], "thoi_gian": d["thoi_gian"], "nguoi": d["ten_nguoi_dung"], "hanh_dong": d["hanh_dong"],
++             "ten_hanh_dong": TEN_HANH_DONG.get(d["hanh_dong"], d["hanh_dong"]), "thay_doi": d["tom_tat"].split("\n") if d["tom_tat"] else []}
++            for d in ket_noi.execute("SELECT * FROM lich_su_sua_phieu WHERE loai = ? AND phieu_id = ? ORDER BY id DESC", (bang, phieu_id))
++        ]
++    finally:
++        ket_noi.close()
++
++
++def bo_sung_danh_sach(danh_sach, nguoi, bang_theo_loai):
++    """Thêm vào từng phiếu của /danh-sach-phieu: người lập, số lần sửa, và nút Sửa / Xóa có bấm được không."""
++    ket_noi = mo_ket_noi()
++    try:
++        nguoi_lap = {b: {d["id"]: d["nguoi_lap_id"] for d in ket_noi.execute(f"SELECT id, nguoi_lap_id FROM {b}")} for b in set(bang_theo_loai.values())}
++        ten = {d["id"]: d["ten_hien_thi"] for d in ket_noi.execute("SELECT id, ten_hien_thi FROM nguoi_dung")}
++        so_sua = {(d["loai"], d["phieu_id"]): d["n"] for d in ket_noi.execute(
++            "SELECT loai, phieu_id, COUNT(*) AS n FROM lich_su_sua_phieu WHERE hanh_dong != 'xoa' GROUP BY loai, phieu_id")}
++    finally:
++        ket_noi.close()
++    for p in danh_sach:
++        b = bang_theo_loai[p["loai"]]
++        nl = nguoi_lap[b].get(p["id"])
++        p["nguoi_lap_id"], p["nguoi_lap_ten"] = nl, ten.get(nl, "")
++        p["so_lan_sua"] = so_sua.get((b, p["id"]), 0)
++        p["duoc_sua"], p["duoc_xoa"] = duoc_sua(nguoi, nl), duoc_xoa(nguoi)
++    return danh_sach

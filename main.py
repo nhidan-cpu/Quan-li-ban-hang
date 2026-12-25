@@ -13,7 +13,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi, quyen_phieu
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -63,7 +63,21 @@ async def kiem_tra_dang_nhap_va_quyen(request: Request, call_next):
         if phieu and pham_vi.la_phieu_cua_toi(phieu[0], phieu[1], nguoi["id"]) is False:
             return JSONResponse({"detail": "Phiếu này không phải do bạn lập."}, status_code=403)
 
+    # Sửa / hủy / mở lại / xóa phiếu nhập, bán, thu, chi: chỉ người lập phiếu hoặc Admin; mỗi lần ghi vào lịch sử sửa
+    phieu_ghi = None
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        phieu = pham_vi.phieu_trong_duong_dan(duong_dan)
+        if phieu and phieu[0] in quyen_phieu.BANG_PHIEU:
+            loi = quyen_phieu.kiem_tra_ghi(nguoi, phieu[0], phieu[1])
+            if loi:
+                return JSONResponse({"detail": loi[1]}, status_code=loi[0])
+            phieu_ghi = (phieu[0], phieu[1], quyen_phieu.chup(phieu[0], phieu[1]))
+
     phan_hoi = await call_next(request)
+
+    if phieu_ghi and phan_hoi.status_code < 300:
+        quyen_phieu.ghi_lich_su(nguoi, phieu_ghi[0], phieu_ghi[1], request.method, duong_dan,
+                                phieu_ghi[2], quyen_phieu.chup(phieu_ghi[0], phieu_ghi[1]))
 
     # Cần đọc kết quả để: ghi người lập khi tạo phiếu, lọc danh sách phiếu của mình, che giá vốn
     can_loc_danh_sach = vai_tro in pham_vi.VAI_TRO_CHI_THAY_PHIEU_CUA_MINH and request.method == "GET" and (
@@ -1243,14 +1257,28 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
 
 # /danh-sach-phieu?tu_khoa=abc&loai=nhap_hang|ban_le|phieu_chi|phieu_thu&trang_thai=dat_hang|hoan_thanh|da_huy
 @app.get("/danh-sach-phieu")
-def liet_ke_danh_sach_phieu(tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
+def liet_ke_danh_sach_phieu(request: Request, tu_khoa: str = "", loai: str = "", trang_thai: str = ""):
     ket_noi = mo_ket_noi()
     try:
-        return danh_sach_phieu.liet_ke_phieu(ket_noi, tu_khoa, loai, trang_thai)
+        danh_sach = danh_sach_phieu.liet_ke_phieu(ket_noi, tu_khoa, loai, trang_thai)
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))
     finally:
         ket_noi.close()
+    # Kèm người lập, số lần sửa và việc nút Sửa / Xóa của người đang đăng nhập có bấm được không
+    return quyen_phieu.bo_sung_danh_sach(danh_sach, request.state.nguoi_dung, pham_vi.BANG_THEO_LOAI_DANH_SACH)
+
+
+# Lịch sử sửa của một phiếu: /danh-sach-phieu/lich-su?loai=nhap_hang|ban_le|phieu_chi|phieu_thu&id=12
+@app.get("/danh-sach-phieu/lich-su")
+def xem_lich_su_sua_phieu(request: Request, loai: str, id: int):
+    bang = pham_vi.BANG_THEO_LOAI_DANH_SACH.get(loai)
+    if bang is None:
+        raise HTTPException(status_code=400, detail="Loại phiếu không hợp lệ.")
+    nguoi = request.state.nguoi_dung
+    if nguoi["vai_tro"] in pham_vi.VAI_TRO_CHI_THAY_PHIEU_CUA_MINH and pham_vi.la_phieu_cua_toi(bang, id, nguoi["id"]) is not True:
+        raise HTTPException(status_code=403, detail="Phiếu này không phải do bạn lập.")
+    return quyen_phieu.doc_lich_su(bang, id)
 
 
 # ---------------------------------------------------------------------------
