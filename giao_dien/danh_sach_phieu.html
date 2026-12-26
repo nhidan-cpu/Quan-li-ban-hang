@@ -198,14 +198,14 @@
     async function xoaPhieu(phieu) {
       if (phieu.loai === "phieu_chi") { PhieuChiForm.xoa(phieu, taiDanhSach); return; }
       if (phieu.loai === "phieu_thu") { PhieuThuForm.xoa(phieu, taiDanhSach); return; }
-      if (!(await ThaoTac.xacNhan(`Xóa phiếu ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`, { nutCo: "Xóa", nguy: true }))) return;
-      const phanHoi = await fetch(API_CUA_LOAI[phieu.loai] + phieu.id, { method: "DELETE" });
-      if (!phanHoi.ok) {
-        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
-        return;
-      }
-      ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
-      taiDanhSach();
+      if (await ThaoTac.xoaPhieuGoc(API_CUA_LOAI[phieu.loai] + phieu.id, phieu.ma_phieu)) taiDanhSach();
+    }
+
+    // Hủy phiếu ngay trên danh sách. Phiếu nhập / bán: POST .../huy; phiếu thu / chi: DELETE lần đầu là hủy
+    async function huyPhieu(phieu) {
+      const thuChi = phieu.loai === "phieu_chi" || phieu.loai === "phieu_thu";
+      const url = API_CUA_LOAI[phieu.loai] + phieu.id + (thuChi ? "" : "/huy");
+      if (await ThaoTac.huyPhieu(url, phieu.ma_phieu, thuChi ? "DELETE" : "POST")) taiDanhSach();
     }
 
     // Hộp lịch sử sửa của một phiếu
@@ -320,10 +320,13 @@
         const tat = {};
         const nguoiLap = phieu.nguoi_lap_ten ? ` (${phieu.nguoi_lap_ten})` : "";
         if (!phieu.duoc_sua) tat.sua = "Chỉ người lập phiếu hoặc Admin được sửa" + (nguoiLap ? " phiếu này" + nguoiLap : " (phiếu chưa có người lập)");
-        else if (phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" && phieu.loai !== "phieu_thu") tat.sua = "Phiếu đã hủy không sửa được";
+        else if (phieu.trang_thai === "da_huy") tat.sua = "Phiếu đã hủy chỉ được xem, không sửa";
+        if (!phieu.duoc_sua) tat.huy = tat.sua;
+        else if (phieu.trang_thai === "da_huy") tat.huy = "Phiếu đã hủy";
         if (!phieu.duoc_xoa) tat.xoa = "Chỉ Admin được xóa phiếu";
         dong.appendChild(ThaoTac.taoO({
           sua: () => moPhieu(phieu, true),
+          huy: () => huyPhieu(phieu),
           xoa: () => xoaPhieu(phieu),
         }, tat));
         // Bấm vào dòng thì mở trang của loại phiếu đó, đúng phiếu này

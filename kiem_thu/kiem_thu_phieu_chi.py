@@ -119,8 +119,12 @@ kn = mo_ket_noi(); kiem_tra("xóa phiếu chi đã hủy: ẩn khỏi giao diệ
 n3 = tao_nhap()
 doi_trang_thai_phieu(n3.id, "hoan_thanh")
 x = them_phieu_chi(PhieuChi("tra_tien_hang", 1000, phieu_nhap_id=n3.id)); xoa_phieu_chi(x.id)
-doi_trang_thai_phieu(n3.id, "dat_hang"); xoa_phieu(n3.id)
-kn = mo_ket_noi(); kiem_tra("xóa phiếu nhập: phiếu chi hủy còn, giữ liên kết", doc_phieu_chi(kn, x.id).phieu_nhap_id == n3.id); kn.close()
+doi_trang_thai_phieu(n3.id, "dat_hang")
+phai_bao_loi("xóa phiếu nhập còn chứng từ chi thì phải hỏi lại", lambda: xoa_phieu(n3.id), "đã phát sinh chứng từ liên quan chi, bạn có muốn xóa không?")
+kn = mo_ket_noi(); kiem_tra("chưa đồng ý thì phiếu nhập và phiếu chi còn nguyên", doc_phieu(kn, n3.id) is not None and doc_phieu_chi(kn, x.id) is not None); kn.close()
+xoa_phieu(n3.id, xoa_kem_chung_tu=True)
+kn = mo_ket_noi(); kiem_tra("đồng ý thì xóa mềm cả phiếu chi (còn trong db, ẩn khỏi giao diện)", doc_phieu(kn, n3.id) is None and doc_phieu_chi(kn, x.id) is None
+    and kn.execute("SELECT da_xoa, phieu_nhap_id FROM phieu_chi WHERE id = ?", (x.id,)).fetchone()["da_xoa"] == 1); kn.close()
 
 # ---- Danh sách phiếu
 kn = mo_ket_noi()

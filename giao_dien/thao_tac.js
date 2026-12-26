@@ -6,7 +6,8 @@
     sua: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.95l-3.75-3.75L3 17.25zM20.7 7.05a1 1 0 0 0 0-1.4l-2.35-2.35a1 1 0 0 0-1.4 0l-1.85 1.85 3.75 3.75 1.85-1.85z"/></svg>',
     xoa: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6v11zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4zM9 10h1.5v9H9v-9zm4.5 0H15v9h-1.5v-9z"/></svg>',
   };
-  const TEN = { sua: "Sửa", xoa: "Xóa" };
+  BIEU_TUONG.huy = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 6.32 12.9L7.1 5.68A7.96 7.96 0 0 1 12 4zM4 12a8 8 0 0 1 1.68-4.9l11.22 11.22A8 8 0 0 1 4 12z"/></svg>';
+  const TEN = { sua: "Sửa", huy: "Hủy phiếu", xoa: "Xóa" };
 
   // Các kiểu dùng chung, chèn một lần
   const kieu = document.createElement("style");
@@ -17,6 +18,8 @@
     .nut-thao-tac:hover:not(:disabled) { background: #eef2fb; }
     .nut-thao-tac.sua { color: #2563eb; }
     .nut-thao-tac.xoa { color: #dc2626; }
+    .nut-thao-tac.huy { color: #d97706; }
+    .nut-thao-tac.huy:hover:not(:disabled) { background: #fdf3e3; }
     .nut-thao-tac.xoa:hover:not(:disabled) { background: #fdeceb; }
     .nut-thao-tac:disabled { opacity: .35; cursor: not-allowed; }
     .thong-bao-nho { position: fixed; z-index: 9999; top: 16px; right: 16px; max-width: min(420px, 92vw); padding: 10px 14px; border-radius: 8px;
@@ -25,14 +28,14 @@
   `;
   document.head.appendChild(kieu);
 
-  // Tạo ô <td> có 2 biểu tượng sửa và xóa. cacHanhDong = { sua, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
+  // Tạo ô <td> có các biểu tượng sửa / hủy / xóa. cacHanhDong = { sua, huy, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
   // tat = { sua: "lý do", xoa: "lý do" }: nút bị làm mờ, rê chuột vào thấy lý do.
   function taoO(cacHanhDong, tat = {}) {
     const o = document.createElement("td");
     o.className = "o-thao-tac";
     const nhom = document.createElement("div");
     nhom.className = "nhom-thao-tac";
-    for (const khoa of ["sua", "xoa"]) {
+    for (const khoa of ["sua", "huy", "xoa"]) {
       if (!cacHanhDong[khoa]) continue;
       const nut = document.createElement("button");
       nut.type = "button";
@@ -140,5 +143,29 @@
     return hienHop(tieuDe || "Thông báo", noiDung, [{ chu: "Đóng", giaTri: true, chinh: true }]);
   }
 
-  window.ThaoTac = { taoO, thongBao, layLoi, xacNhan, baoLoi };
+  // Xóa phiếu gốc (phiếu nhập / bán): hỏi xác nhận; nếu phiếu đã phát sinh chứng từ thu/chi thì hỏi thêm một lần
+  // "... đã phát sinh chứng từ liên quan thu/chi, bạn có muốn xóa không?" rồi xóa kèm. Trả về true nếu đã xóa.
+  async function xoaPhieuGoc(duongDan, ma) {
+    if (!(await xacNhan(`Xóa phiếu ${ma}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`, { nutCo: "Xóa", nguy: true }))) return false;
+    let ph = await fetch(duongDan, { method: "DELETE" });
+    if (ph.status === 409) {
+      const cau = await layLoi(ph, `${ma} đã phát sinh chứng từ liên quan, bạn có muốn xóa không?`);
+      if (!(await xacNhan(cau, { nutCo: "Xóa cả chứng từ", nguy: true }))) return false;
+      ph = await fetch(duongDan + "?kem_chung_tu=true", { method: "DELETE" });
+    }
+    if (!ph.ok) { thongBao(await layLoi(ph, "Không xóa được phiếu."), "loi"); return false; }
+    thongBao(`Đã xóa phiếu ${ma}.`);
+    return true;
+  }
+
+  // Hủy phiếu thẳng từ danh sách (không cần mở phiếu ra). duongDanHuy: POST .../huy (phiếu nhập, bán) hoặc DELETE (phiếu thu, chi)
+  async function huyPhieu(duongDan, ma, phuongThuc = "POST") {
+    if (!(await xacNhan(`Hủy phiếu ${ma}? Phiếu đã hủy vẫn còn trong danh sách nhưng chỉ xem được, không sửa lại.`, { nutCo: "Hủy phiếu", nguy: true }))) return false;
+    const ph = await fetch(duongDan, { method: phuongThuc });
+    if (!ph.ok) { thongBao(await layLoi(ph, "Không hủy được phiếu."), "loi"); return false; }
+    thongBao(`Đã hủy phiếu ${ma}.`);
+    return true;
+  }
+
+  window.ThaoTac = { taoO, thongBao, layLoi, xacNhan, baoLoi, xoaPhieuGoc, huyPhieu };
 })();

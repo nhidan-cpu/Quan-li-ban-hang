@@ -14,7 +14,7 @@ from nghiep_vu.co_so_du_lieu import mo_ket_noi
 from nghiep_vu.doi_tac import doc_doi_tac
 
 # Phiếu chi: trả tiền cho phiếu nhập (số đã trả, còn nợ, thanh toán ngay)
-from nghiep_vu import phieu_chi, tra_hang
+from nghiep_vu import chung_tu, phieu_chi, tra_hang
 
 
 def lam_tron_dong(so_tien):
@@ -284,6 +284,26 @@ def kiem_tra_kho_nhan_hang(ket_noi, kho_id):
     return kho_id
 
 
+TEN_NCC_LE = "Nhà cung cấp lẻ (không ghi tên)"
+
+
+def lay_ncc_le():
+    """Phiếu nhập không chọn nhà cung cấp thì ghi vào một nhà cung cấp chung "Nhà cung cấp lẻ" (tự tạo ở lần dùng đầu tiên).
+    Nhờ vậy phiếu, công nợ và phiếu chi vẫn chạy như bình thường. Trả về id của nhà cung cấp đó."""
+    ket_noi = mo_ket_noi()
+    try:
+        dong = ket_noi.execute("SELECT id FROM doi_tac WHERE ma_doi_tac = 'NCCLE'").fetchone()
+        if dong is None:
+            con_tro = ket_noi.execute(
+                """INSERT INTO doi_tac (ma_doi_tac, ten_doi_tac, dang_giao_dich, la_khach_hang, la_nha_cung_cap, la_noi_bo)
+                   VALUES ('NCCLE', ?, 1, 0, 1, 0)""", (TEN_NCC_LE,))
+            ket_noi.commit()
+            return con_tro.lastrowid
+        return dong["id"]
+    finally:
+        ket_noi.close()
+
+
 def luu_phieu_moi(phieu, thoi_diem=None):
     """Lưu một phiếu nhập mới (luôn ở trạng thái đặt hàng). Trả về id nội bộ của phiếu.
     thoi_diem: để trống thì lấy giờ hiện tại (truyền vào chỉ để kiểm thử)."""
@@ -438,7 +458,7 @@ CHUYEN_TRANG_THAI = {
 }
 
 
-def xoa_phieu(phieu_id):
+def xoa_phieu(phieu_id, xoa_kem_chung_tu=False):
     """Xóa (xóa mềm) một phiếu nhập: phiếu và các dòng hàng vẫn nằm trong cơ sở dữ liệu nhưng không còn hiện
     ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
     (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải mở lại rồi mới xóa được,
@@ -453,6 +473,8 @@ def xoa_phieu(phieu_id):
                 f"Phiếu {phieu.ma_phieu} đã hoàn thành nên chưa xóa được. "
                 "Hãy mở lại phiếu (về Đặt hàng) rồi hủy hoặc xóa."
             )
+        # Còn phiếu chi liên quan (đã hủy) thì phải được đồng ý xóa kèm
+        chung_tu.xoa_kem_chung_tu(ket_noi, "phieu_nhap", phieu_id, phieu.ma_phieu, xoa_kem_chung_tu)
         ket_noi.execute("UPDATE phieu_nhap SET da_xoa = 1 WHERE id = ?", (phieu_id,))
         ket_noi.commit()
     except Exception:

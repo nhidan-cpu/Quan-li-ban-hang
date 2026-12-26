@@ -31,6 +31,21 @@
   const sanSang = new Promise((r) => { giaiQuyet = r; });
   window.PhienLamViec = { sanSang, nguoi: null };
 
+  // Ô nhập số trên mọi form: không cho gõ hay dán dấu "-" (cũng bỏ "+", "e" mà ô số của trình duyệt cho gõ)
+  const laOSo = (o) => o && o.tagName === "INPUT" && (o.type === "number" || (o.type === "text" && o.getAttribute("inputmode") === "decimal"));
+  document.addEventListener("keydown", (su) => {
+    if (laOSo(su.target) && !su.ctrlKey && !su.metaKey && ["-", "+", "e", "E"].includes(su.key)) {
+      if (su.target.type === "number" || su.key === "-" || su.key === "+") su.preventDefault();
+    }
+  }, true);
+  document.addEventListener("input", (su) => {
+    const o = su.target;
+    if (laOSo(o) && /[-+]/.test(o.value)) {
+      const sach = o.value.replace(/[-+]/g, "");
+      if (sach !== o.value) { o.value = sach; o.dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+  }, true);
+
   function duocPhep(nguoi, href) {
     let url;
     try { url = new URL(href, location.origin); } catch (e) { return true; }

@@ -58,6 +58,7 @@
     .cong-tac { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eceee9; }
     .cong-tac:last-of-type { border-bottom: 0; }
     .cong-tac input { width: 22px; height: 22px; accent-color: #0e6655; flex: none; }
+    .chon-mau { display: inline-flex; gap: 6px; align-items: center; margin-right: 18px; cursor: pointer; font-size: 15px; }
     .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e0f1e6; color: #1e7a3c; }
     .nhan.khoa { background: #f6e0dc; color: #b23a2b; }
     dialog.nguoi-dung { border: 0; border-radius: 12px; padding: 20px 22px; width: min(440px, 94vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); color: #1d2723; font-family: inherit; }
@@ -145,6 +146,16 @@
         <div class="rong2"><label for="c-dia-chi">Địa chỉ</label><input type="text" id="c-dia-chi" maxlength="300"></div>
       </div>
       <div class="hang"><button type="button" class="chinh" id="nut-luu-cua-hang">Lưu thông tin cửa hàng</button></div>
+    </section>
+
+    <section class="khoi">
+      <h2>Mẫu in phiếu bán</h2>
+      <p class="phu">Chọn một lần, mọi lần in sau đều dùng mẫu này. Mẫu nhỏ dành cho máy in nhiệt, mẫu lớn dành cho máy in thường.</p>
+      <div class="hang" role="radiogroup" aria-label="Loại mẫu in">
+        <label class="chon-mau"><input type="radio" name="loai-mau" value="nho"> Mẫu in nhỏ (58mm, 80mm)</label>
+        <label class="chon-mau"><input type="radio" name="loai-mau" value="lon"> Mẫu in lớn (A4, A5...)</label>
+      </div>
+      <div class="hang"><label for="c-kho-giay" style="margin:0">Khổ giấy</label><select id="c-kho-giay"></select></div>
     </section>
 
     <section class="khoi">
@@ -271,7 +282,20 @@
       $("c-ten").value = c.ten_cua_hang; $("c-sdt").value = c.so_dien_thoai; $("c-mst").value = c.ma_so_thue;
       $("c-email").value = c.email; $("c-dia-chi").value = c.dia_chi;
       $("c-sua-gia").checked = c.nvbh_sua_gia; $("c-chiet-khau").checked = c.nvbh_chiet_khau;
+      datMauIn(c.mau_in);
     }
+    // Mẫu in: chọn loại (nhỏ / lớn) rồi chọn khổ giấy; đổi là lưu ngay
+    const KHO_GIAY = { nho: [["nhiet80", "80mm"], ["nhiet58", "58mm"]], lon: [["a4", "A4"], ["a5-dung", "A5 đứng"], ["a5-ngang", "A5 ngang"]] };
+    function datMauIn(mau) {
+      const loai = mau.startsWith("nhiet") ? "nho" : "lon";
+      for (const r of document.querySelectorAll('input[name="loai-mau"]')) r.checked = r.value === loai;
+      $("c-kho-giay").innerHTML = KHO_GIAY[loai].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+      $("c-kho-giay").value = mau;
+    }
+    for (const r of document.querySelectorAll('input[name="loai-mau"]')) {
+      r.onchange = () => { const mau = KHO_GIAY[r.value][0][0]; datMauIn(mau); luuCaiDat({ mau_in: mau }, "Đã lưu mẫu in."); };
+    }
+    $("c-kho-giay").onchange = () => luuCaiDat({ mau_in: $("c-kho-giay").value }, "Đã lưu mẫu in.");
     async function luuCaiDat(du_lieu, thongBao) {
       try {
         await goi("/cai-dat", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu) }, "Không lưu được.");

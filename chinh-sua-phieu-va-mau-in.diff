@@ -1,0 +1,939 @@
+diff --git a/giao_dien/cai_dat.html b/giao_dien/cai_dat.html
+index 3931397..9e456c8 100644
+--- a/giao_dien/cai_dat.html
++++ b/giao_dien/cai_dat.html
+@@ -58,6 +58,7 @@
+     .cong-tac { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eceee9; }
+     .cong-tac:last-of-type { border-bottom: 0; }
+     .cong-tac input { width: 22px; height: 22px; accent-color: #0e6655; flex: none; }
++    .chon-mau { display: inline-flex; gap: 6px; align-items: center; margin-right: 18px; cursor: pointer; font-size: 15px; }
+     .nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e0f1e6; color: #1e7a3c; }
+     .nhan.khoa { background: #f6e0dc; color: #b23a2b; }
+     dialog.nguoi-dung { border: 0; border-radius: 12px; padding: 20px 22px; width: min(440px, 94vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); color: #1d2723; font-family: inherit; }
+@@ -147,6 +148,16 @@
+       <div class="hang"><button type="button" class="chinh" id="nut-luu-cua-hang">Lưu thông tin cửa hàng</button></div>
+     </section>
+ 
++    <section class="khoi">
++      <h2>Mẫu in phiếu bán</h2>
++      <p class="phu">Chọn một lần, mọi lần in sau đều dùng mẫu này. Mẫu nhỏ dành cho máy in nhiệt, mẫu lớn dành cho máy in thường.</p>
++      <div class="hang" role="radiogroup" aria-label="Loại mẫu in">
++        <label class="chon-mau"><input type="radio" name="loai-mau" value="nho"> Mẫu in nhỏ (58mm, 80mm)</label>
++        <label class="chon-mau"><input type="radio" name="loai-mau" value="lon"> Mẫu in lớn (A4, A5...)</label>
++      </div>
++      <div class="hang"><label for="c-kho-giay" style="margin:0">Khổ giấy</label><select id="c-kho-giay"></select></div>
++    </section>
++
+     <section class="khoi">
+       <h2>Quyền của nhân viên bán hàng khi bán</h2>
+       <p class="phu">Áp dụng cho tài khoản có vai trò "Nhân viên bán hàng". Admin và Kế toán luôn được sửa giá và nhập chiết khấu.</p>
+@@ -271,7 +282,20 @@
+       $("c-ten").value = c.ten_cua_hang; $("c-sdt").value = c.so_dien_thoai; $("c-mst").value = c.ma_so_thue;
+       $("c-email").value = c.email; $("c-dia-chi").value = c.dia_chi;
+       $("c-sua-gia").checked = c.nvbh_sua_gia; $("c-chiet-khau").checked = c.nvbh_chiet_khau;
++      datMauIn(c.mau_in);
++    }
++    // Mẫu in: chọn loại (nhỏ / lớn) rồi chọn khổ giấy; đổi là lưu ngay
++    const KHO_GIAY = { nho: [["nhiet80", "80mm"], ["nhiet58", "58mm"]], lon: [["a4", "A4"], ["a5-dung", "A5 đứng"], ["a5-ngang", "A5 ngang"]] };
++    function datMauIn(mau) {
++      const loai = mau.startsWith("nhiet") ? "nho" : "lon";
++      for (const r of document.querySelectorAll('input[name="loai-mau"]')) r.checked = r.value === loai;
++      $("c-kho-giay").innerHTML = KHO_GIAY[loai].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
++      $("c-kho-giay").value = mau;
++    }
++    for (const r of document.querySelectorAll('input[name="loai-mau"]')) {
++      r.onchange = () => { const mau = KHO_GIAY[r.value][0][0]; datMauIn(mau); luuCaiDat({ mau_in: mau }, "Đã lưu mẫu in."); };
+     }
++    $("c-kho-giay").onchange = () => luuCaiDat({ mau_in: $("c-kho-giay").value }, "Đã lưu mẫu in.");
+     async function luuCaiDat(du_lieu, thongBao) {
+       try {
+         await goi("/cai-dat", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(du_lieu) }, "Không lưu được.");
+diff --git a/giao_dien/chung_tu.js b/giao_dien/chung_tu.js
+new file mode 100644
+index 0000000..b51d255
+--- /dev/null
++++ b/giao_dien/chung_tu.js
+@@ -0,0 +1,64 @@
++// Danh sách chứng từ phát sinh của một phiếu nhập / phiếu bán (phiếu chi, phiếu thu, phiếu trả hàng), đặt ở chân form.
++// Nạp: thao_tac.js, rồi phieu_chi.js (phiếu nhập) hoặc phieu_thu.js (phiếu bán), rồi chung_tu.js.
++//   ChungTu.tai(vung, "phieu-nhap" | "phieu-ban", phieuId, khiDoi)
++// Bấm vào một chứng từ thì mở chi tiết (phiếu chi / phiếu thu mở form xem / sửa ngay tại chỗ); khiDoi chạy sau khi sửa xong.
++(function () {
++  const kieu = document.createElement("style");
++  kieu.textContent = `
++    .chung-tu { margin: 10px 0 0; border: 1px solid #d6dad3; border-radius: 8px; background: #fff; font-size: 14px; }
++    .chung-tu summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: #0e6655; }
++    .chung-tu table { width: 100%; border-collapse: collapse; }
++    .chung-tu th, .chung-tu td { padding: 6px 12px; text-align: left; border-top: 1px solid #e6e9e3; }
++    .chung-tu th { font-size: 12px; color: #5d6a64; font-weight: 600; }
++    .chung-tu td.so { text-align: right; white-space: nowrap; }
++    .chung-tu tr.bam { cursor: pointer; }
++    .chung-tu tr.bam:hover { background: #eef6f2; }
++    .chung-tu .huy { color: #b23a2b; }
++    .chung-tu .trong { padding: 8px 12px; color: #5d6a64; border-top: 1px solid #e6e9e3; }
++  `;
++  document.head.appendChild(kieu);
++
++  const TEN_LOAI = { phieu_chi: "Phiếu chi", phieu_thu: "Phiếu thu", tra_hang: "Trả hàng" };
++  const TEN_TT = { hoan_thanh: "Hoàn thành", da_huy: "Đã hủy" };
++  const ngayGio = (s) => { const [n, g] = s.split(" "); return `${n.split("-").reverse().join("/")} ${(g || "").slice(0, 5)}`; };
++
++  async function tai(vung, loaiGoc, phieuId, khiDoi) {
++    vung.innerHTML = "";
++    if (!phieuId) return;
++    let ds;
++    try {
++      const ph = await fetch(`/${loaiGoc}/${phieuId}/chung-tu`);
++      if (!ph.ok) return;
++      ds = await ph.json();
++    } catch (e) { return; }
++    const lamMoi = () => { tai(vung, loaiGoc, phieuId, khiDoi); if (khiDoi) khiDoi(); };
++    const khung = document.createElement("details");
++    khung.className = "chung-tu";
++    khung.open = ds.length > 0;
++    const tieuDe = document.createElement("summary");
++    tieuDe.textContent = `Chứng từ phát sinh (${ds.length})`;
++    khung.appendChild(tieuDe);
++    if (ds.length === 0) {
++      const t = document.createElement("div"); t.className = "trong"; t.textContent = "Phiếu này chưa phát sinh chứng từ nào."; khung.appendChild(t);
++    } else {
++      const bang = document.createElement("table");
++      bang.innerHTML = "<thead><tr><th>Mã phiếu</th><th>Loại</th><th>Ngày giờ</th><th class='so' style='text-align:right'>Số tiền</th><th>Trạng thái</th></tr></thead>";
++      const than = document.createElement("tbody");
++      for (const c of ds) {
++        const tr = document.createElement("tr");
++        const o = (nd, lop) => { const td = document.createElement("td"); td.textContent = nd; if (lop) td.className = lop; return td; };
++        tr.append(o(c.ma_phieu), o(TEN_LOAI[c.loai] || c.loai), o(ngayGio(c.ngay_gio)),
++          o(c.gia_tri == null ? "" : Number(c.gia_tri).toLocaleString("vi-VN"), "so"), o(TEN_TT[c.trang_thai] || c.trang_thai, c.trang_thai === "da_huy" ? "huy" : ""));
++        if (c.loai === "phieu_chi" && window.PhieuChiForm) { tr.className = "bam"; tr.addEventListener("click", () => PhieuChiForm.moSua(c.id, lamMoi)); }
++        else if (c.loai === "phieu_thu" && window.PhieuThuForm) { tr.className = "bam"; tr.addEventListener("click", () => PhieuThuForm.moSua(c.id, lamMoi)); }
++        else if (c.loai === "tra_hang") { tr.className = "bam"; tr.addEventListener("click", () => window.open(`/trang/tra-hang?loai=${loaiGoc === "phieu-nhap" ? "da_nhap" : "da_ban"}`, "_blank")); }
++        than.appendChild(tr);
++      }
++      bang.appendChild(than);
++      khung.appendChild(bang);
++    }
++    vung.appendChild(khung);
++  }
++
++  window.ChungTu = { tai };
++})();
+diff --git a/giao_dien/danh_sach_phieu.html b/giao_dien/danh_sach_phieu.html
+index ea4291a..cebe9fb 100644
+--- a/giao_dien/danh_sach_phieu.html
++++ b/giao_dien/danh_sach_phieu.html
+@@ -198,14 +198,14 @@
+     async function xoaPhieu(phieu) {
+       if (phieu.loai === "phieu_chi") { PhieuChiForm.xoa(phieu, taiDanhSach); return; }
+       if (phieu.loai === "phieu_thu") { PhieuThuForm.xoa(phieu, taiDanhSach); return; }
+-      if (!(await ThaoTac.xacNhan(`Xóa phiếu ${phieu.ma_phieu}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`, { nutCo: "Xóa", nguy: true }))) return;
+-      const phanHoi = await fetch(API_CUA_LOAI[phieu.loai] + phieu.id, { method: "DELETE" });
+-      if (!phanHoi.ok) {
+-        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
+-        return;
+-      }
+-      ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
+-      taiDanhSach();
++      if (await ThaoTac.xoaPhieuGoc(API_CUA_LOAI[phieu.loai] + phieu.id, phieu.ma_phieu)) taiDanhSach();
++    }
++
++    // Hủy phiếu ngay trên danh sách. Phiếu nhập / bán: POST .../huy; phiếu thu / chi: DELETE lần đầu là hủy
++    async function huyPhieu(phieu) {
++      const thuChi = phieu.loai === "phieu_chi" || phieu.loai === "phieu_thu";
++      const url = API_CUA_LOAI[phieu.loai] + phieu.id + (thuChi ? "" : "/huy");
++      if (await ThaoTac.huyPhieu(url, phieu.ma_phieu, thuChi ? "DELETE" : "POST")) taiDanhSach();
+     }
+ 
+     // Hộp lịch sử sửa của một phiếu
+@@ -320,10 +320,13 @@
+         const tat = {};
+         const nguoiLap = phieu.nguoi_lap_ten ? ` (${phieu.nguoi_lap_ten})` : "";
+         if (!phieu.duoc_sua) tat.sua = "Chỉ người lập phiếu hoặc Admin được sửa" + (nguoiLap ? " phiếu này" + nguoiLap : " (phiếu chưa có người lập)");
+-        else if (phieu.trang_thai === "da_huy" && phieu.loai !== "phieu_chi" && phieu.loai !== "phieu_thu") tat.sua = "Phiếu đã hủy không sửa được";
++        else if (phieu.trang_thai === "da_huy") tat.sua = "Phiếu đã hủy chỉ được xem, không sửa";
++        if (!phieu.duoc_sua) tat.huy = tat.sua;
++        else if (phieu.trang_thai === "da_huy") tat.huy = "Phiếu đã hủy";
+         if (!phieu.duoc_xoa) tat.xoa = "Chỉ Admin được xóa phiếu";
+         dong.appendChild(ThaoTac.taoO({
+           sua: () => moPhieu(phieu, true),
++          huy: () => huyPhieu(phieu),
+           xoa: () => xoaPhieu(phieu),
+         }, tat));
+         // Bấm vào dòng thì mở trang của loại phiếu đó, đúng phiếu này
+diff --git a/giao_dien/phien.js b/giao_dien/phien.js
+index 87d05bd..688b040 100644
+--- a/giao_dien/phien.js
++++ b/giao_dien/phien.js
+@@ -31,6 +31,21 @@
+   const sanSang = new Promise((r) => { giaiQuyet = r; });
+   window.PhienLamViec = { sanSang, nguoi: null };
+ 
++  // Ô nhập số trên mọi form: không cho gõ hay dán dấu "-" (cũng bỏ "+", "e" mà ô số của trình duyệt cho gõ)
++  const laOSo = (o) => o && o.tagName === "INPUT" && (o.type === "number" || (o.type === "text" && o.getAttribute("inputmode") === "decimal"));
++  document.addEventListener("keydown", (su) => {
++    if (laOSo(su.target) && !su.ctrlKey && !su.metaKey && ["-", "+", "e", "E"].includes(su.key)) {
++      if (su.target.type === "number" || su.key === "-" || su.key === "+") su.preventDefault();
++    }
++  }, true);
++  document.addEventListener("input", (su) => {
++    const o = su.target;
++    if (laOSo(o) && /[-+]/.test(o.value)) {
++      const sach = o.value.replace(/[-+]/g, "");
++      if (sach !== o.value) { o.value = sach; o.dispatchEvent(new Event("input", { bubbles: true })); }
++    }
++  }, true);
++
+   function duocPhep(nguoi, href) {
+     let url;
+     try { url = new URL(href, location.origin); } catch (e) { return true; }
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index 4b6fd05..2d9c4d2 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -257,7 +257,7 @@
+     .bien-lai .dong-hang { margin-top: 5px; break-inside: avoid; }
+     .bien-lai .ten-hang { display: grid; grid-template-columns: 1.6em 1fr; font-weight: 600; }
+     .bien-lai .so-hang { display: flex; justify-content: space-between; gap: 6px; padding-left: 1.6em; }
+-    .bien-lai .ghi-nho { padding-left: 1.6em; font-size: .85em; }
++    .bien-lai .ghi-khoi-nho { margin-top: 4px; font-size: 9px; line-height: 1.25; color: #333; }
+     .bien-lai .hang { display: flex; justify-content: space-between; gap: 8px; }
+     .bien-lai .dam { font-weight: 700; font-size: 1.1em; }
+ 
+@@ -435,6 +435,8 @@
+         <div class="dong-tien"><span id="t-thua-nhan">Tiền thừa</span><strong id="t-thua">0</strong></div>
+       </section>
+ 
++      <div id="vung-chung-tu"></div>
++
+       <div class="hop-hanh-dong">
+         <p class="thong-bao-loi" id="thong-bao-loi" role="alert"></p>
+         <div class="hai-nut">
+@@ -518,14 +520,7 @@
+ 
+   <dialog id="hop-in">
+     <div class="dau-hop"><span id="in-tieu-de">Xem trước phiếu in</span></div>
+-    <div class="chon-kho-in" id="chon-kho-in" role="radiogroup" aria-label="Khổ giấy">
+-      <span>Khổ giấy:</span>
+-      <label><input type="radio" name="kho-in" value="a4"> A4</label>
+-      <label><input type="radio" name="kho-in" value="a5-dung"> A5 đứng</label>
+-      <label><input type="radio" name="kho-in" value="a5-ngang"> A5 ngang</label>
+-      <label><input type="radio" name="kho-in" value="nhiet80"> Bill nhỏ 80mm</label>
+-      <label><input type="radio" name="kho-in" value="nhiet58"> Bill nhỏ 58mm</label>
+-    </div>
++    <div class="chon-kho-in" id="chon-kho-in">Mẫu in: <b id="ten-mau-in"></b> <span style="color:#5d6a64">(đổi trong Cài đặt)</span></div>
+     <div class="than-hop"><div class="to-in" id="to-in" hidden></div><div class="bien-lai" id="bien-lai"></div></div>
+     <div class="chan-hop">
+       <button type="button" id="in-dong">Đóng</button>
+@@ -544,6 +539,8 @@
+   </dialog>
+ 
+   <script src="/tai-nguyen/thao_tac.js"></script>
++  <script src="/tai-nguyen/phieu_thu.js"></script>
++  <script src="/tai-nguyen/chung_tu.js"></script>
+   <script>
+     // Viết tắt cho document.getElementById
+     const $ = (id) => document.getElementById(id);
+@@ -1555,6 +1552,7 @@
+ 
+     // Đổ thông tin hóa đơn vào các ô bên phải
+     function veCotPhai() {
++      ChungTu.tai($("vung-chung-tu"), "phieu-ban", hoaDon.id, taiDanhSach);
+       $("f-khach-hang").value = hoaDon.khachHangId ? String(hoaDon.khachHangId) : "";
+       $("o-nhan-vien").value = hoaDon.nhanVien;
+       $("o-bang-gia").value = hoaDon.bangGia;
+@@ -1655,15 +1653,19 @@
+ 
+     // Xóa hóa đơn từ danh sách; máy chủ từ chối phiếu Hoàn thành (phải hủy hoặc mở lại trước)
+     async function xoaHoaDon(h) {
+-      if (!(await hoiXacNhan(`Xóa hẳn hóa đơn ${h.ma_phieu}? Thao tác không thể hoàn tác.`))) return;
+-      try { await mayChu.xoaHoaDon(h.id); }
+-      catch (loi) { ThaoTac.thongBao(loi.message, "loi"); return; }
+-      ThaoTac.thongBao(`Đã xóa hóa đơn ${h.ma_phieu}.`);
++      if (!(await ThaoTac.xoaPhieuGoc("/phieu-ban/" + h.id, h.ma_phieu))) return;
+       // Đang mở đúng hóa đơn vừa xóa thì chuyển sang hóa đơn mới
+       if (hoaDon.id === h.id) { daSua = false; hoaDonMoi(); }
+       taiDanhSach();
+     }
+ 
++    // Hủy hóa đơn thẳng từ danh sách (hoàn thành thì tồn kho được trả lại)
++    async function huyHoaDon(h) {
++      if (!(await ThaoTac.huyPhieu("/phieu-ban/" + h.id + "/huy", h.ma_phieu))) return;
++      if (hoaDon.id === h.id) { daSua = false; hoaDonMoi(); }
++      taiDanhSach();
++    }
++
+     // Danh sách hóa đơn đã tạo
+     async function taiDanhSach() {
+       const ds = await mayChu.docDanhSachHoaDon($("ds-tim").value, $("ds-trang-thai").value);
+@@ -1683,8 +1685,8 @@
+         tr.append(oMa, tao("td", null, `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`), tao("td", null, h.nhan_vien), oTrangThai,
+           tao("td", "so", dinhDangTien(h.tong_thanh_toan)),
+           ThaoTac.taoO(
+-            { sua: () => moHoaDon(h.id), xoa: () => xoaHoaDon(h) },
+-            h.trang_thai === "da_huy" ? { sua: "Hóa đơn đã hủy không sửa được" } : {}
++            { sua: () => moHoaDon(h.id), huy: () => huyHoaDon(h), xoa: () => xoaHoaDon(h) },
++            h.trang_thai === "da_huy" ? { sua: "Hóa đơn đã hủy chỉ được xem", huy: "Hóa đơn đã hủy" } : {}
+           ));
+         tr.addEventListener("click", () => moHoaDon(h.id));
+         tr.addEventListener("keydown", (su) => { if (su.key === "Enter") moHoaDon(h.id); });
+@@ -1708,6 +1710,13 @@
+         ma: hoaDon.ma, ngayGio: `${hoaDon.ngay.split("-").reverse().join("/")} ${hoaDon.gio}`, nhanVien: hoaDon.nhanVien, ghiChu: hoaDon.ghiChu,
+         trangThai: hoaDon.trangThai, hinhThuc: hoaDon.hinhThuc, khachTra: hoaDon.khachTra, tong: t,
+         ngay: hoaDon.ngay.split("-").reverse().join("/"), gio: hoaDon.gio, ckKieu: hoaDon.ckKieu, ckGiaTri: hoaDon.ckGiaTri,
++        ghiKhoi: (hoaDon.cacKhoi || []).filter((k) => (k.san_pham_ids || []).length > 0).flatMap((k) => {
++          const tv = cacDong.filter((x) => k.san_pham_ids.includes(x.sanPhamId) && !x.giaTay);
++          if (tv.length === 0) return [];
++          const phep = k.phep_tinh === "tru" ? "giảm" : (k.phep_tinh === "cong" ? "tăng" : "nhân");
++          const dv = k.kieu_so === "phan_tram" ? "%" : (k.kieu_so === "he_so" ? "" : "đ");
++          return [`${tv.length === 1 ? tv[0].ten : k.phan_loai} mua đạt ${hienSo(k.so_luong_dat, 3)}, ${phep} ${hienSo(k.gia_tri, 2)}${dv} mỗi đơn vị${k.khong_ap_dung ? " (không áp dụng)" : ""}`];
++        }),
+         khach: khachDangChon(), nguoiLap: hoaDon.nguoiLap || (window.PhienLamViec && PhienLamViec.nguoi ? PhienLamViec.nguoi.ten_hien_thi : ""),
+         cacDong: cacDong.map((d) => ({
+           ten: d.ten, donVi: d.tenDonVi, soLuong: d.soLuong, donGia: d.donGia, ckKieu: d.ckKieu, ckGiaTri: d.ckGiaTri, thanhTien: d.thanhTien,
+@@ -1778,7 +1787,7 @@
+       const ky = tao("div", "ky-ten");
+       const oKy = (tieuDe, ghiChu, ten) => { const d = tao("div"); d.append(tao("b", null, tieuDe), tao("i", null, ghiChu), tao("div", "ten-nguoi", ten || "")); return d; };
+       ky.append(
+-        oKy("Người lập phiếu", "(Ký, ghi rõ họ tên)", p.nguoiLap),
++        oKy("Người lập phiếu", "(Ký, ghi rõ họ tên)"),
+         oKy("Nhân viên kiểm hàng", "(Ký, ghi rõ họ tên)"),
+         oKy("Nhân viên giao hàng", "(Ký, ghi rõ họ tên)"),
+         oKy("Khách hàng", "(Ký nhận đủ hàng)"),
+@@ -1788,13 +1797,12 @@
+     }
+ 
+     // Khổ giấy đã chọn lần trước (nhớ trên máy này); mặc định A4
++    // Mẫu in do Admin chọn một lần trong Cài đặt (a4, a5-dung, a5-ngang, nhiet80, nhiet58)
++    const TEN_MAU_IN = { "a4": "A4", "a5-dung": "A5 đứng", "a5-ngang": "A5 ngang", "nhiet80": "Bill nhỏ 80mm", "nhiet58": "Bill nhỏ 58mm" };
+     function docKhoIn() {
+-      try {
+-        const k = localStorage.getItem("kho-in-phieu-ban") || "a4";
+-        return k === "nhiet" ? "nhiet80" : k;     // giá trị cũ "nhiet" (bill 80mm)
+-      } catch (e) { return "a4"; }
++      const k = window.PhienLamViec && PhienLamViec.nguoi && PhienLamViec.nguoi.mau_in;
++      return k in TEN_MAU_IN ? k : "a4";
+     }
+-    function luuKhoIn(kho) { try { localStorage.setItem("kho-in-phieu-ban", kho); } catch (e) { /* bỏ qua */ } }
+     let phieuDangIn = null;
+     function hienKhoIn(kho) {
+       const giay = !(kho in KHO_NHIET);
+@@ -1810,16 +1818,11 @@
+         : `@page { size: ${KHO_NHIET[kho]} auto; margin: 0; }`;
+       if (giay) veToIn(phieuDangIn); else veBienLai(phieuDangIn);
+     }
+-    for (const r of document.querySelectorAll('input[name="kho-in"]')) {
+-      r.addEventListener("change", () => { luuKhoIn(r.value); hienKhoIn(r.value); });
+-    }
+ 
+     // Phiếu thanh toán nhỏ (58mm / 80mm): tên hàng dài thì xuống dòng; dưới mỗi hàng là "số lượng đơn vị x đơn giá ... thành tiền"
+     function veBienLai(p) {
+       const bl = $("bien-lai");
+       bl.innerHTML = "";
+-      const tenCuaHang = (window.PhienLamViec && PhienLamViec.nguoi && PhienLamViec.nguoi.ten_cua_hang) || "";
+-      if (tenCuaHang) bl.appendChild(tao("div", "ten-cua-hang", tenCuaHang));
+       bl.appendChild(tao("div", "tieu-de", "PHIẾU THANH TOÁN"));
+       bl.appendChild(tao("div", "giua", p.ma || "(chưa lưu)"));
+       bl.appendChild(tao("div", "giua", `${p.ngay} - ${p.gio}`));
+@@ -1838,6 +1841,8 @@
+         dong.append(ten, so);
+         bl.appendChild(dong);
+       });
++      // Định mức / khuyến mãi áp dụng cho phiếu: dòng chữ nhỏ
++      for (const g of p.ghiKhoi || []) bl.appendChild(tao("div", "ghi-khoi-nho", g));
+       bl.appendChild(tao("hr"));
+       bl.appendChild(tao("div", null, `Tổng cộng: ${p.cacDong.length} dòng`));
+       const hang = (nhan, giaTri, lop) => { const h = tao("div", "hang" + (lop ? " " + lop : "")); h.append(tao("span", null, nhan), tao("span", null, giaTri)); return h; };
+@@ -1856,7 +1861,7 @@
+       $("in-dong").textContent = sauThanhToan ? "Hóa đơn mới" : "Đóng";
+       phieuDangIn = banChup;
+       const kho = docKhoIn();
+-      for (const r of document.querySelectorAll('input[name="kho-in"]')) r.checked = r.value === kho;
++      $("ten-mau-in").textContent = TEN_MAU_IN[kho];
+       hienKhoIn(kho);
+       $("hop-in").showModal();
+     }
+diff --git a/giao_dien/phieu_nhap.html b/giao_dien/phieu_nhap.html
+index ce4489a..2a2bb82 100644
+--- a/giao_dien/phieu_nhap.html
++++ b/giao_dien/phieu_nhap.html
+@@ -250,11 +250,11 @@
+       <!-- Đầu phiếu: nhà cung cấp, mã phiếu và ngày giờ -->
+       <div class="luoi-dau">
+         <div>
+-          <label for="f-ncc-tim">Nhà cung cấp *</label>
++          <label for="f-ncc-tim">Nhà cung cấp</label>
+           <div class="co-nut-cong">
+             <div class="chon-dt">
+               <svg class="icon-tim-dt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+-              <input type="search" id="f-ncc-tim" placeholder="Gõ mã hoặc tên nhà cung cấp để chọn" autocomplete="off">
++              <input type="search" id="f-ncc-tim" placeholder="Gõ mã hoặc tên để chọn (có thể để trống)" autocomplete="off">
+               <input type="hidden" id="f-ncc">
+               <div class="ds-goi-y" id="ds-ncc" hidden></div>
+             </div>
+@@ -319,6 +319,9 @@
+       </div>
+     </div>
+ 
++    <!-- Chứng từ phát sinh của phiếu (phiếu chi, trả hàng): bấm vào để xem chi tiết -->
++    <div id="vung-chung-tu" style="padding: 0 20px 4px"></div>
++
+     <!-- Các nút ở chân form; JavaScript ẩn hiện tùy trạng thái của phiếu -->
+     <div class="chan-hop">
+       <span class="thong-bao-loi" id="thong-bao-loi" role="alert"></span>
+@@ -463,6 +466,8 @@
+   </dialog>
+ 
+   <script src="/tai-nguyen/thao_tac.js"></script>
++  <script src="/tai-nguyen/phieu_chi.js"></script>
++  <script src="/tai-nguyen/chung_tu.js"></script>
+   <script>
+     // Viết tắt cho document.getElementById
+     const $ = (id) => document.getElementById(id);
+@@ -688,8 +693,9 @@
+         // Ô thao tác: sửa / xóa (phiếu đã hủy không sửa được)
+         dong.appendChild(ThaoTac.taoO({
+           sua: () => suaPhieu(phieu),
++          huy: () => huyPhieuTuDanhSach(phieu),
+           xoa: () => xoaPhieu(phieu),
+-        }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
++        }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy chỉ được xem", huy: "Phiếu đã hủy" } : {}));
+ 
+         // Bấm vào dòng thì mở phiếu đó
+         dong.classList.add("co-the-bam");
+@@ -1274,6 +1280,7 @@
+     // Mở form trống để thêm phiếu nhập mới
+     async function moFormThem() {
+       phieuDangMo = null;
++      $("vung-chung-tu").innerHTML = "";
+       await taiNhaCungCap();
+       await taiKho();
+       vungDong.innerHTML = "";
+@@ -1292,6 +1299,7 @@
+     // Điền form theo một phiếu đã có
+     async function datFormTuPhieu(phieu) {
+       phieuDangMo = phieu;
++      ChungTu.tai($("vung-chung-tu"), "phieu-nhap", phieu.id, taiDanhSach);
+       await taiNhaCungCap(phieu.nha_cung_cap_id, phieu.ten_nha_cung_cap);
+       oNcc.value = phieu.nha_cung_cap_id;
+       await taiKho(phieu.kho_id);
+@@ -1359,14 +1367,12 @@
+ 
+     // Biểu tượng Xóa: phiếu Hoàn thành phải mở lại trước (máy chủ cũng chặn)
+     async function xoaPhieu(phieu) {
+-      if (!(await ThaoTac.xacNhan(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
+-      const phanHoi = await fetch("/phieu-nhap/" + phieu.id, { method: "DELETE" });
+-      if (!phanHoi.ok) {
+-        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
+-        return;
+-      }
+-      ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
+-      taiDanhSach();
++      if (await ThaoTac.xoaPhieuGoc("/phieu-nhap/" + phieu.id, phieu.ma_phieu)) taiDanhSach();
++    }
++
++    // Biểu tượng Hủy: hủy phiếu thẳng từ danh sách (phiếu hoàn thành thì tự mở lại rồi hủy)
++    async function huyPhieuTuDanhSach(phieu) {
++      if (await ThaoTac.huyPhieu("/phieu-nhap/" + phieu.id + "/huy", phieu.ma_phieu)) taiDanhSach();
+     }
+ 
+     // ---------------------------------------------------------------- Lưu và đổi trạng thái
+diff --git a/giao_dien/thao_tac.js b/giao_dien/thao_tac.js
+index f972359..73624ff 100644
+--- a/giao_dien/thao_tac.js
++++ b/giao_dien/thao_tac.js
+@@ -6,7 +6,8 @@
+     sua: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.95l-3.75-3.75L3 17.25zM20.7 7.05a1 1 0 0 0 0-1.4l-2.35-2.35a1 1 0 0 0-1.4 0l-1.85 1.85 3.75 3.75 1.85-1.85z"/></svg>',
+     xoa: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6v11zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4zM9 10h1.5v9H9v-9zm4.5 0H15v9h-1.5v-9z"/></svg>',
+   };
+-  const TEN = { sua: "Sửa", xoa: "Xóa" };
++  BIEU_TUONG.huy = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 6.32 12.9L7.1 5.68A7.96 7.96 0 0 1 12 4zM4 12a8 8 0 0 1 1.68-4.9l11.22 11.22A8 8 0 0 1 4 12z"/></svg>';
++  const TEN = { sua: "Sửa", huy: "Hủy phiếu", xoa: "Xóa" };
+ 
+   // Các kiểu dùng chung, chèn một lần
+   const kieu = document.createElement("style");
+@@ -17,6 +18,8 @@
+     .nut-thao-tac:hover:not(:disabled) { background: #eef2fb; }
+     .nut-thao-tac.sua { color: #2563eb; }
+     .nut-thao-tac.xoa { color: #dc2626; }
++    .nut-thao-tac.huy { color: #d97706; }
++    .nut-thao-tac.huy:hover:not(:disabled) { background: #fdf3e3; }
+     .nut-thao-tac.xoa:hover:not(:disabled) { background: #fdeceb; }
+     .nut-thao-tac:disabled { opacity: .35; cursor: not-allowed; }
+     .thong-bao-nho { position: fixed; z-index: 9999; top: 16px; right: 16px; max-width: min(420px, 92vw); padding: 10px 14px; border-radius: 8px;
+@@ -25,14 +28,14 @@
+   `;
+   document.head.appendChild(kieu);
+ 
+-  // Tạo ô <td> có 2 biểu tượng sửa và xóa. cacHanhDong = { sua, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
++  // Tạo ô <td> có các biểu tượng sửa / hủy / xóa. cacHanhDong = { sua, huy, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
+   // tat = { sua: "lý do", xoa: "lý do" }: nút bị làm mờ, rê chuột vào thấy lý do.
+   function taoO(cacHanhDong, tat = {}) {
+     const o = document.createElement("td");
+     o.className = "o-thao-tac";
+     const nhom = document.createElement("div");
+     nhom.className = "nhom-thao-tac";
+-    for (const khoa of ["sua", "xoa"]) {
++    for (const khoa of ["sua", "huy", "xoa"]) {
+       if (!cacHanhDong[khoa]) continue;
+       const nut = document.createElement("button");
+       nut.type = "button";
+@@ -140,5 +143,29 @@
+     return hienHop(tieuDe || "Thông báo", noiDung, [{ chu: "Đóng", giaTri: true, chinh: true }]);
+   }
+ 
+-  window.ThaoTac = { taoO, thongBao, layLoi, xacNhan, baoLoi };
++  // Xóa phiếu gốc (phiếu nhập / bán): hỏi xác nhận; nếu phiếu đã phát sinh chứng từ thu/chi thì hỏi thêm một lần
++  // "... đã phát sinh chứng từ liên quan thu/chi, bạn có muốn xóa không?" rồi xóa kèm. Trả về true nếu đã xóa.
++  async function xoaPhieuGoc(duongDan, ma) {
++    if (!(await xacNhan(`Xóa phiếu ${ma}? Phiếu sẽ biến mất khỏi danh sách (vẫn được giữ trong cơ sở dữ liệu).`, { nutCo: "Xóa", nguy: true }))) return false;
++    let ph = await fetch(duongDan, { method: "DELETE" });
++    if (ph.status === 409) {
++      const cau = await layLoi(ph, `${ma} đã phát sinh chứng từ liên quan, bạn có muốn xóa không?`);
++      if (!(await xacNhan(cau, { nutCo: "Xóa cả chứng từ", nguy: true }))) return false;
++      ph = await fetch(duongDan + "?kem_chung_tu=true", { method: "DELETE" });
++    }
++    if (!ph.ok) { thongBao(await layLoi(ph, "Không xóa được phiếu."), "loi"); return false; }
++    thongBao(`Đã xóa phiếu ${ma}.`);
++    return true;
++  }
++
++  // Hủy phiếu thẳng từ danh sách (không cần mở phiếu ra). duongDanHuy: POST .../huy (phiếu nhập, bán) hoặc DELETE (phiếu thu, chi)
++  async function huyPhieu(duongDan, ma, phuongThuc = "POST") {
++    if (!(await xacNhan(`Hủy phiếu ${ma}? Phiếu đã hủy vẫn còn trong danh sách nhưng chỉ xem được, không sửa lại.`, { nutCo: "Hủy phiếu", nguy: true }))) return false;
++    const ph = await fetch(duongDan, { method: phuongThuc });
++    if (!ph.ok) { thongBao(await layLoi(ph, "Không hủy được phiếu."), "loi"); return false; }
++    thongBao(`Đã hủy phiếu ${ma}.`);
++    return true;
++  }
++
++  window.ThaoTac = { taoO, thongBao, layLoi, xacNhan, baoLoi, xoaPhieuGoc, huyPhieu };
+ })();
+diff --git a/kiem_thu/kiem_thu_chung_tu.py b/kiem_thu/kiem_thu_chung_tu.py
+new file mode 100644
+index 0000000..c5145cd
+--- /dev/null
++++ b/kiem_thu/kiem_thu_chung_tu.py
+@@ -0,0 +1,51 @@
++"""Kiểm thử: phiếu nhập không chọn nhà cung cấp, danh sách chứng từ phát sinh, mẫu in trong cài đặt.
++Chạy (từ thư mục gốc):  python -m kiem_thu.kiem_thu_chung_tu"""
++import tempfile
++from pathlib import Path
++
++from nghiep_vu import co_so_du_lieu
++co_so_du_lieu.DUONG_DAN_CSDL = Path(tempfile.mkdtemp()) / "thu.db"
++
++from nghiep_vu.co_so_du_lieu import tao_bang, mo_ket_noi
++from nghiep_vu.hang_hoa import SanPham, luu_san_pham_moi
++from nghiep_vu.phieu_nhap import PhieuNhap, DongPhieuNhap, luu_phieu_moi, doi_trang_thai_phieu, doc_phieu, lay_ncc_le
++from nghiep_vu.phieu_chi import PhieuChi, them_phieu_chi
++from nghiep_vu import chung_tu, cai_dat
++
++
++def kiem_tra(mo_ta, dieu_kien):
++    print(("ĐẠT   " if dieu_kien else "LỖI   ") + mo_ta)
++    assert dieu_kien, mo_ta
++
++
++tao_bang()
++sp = SanPham("Hàng thử", "cái", ["T01"]); luu_san_pham_moi(sp)
++
++# Nhà cung cấp lẻ: tạo một lần, dùng lại
++a = lay_ncc_le(); b = lay_ncc_le()
++kiem_tra("nhà cung cấp lẻ chỉ tạo một lần", a == b)
++kn = mo_ket_noi()
++kiem_tra("nhà cung cấp lẻ là nhà cung cấp đang giao dịch", kn.execute("SELECT la_nha_cung_cap, dang_giao_dich FROM doi_tac WHERE id = ?", (a,)).fetchone()[:] == (1, 1))
++kn.close()
++p = PhieuNhap(lay_ncc_le(), [DongPhieuNhap(sp.id, 2, "cái", don_gia=1000)])
++luu_phieu_moi(p); pid = p.id
++doi_trang_thai_phieu(pid, "hoan_thanh")
++x = them_phieu_chi(PhieuChi("tra_tien_hang", 500, phieu_nhap_id=pid))
++
++kn = mo_ket_noi()
++ds = chung_tu.liet_ke(kn, "phieu_nhap", pid)
++kiem_tra("liệt kê chứng từ: có 1 phiếu chi, đúng số tiền", len(ds) == 1 and ds[0]["loai"] == "phieu_chi" and ds[0]["gia_tri"] == 500 and ds[0]["id"] == x.id)
++kn.close()
++
++# Mẫu in
++kiem_tra("mẫu in mặc định là A4", cai_dat.doc_tat_ca()["mau_in"] == "a4")
++cai_dat.luu({"mau_in": "nhiet58"})
++kiem_tra("lưu mẫu in nhiệt 58mm", cai_dat.doc_tat_ca()["mau_in"] == "nhiet58")
++try:
++    cai_dat.luu({"mau_in": "khac"})
++except ValueError:
++    kiem_tra("mẫu in lạ bị từ chối", cai_dat.doc_tat_ca()["mau_in"] == "nhiet58")
++else:
++    kiem_tra("mẫu in lạ bị từ chối", False)
++
++print("\nTất cả kiểm thử chứng từ đều đạt.")
+diff --git a/kiem_thu/kiem_thu_phieu_chi.py b/kiem_thu/kiem_thu_phieu_chi.py
+index abb83f1..9f6a452 100644
+--- a/kiem_thu/kiem_thu_phieu_chi.py
++++ b/kiem_thu/kiem_thu_phieu_chi.py
+@@ -119,8 +119,12 @@ kn = mo_ket_noi(); kiem_tra("xóa phiếu chi đã hủy: ẩn khỏi giao diệ
+ n3 = tao_nhap()
+ doi_trang_thai_phieu(n3.id, "hoan_thanh")
+ x = them_phieu_chi(PhieuChi("tra_tien_hang", 1000, phieu_nhap_id=n3.id)); xoa_phieu_chi(x.id)
+-doi_trang_thai_phieu(n3.id, "dat_hang"); xoa_phieu(n3.id)
+-kn = mo_ket_noi(); kiem_tra("xóa phiếu nhập: phiếu chi hủy còn, giữ liên kết", doc_phieu_chi(kn, x.id).phieu_nhap_id == n3.id); kn.close()
++doi_trang_thai_phieu(n3.id, "dat_hang")
++phai_bao_loi("xóa phiếu nhập còn chứng từ chi thì phải hỏi lại", lambda: xoa_phieu(n3.id), "đã phát sinh chứng từ liên quan chi, bạn có muốn xóa không?")
++kn = mo_ket_noi(); kiem_tra("chưa đồng ý thì phiếu nhập và phiếu chi còn nguyên", doc_phieu(kn, n3.id) is not None and doc_phieu_chi(kn, x.id) is not None); kn.close()
++xoa_phieu(n3.id, xoa_kem_chung_tu=True)
++kn = mo_ket_noi(); kiem_tra("đồng ý thì xóa mềm cả phiếu chi (còn trong db, ẩn khỏi giao diện)", doc_phieu(kn, n3.id) is None and doc_phieu_chi(kn, x.id) is None
++    and kn.execute("SELECT da_xoa, phieu_nhap_id FROM phieu_chi WHERE id = ?", (x.id,)).fetchone()["da_xoa"] == 1); kn.close()
+ 
+ # ---- Danh sách phiếu
+ kn = mo_ket_noi()
+diff --git a/kiem_thu/kiem_thu_phieu_thu.py b/kiem_thu/kiem_thu_phieu_thu.py
+index efe352f..7cfb834 100644
+--- a/kiem_thu/kiem_thu_phieu_thu.py
++++ b/kiem_thu/kiem_thu_phieu_thu.py
+@@ -140,8 +140,11 @@ xoa_phieu_thu(pt1.id)
+ kn = mo_ket_noi(); kiem_tra("xóa phiếu thu đã hủy: ẩn khỏi giao diện", doc_phieu_thu(kn, pt1.id) is None and kn.execute("SELECT da_xoa FROM phieu_thu WHERE id = ?", (pt1.id,)).fetchone()["da_xoa"] == 1); kn.close()
+ b6 = tao_ban(); doi_trang_thai_phieu_ban(b6.id, "hoan_thanh")
+ x = them_phieu_thu(PhieuThu("thu_tien_hang", 1000, phieu_ban_id=b6.id)); xoa_phieu_thu(x.id)
+-doi_trang_thai_phieu_ban(b6.id, "dat_hang"); xoa_phieu_ban(b6.id)
+-kn = mo_ket_noi(); kiem_tra("xóa phiếu bán: phiếu thu hủy còn, giữ liên kết", doc_phieu_thu(kn, x.id).phieu_ban_id == b6.id); kn.close()
++doi_trang_thai_phieu_ban(b6.id, "dat_hang")
++phai_bao_loi("xóa phiếu bán còn chứng từ thu thì phải hỏi lại", lambda: xoa_phieu_ban(b6.id), "đã phát sinh chứng từ liên quan thu, bạn có muốn xóa không?")
++xoa_phieu_ban(b6.id, xoa_kem_chung_tu=True)
++kn = mo_ket_noi(); kiem_tra("đồng ý thì xóa mềm cả phiếu thu (còn trong db, ẩn khỏi giao diện)", doc_phieu_thu(kn, x.id) is None
++    and kn.execute("SELECT da_xoa, phieu_ban_id FROM phieu_thu WHERE id = ?", (x.id,)).fetchone()["da_xoa"] == 1); kn.close()
+ 
+ # ---- Danh sách phiếu
+ kn = mo_ket_noi()
+diff --git a/main.py b/main.py
+index e758d25..6868f91 100644
+--- a/main.py
++++ b/main.py
+@@ -13,7 +13,7 @@ from pathlib import Path
+ from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
+ 
+ # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
+-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi, quyen_phieu
++from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi, quyen_phieu, chung_tu
+ 
+ # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
+ app = FastAPI()
+@@ -68,7 +68,7 @@ async def kiem_tra_dang_nhap_va_quyen(request: Request, call_next):
+     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+         phieu = pham_vi.phieu_trong_duong_dan(duong_dan)
+         if phieu and phieu[0] in quyen_phieu.BANG_PHIEU:
+-            loi = quyen_phieu.kiem_tra_ghi(nguoi, phieu[0], phieu[1])
++            loi = quyen_phieu.kiem_tra_ghi(nguoi, phieu[0], phieu[1], request.method)
+             if loi:
+                 return JSONResponse({"detail": loi[1]}, status_code=loi[0])
+             phieu_ghi = (phieu[0], phieu[1], quyen_phieu.chup(phieu[0], phieu[1]))
+@@ -188,6 +188,11 @@ def trang_bao_cao():
+     return FileResponse(THU_MUC_GIAO_DIEN / "bao_cao.html")
+ 
+ 
++@app.get("/tai-nguyen/chung_tu.js")
++def tai_nguyen_chung_tu():
++    return FileResponse(THU_MUC_GIAO_DIEN / "chung_tu.js", media_type="text/javascript")
++
++
+ @app.get("/tai-nguyen/thao_tac.js")
+ def tai_nguyen_thao_tac():
+     return FileResponse(THU_MUC_GIAO_DIEN / "thao_tac.js", media_type="text/javascript")
+@@ -590,7 +595,8 @@ class PhieuNhapNhap(BaseModel):
+ # phieu_id có giá trị khi sửa, là None khi thêm mới.
+ def tao_phieu_tu_du_lieu(du_lieu, phieu_id=None):
+     return phieu_nhap.PhieuNhap(
+-        nha_cung_cap_id=du_lieu.nha_cung_cap_id,
++        # Không chọn nhà cung cấp thì ghi vào "Nhà cung cấp lẻ"
++        nha_cung_cap_id=du_lieu.nha_cung_cap_id or phieu_nhap.lay_ncc_le(),
+         kho_id=du_lieu.kho_id,
+         cac_dong=[
+             phieu_nhap.DongPhieuNhap(
+@@ -680,17 +686,46 @@ def mo_lai_phieu_nhap(phieu_id: int):
+ 
+ # Xóa hẳn phiếu nhập (chỉ phiếu Đặt hàng hoặc Đã hủy; phiếu Hoàn thành phải mở lại trước)
+ @app.delete("/phieu-nhap/{phieu_id}")
+-def xoa_phieu_nhap(phieu_id: int):
++def xoa_phieu_nhap(phieu_id: int, kem_chung_tu: bool = False):
+     try:
+-        phieu_nhap.xoa_phieu(phieu_id)
++        phieu_nhap.xoa_phieu(phieu_id, kem_chung_tu)
++    except chung_tu.CanXacNhan as loi:
++        raise HTTPException(status_code=409, detail=str(loi))
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+     return {"da_xoa": True}
+ 
+ 
++# Chứng từ phát sinh (phiếu chi, trả hàng) của một phiếu nhập; phiếu bán ở đường dẫn tương tự bên dưới
++@app.get("/phieu-nhap/{phieu_id}/chung-tu")
++def chung_tu_cua_phieu_nhap(phieu_id: int):
++    ket_noi = mo_ket_noi()
++    try:
++        return chung_tu.liet_ke(ket_noi, "phieu_nhap", phieu_id)
++    finally:
++        ket_noi.close()
++
++
++@app.get("/phieu-ban/{phieu_id}/chung-tu")
++def chung_tu_cua_phieu_ban(phieu_id: int):
++    ket_noi = mo_ket_noi()
++    try:
++        return chung_tu.liet_ke(ket_noi, "phieu_ban", phieu_id)
++    finally:
++        ket_noi.close()
++
++
+ # Hủy phiếu đang đặt hàng (phiếu hủy vẫn nằm trong danh sách; muốn xóa hẳn dùng DELETE bên trên)
+ @app.post("/phieu-nhap/{phieu_id}/huy")
+ def huy_phieu_nhap(phieu_id: int):
++    # Hủy thẳng từ danh sách: phiếu đã hoàn thành thì mở lại (tồn kho trừ lại) rồi hủy; mở lại bị chặn thì giữ nguyên phiếu
++    ket_noi = mo_ket_noi()
++    try:
++        hien_tai = phieu_nhap.doc_phieu(ket_noi, phieu_id)
++    finally:
++        ket_noi.close()
++    if hien_tai is not None and hien_tai.trang_thai == "hoan_thanh":
++        doi_trang_thai(phieu_id, "dat_hang")
+     return doi_trang_thai(phieu_id, "da_huy")
+ 
+ 
+@@ -1174,9 +1209,11 @@ def api_doi_trang_thai_phieu_ban(phieu_id: int, du_lieu: DoiTrangThaiNhap):
+ 
+ # Xóa hẳn phiếu bán (chỉ phiếu Đặt hàng hoặc Đã hủy; phiếu Hoàn thành phải hủy hoặc mở lại trước)
+ @app.delete("/phieu-ban/{phieu_id}")
+-def api_xoa_phieu_ban(phieu_id: int):
++def api_xoa_phieu_ban(phieu_id: int, kem_chung_tu: bool = False):
+     try:
+-        phieu_ban.xoa_phieu_ban(phieu_id)
++        phieu_ban.xoa_phieu_ban(phieu_id, kem_chung_tu)
++    except chung_tu.CanXacNhan as loi:
++        raise HTTPException(status_code=409, detail=str(loi))
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+     return {"da_xoa": True}
+@@ -1871,7 +1908,7 @@ def nguoi_dung_toi(request: Request):
+         "bao_cao": phan_quyen.BAO_CAO_DUOC_XEM.get(nguoi["vai_tro"], []),
+         "tra_hang": phan_quyen.LOAI_TRA_HANG_DUOC_VAO.get(nguoi["vai_tro"], []),
+         "quyen": phan_quyen.MUC_QUYEN.get(nguoi["vai_tro"], {}),
+-        "ten_cua_hang": cai["ten_cua_hang"],
++        "ten_cua_hang": cai["ten_cua_hang"], "mau_in": cai["mau_in"],
+         "nvbh_sua_gia": cai["nvbh_sua_gia"], "nvbh_chiet_khau": cai["nvbh_chiet_khau"],
+     }
+ 
+diff --git a/nghiep_vu/cai_dat.py b/nghiep_vu/cai_dat.py
+index 35d679b..1fcf0b3 100644
+--- a/nghiep_vu/cai_dat.py
++++ b/nghiep_vu/cai_dat.py
+@@ -1,6 +1,8 @@
+ # Cài đặt hệ thống: thông tin cửa hàng và các nút bật/tắt. Lưu trong bảng cai_dat_he_thong (khóa -> giá trị chữ).
+ from nghiep_vu.co_so_du_lieu import mo_ket_noi
+ 
++MAU_IN_HOP_LE = ("a4", "a5-dung", "a5-ngang", "nhiet80", "nhiet58")
++
+ # Khóa -> (kiểu, giá trị mặc định)
+ CAC_MUC = {
+     "ten_cua_hang": ("chu", ""),
+@@ -8,6 +10,8 @@ CAC_MUC = {
+     "so_dien_thoai": ("chu", ""),
+     "ma_so_thue": ("chu", ""),
+     "email": ("chu", ""),
++    # Mẫu in phiếu bán dùng cho mọi lần in: a4 | a5-dung | a5-ngang (mẫu lớn) hoặc nhiet80 | nhiet58 (mẫu nhỏ máy in nhiệt)
++    "mau_in": ("chon", "a4"),
+     "nvbh_sua_gia": ("bat_tat", False),        # Cho phép nhân viên bán hàng sửa giá khi bán
+     "nvbh_chiet_khau": ("bat_tat", False),     # Cho phép nhân viên bán hàng nhập chiết khấu / giảm giá khi bán
+ }
+@@ -36,6 +40,10 @@ def luu(du_lieu):
+             kieu = CAC_MUC[khoa][0]
+             if kieu == "bat_tat":
+                 chu = "1" if gia_tri in (True, 1, "1", "true") else "0"
++            elif khoa == "mau_in":
++                if gia_tri not in MAU_IN_HOP_LE:
++                    raise ValueError("Mẫu in không hợp lệ.")
++                chu = gia_tri
+             else:
+                 chu = str(gia_tri or "").strip()
+                 if len(chu) > 300:
+diff --git a/nghiep_vu/chung_tu.py b/nghiep_vu/chung_tu.py
+new file mode 100644
+index 0000000..e2f9eaa
+--- /dev/null
++++ b/nghiep_vu/chung_tu.py
+@@ -0,0 +1,47 @@
++"""Chứng từ phát sinh từ một phiếu gốc (phiếu nhập hoặc phiếu bán): phiếu chi / phiếu thu và phiếu trả hàng.
++Dùng để (1) hỏi lại khi xóa phiếu gốc mà còn chứng từ thu/chi, (2) hiện danh sách chứng từ ở chân form phiếu."""
++
++
++class CanXacNhan(ValueError):
++    """Phiếu gốc còn chứng từ thu/chi nên phải được người dùng đồng ý xóa kèm (API trả 409)."""
++
++
++# phiếu gốc -> (bảng chứng từ thu/chi, cột liên kết, loại hiển thị, chữ "thu"/"chi", bảng cột liên kết trong phiếu trả hàng)
++_CAU_HINH = {
++    "phieu_nhap": ("phieu_chi", "phieu_nhap_id", "phieu_chi", "chi"),
++    "phieu_ban": ("phieu_thu", "phieu_ban_id", "phieu_thu", "thu"),
++}
++
++
++def liet_ke(ket_noi, bang_goc, goc_id):
++    """Các chứng từ chưa bị xóa của phiếu gốc, cũ trước mới sau. Mỗi chứng từ: loai (phieu_chi | phieu_thu | tra_hang), id, ma_phieu,
++    ngay_gio, trang_thai, gia_tri (None với trả hàng)."""
++    bang, cot, loai, _ = _CAU_HINH[bang_goc]
++    ket_qua = [
++        {"loai": loai, "id": d["id"], "ma_phieu": d["ma_phieu"], "ngay_gio": d["ngay_gio"], "trang_thai": d["trang_thai"], "gia_tri": d["gia_tri"]}
++        for d in ket_noi.execute(f"SELECT id, ma_phieu, ngay_gio, trang_thai, gia_tri FROM {bang} WHERE {cot} = ? AND da_xoa = 0", (goc_id,))
++    ]
++    ket_qua += [
++        {"loai": "tra_hang", "id": d["id"], "ma_phieu": d["ma_phieu"], "ngay_gio": d["ngay_gio"], "trang_thai": d["trang_thai"], "gia_tri": None}
++        for d in ket_noi.execute(f"SELECT id, ma_phieu, ngay_gio, trang_thai FROM phieu_tra_hang WHERE {cot} = ?", (goc_id,))
++    ]
++    return sorted(ket_qua, key=lambda x: (x["ngay_gio"], x["id"]))
++
++
++def chu_thu_chi(bang_goc):
++    return _CAU_HINH[bang_goc][3]
++
++
++def xoa_kem_chung_tu(ket_noi, bang_goc, goc_id, ma_goc, dong_y):
++    """Gọi khi xóa phiếu gốc (trong cùng giao dịch). Còn chứng từ thu/chi mà chưa được đồng ý thì báo CanXacNhan;
++    được đồng ý thì xóa mềm luôn các chứng từ đó. Chứng từ còn hiệu lực (Hoàn thành) thì không bao giờ xóa kèm."""
++    bang, cot, _, chu = _CAU_HINH[bang_goc]
++    con = ket_noi.execute(f"SELECT ma_phieu, trang_thai FROM {bang} WHERE {cot} = ? AND da_xoa = 0", (goc_id,)).fetchall()
++    if not con:
++        return 0
++    if any(d["trang_thai"] == "hoan_thanh" for d in con):
++        raise ValueError(f"Phiếu {ma_goc} còn phiếu {chu} đang hiệu lực ({', '.join(d['ma_phieu'] for d in con if d['trang_thai'] == 'hoan_thanh')}). Hãy hủy chứng từ đó trước.")
++    if not dong_y:
++        raise CanXacNhan(f"{ma_goc} đã phát sinh chứng từ liên quan {chu}, bạn có muốn xóa không?")
++    ket_noi.execute(f"UPDATE {bang} SET da_xoa = 1 WHERE {cot} = ?", (goc_id,))
++    return len(con)
+diff --git a/nghiep_vu/phan_quyen.py b/nghiep_vu/phan_quyen.py
+index cdf0937..7a6d769 100644
+--- a/nghiep_vu/phan_quyen.py
++++ b/nghiep_vu/phan_quyen.py
+@@ -81,7 +81,9 @@ def kiem_tra(vai_tro, phuong_thuc, duong_dan, tham_so=None):
+     if muc == 0:
+         return False, f"Vai trò {VAI_TRO.get(vai_tro, vai_tro)} không có quyền vào mục \"{NHOM_CHUC_NANG[nhom]}\"."
+     phuong_thuc = phuong_thuc.upper()
+-    if phuong_thuc == "DELETE" and vai_tro != "admin":
++    # Riêng phiếu thu / phiếu chi: DELETE lần đầu là HỦY phiếu (người lập được làm); lần hai mới là xóa (chỉ Admin) - phần này do quyen_phieu kiểm tra
++    la_huy_thu_chi = duong_dan.startswith(("/phieu-thu/", "/phieu-chi/"))
++    if phuong_thuc == "DELETE" and vai_tro != "admin" and not la_huy_thu_chi:
+         return False, "Chỉ Admin được xóa."
+     if phuong_thuc not in ("GET", "HEAD", "OPTIONS") and muc < 2:
+         return False, f"Vai trò {VAI_TRO.get(vai_tro, vai_tro)} chỉ được xem mục \"{NHOM_CHUC_NANG[nhom]}\"."
+diff --git a/nghiep_vu/phieu_ban.py b/nghiep_vu/phieu_ban.py
+index 6ae7402..6e99f28 100644
+--- a/nghiep_vu/phieu_ban.py
++++ b/nghiep_vu/phieu_ban.py
+@@ -16,7 +16,7 @@ from nghiep_vu.ton_kho import tinh_ton_kho
+ from nghiep_vu.bang_gia import tinh_mot_gia
+ from nghiep_vu.dinh_muc_gia import chon_cong_thuc
+ # Phiếu thu: thu tiền cho phiếu bán (số đã thu, còn nợ, thu tiền ngay)
+-from nghiep_vu import phieu_thu, tra_hang
++from nghiep_vu import chung_tu, phieu_thu, tra_hang
+ # Kiểm tra kho được chọn (tồn tại, đang hoạt động; để trống là kho mặc định) dùng chung với phiếu nhập
+ from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
+ 
+@@ -1020,7 +1020,7 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
+         ket_noi.close()
+ 
+ 
+-def xoa_phieu_ban(phieu_id):
++def xoa_phieu_ban(phieu_id, xoa_kem_chung_tu=False):
+     """Xóa (xóa mềm) một phiếu bán: phiếu, dòng hàng và khối định mức vẫn nằm trong cơ sở dữ liệu nhưng không còn
+     hiện ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc
+     đã Hủy (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải hủy phiếu (tồn kho được trả lại)
+@@ -1035,6 +1035,7 @@ def xoa_phieu_ban(phieu_id):
+                 f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
+                 "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
+             )
++        chung_tu.xoa_kem_chung_tu(ket_noi, "phieu_ban", phieu_id, phieu["ma_phieu"], xoa_kem_chung_tu)
+         ket_noi.execute("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+         ket_noi.commit()
+     except Exception:
+diff --git a/nghiep_vu/phieu_nhap.py b/nghiep_vu/phieu_nhap.py
+index 43bc458..428c929 100644
+--- a/nghiep_vu/phieu_nhap.py
++++ b/nghiep_vu/phieu_nhap.py
+@@ -14,7 +14,7 @@ from nghiep_vu.co_so_du_lieu import mo_ket_noi
+ from nghiep_vu.doi_tac import doc_doi_tac
+ 
+ # Phiếu chi: trả tiền cho phiếu nhập (số đã trả, còn nợ, thanh toán ngay)
+-from nghiep_vu import phieu_chi, tra_hang
++from nghiep_vu import chung_tu, phieu_chi, tra_hang
+ 
+ 
+ def lam_tron_dong(so_tien):
+@@ -284,6 +284,26 @@ def kiem_tra_kho_nhan_hang(ket_noi, kho_id):
+     return kho_id
+ 
+ 
++TEN_NCC_LE = "Nhà cung cấp lẻ (không ghi tên)"
++
++
++def lay_ncc_le():
++    """Phiếu nhập không chọn nhà cung cấp thì ghi vào một nhà cung cấp chung "Nhà cung cấp lẻ" (tự tạo ở lần dùng đầu tiên).
++    Nhờ vậy phiếu, công nợ và phiếu chi vẫn chạy như bình thường. Trả về id của nhà cung cấp đó."""
++    ket_noi = mo_ket_noi()
++    try:
++        dong = ket_noi.execute("SELECT id FROM doi_tac WHERE ma_doi_tac = 'NCCLE'").fetchone()
++        if dong is None:
++            con_tro = ket_noi.execute(
++                """INSERT INTO doi_tac (ma_doi_tac, ten_doi_tac, dang_giao_dich, la_khach_hang, la_nha_cung_cap, la_noi_bo)
++                   VALUES ('NCCLE', ?, 1, 0, 1, 0)""", (TEN_NCC_LE,))
++            ket_noi.commit()
++            return con_tro.lastrowid
++        return dong["id"]
++    finally:
++        ket_noi.close()
++
++
+ def luu_phieu_moi(phieu, thoi_diem=None):
+     """Lưu một phiếu nhập mới (luôn ở trạng thái đặt hàng). Trả về id nội bộ của phiếu.
+     thoi_diem: để trống thì lấy giờ hiện tại (truyền vào chỉ để kiểm thử)."""
+@@ -438,7 +458,7 @@ CHUYEN_TRANG_THAI = {
+ }
+ 
+ 
+-def xoa_phieu(phieu_id):
++def xoa_phieu(phieu_id, xoa_kem_chung_tu=False):
+     """Xóa (xóa mềm) một phiếu nhập: phiếu và các dòng hàng vẫn nằm trong cơ sở dữ liệu nhưng không còn hiện
+     ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc đã Hủy
+     (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải mở lại rồi mới xóa được,
+@@ -453,6 +473,8 @@ def xoa_phieu(phieu_id):
+                 f"Phiếu {phieu.ma_phieu} đã hoàn thành nên chưa xóa được. "
+                 "Hãy mở lại phiếu (về Đặt hàng) rồi hủy hoặc xóa."
+             )
++        # Còn phiếu chi liên quan (đã hủy) thì phải được đồng ý xóa kèm
++        chung_tu.xoa_kem_chung_tu(ket_noi, "phieu_nhap", phieu_id, phieu.ma_phieu, xoa_kem_chung_tu)
+         ket_noi.execute("UPDATE phieu_nhap SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+         ket_noi.commit()
+     except Exception:
+diff --git a/nghiep_vu/quyen_phieu.py b/nghiep_vu/quyen_phieu.py
+index d553e40..d0fa619 100644
+--- a/nghiep_vu/quyen_phieu.py
++++ b/nghiep_vu/quyen_phieu.py
+@@ -55,7 +55,7 @@ def chup(bang, phieu_id):
+ def _thong_tin_phieu(bang, phieu_id):
+     ket_noi = mo_ket_noi()
+     try:
+-        return ket_noi.execute(f"SELECT nguoi_lap_id, da_xoa FROM {bang} WHERE id = ?", (phieu_id,)).fetchone()
++        return ket_noi.execute(f"SELECT nguoi_lap_id, da_xoa, trang_thai FROM {bang} WHERE id = ?", (phieu_id,)).fetchone()
+     finally:
+         ket_noi.close()
+ 
+@@ -68,13 +68,15 @@ def duoc_xoa(nguoi):
+     return nguoi["vai_tro"] == "admin"
+ 
+ 
+-def kiem_tra_ghi(nguoi, bang, phieu_id):
++def kiem_tra_ghi(nguoi, bang, phieu_id, phuong_thuc="PUT"):
+     """None nếu được phép; ngược lại (mã lỗi HTTP, câu báo lỗi)."""
+     dong = _thong_tin_phieu(bang, phieu_id)
+     if dong is None:
+         return None            # để API tự báo 404 đúng câu của nó
+     if dong["da_xoa"]:
+         return 404, f"Không tìm thấy {TEN_LOAI[bang]}."
++    if phuong_thuc == "DELETE" and nguoi["vai_tro"] != "admin" and dong["trang_thai"] != "hoan_thanh":
++        return 403, "Chỉ Admin được xóa phiếu."          # DELETE trên phiếu thu/chi đã hủy là xóa thật
+     if not duoc_sua(nguoi, dong["nguoi_lap_id"]):
+         return 403, f"Chỉ người lập phiếu hoặc Admin được sửa {TEN_LOAI[bang]} này."
+     return None

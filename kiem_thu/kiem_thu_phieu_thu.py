@@ -140,8 +140,11 @@ xoa_phieu_thu(pt1.id)
 kn = mo_ket_noi(); kiem_tra("xóa phiếu thu đã hủy: ẩn khỏi giao diện", doc_phieu_thu(kn, pt1.id) is None and kn.execute("SELECT da_xoa FROM phieu_thu WHERE id = ?", (pt1.id,)).fetchone()["da_xoa"] == 1); kn.close()
 b6 = tao_ban(); doi_trang_thai_phieu_ban(b6.id, "hoan_thanh")
 x = them_phieu_thu(PhieuThu("thu_tien_hang", 1000, phieu_ban_id=b6.id)); xoa_phieu_thu(x.id)
-doi_trang_thai_phieu_ban(b6.id, "dat_hang"); xoa_phieu_ban(b6.id)
-kn = mo_ket_noi(); kiem_tra("xóa phiếu bán: phiếu thu hủy còn, giữ liên kết", doc_phieu_thu(kn, x.id).phieu_ban_id == b6.id); kn.close()
+doi_trang_thai_phieu_ban(b6.id, "dat_hang")
+phai_bao_loi("xóa phiếu bán còn chứng từ thu thì phải hỏi lại", lambda: xoa_phieu_ban(b6.id), "đã phát sinh chứng từ liên quan thu, bạn có muốn xóa không?")
+xoa_phieu_ban(b6.id, xoa_kem_chung_tu=True)
+kn = mo_ket_noi(); kiem_tra("đồng ý thì xóa mềm cả phiếu thu (còn trong db, ẩn khỏi giao diện)", doc_phieu_thu(kn, x.id) is None
+    and kn.execute("SELECT da_xoa, phieu_ban_id FROM phieu_thu WHERE id = ?", (x.id,)).fetchone()["da_xoa"] == 1); kn.close()
 
 # ---- Danh sách phiếu
 kn = mo_ket_noi()

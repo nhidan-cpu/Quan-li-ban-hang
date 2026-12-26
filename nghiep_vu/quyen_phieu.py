@@ -55,7 +55,7 @@ def chup(bang, phieu_id):
 def _thong_tin_phieu(bang, phieu_id):
     ket_noi = mo_ket_noi()
     try:
-        return ket_noi.execute(f"SELECT nguoi_lap_id, da_xoa FROM {bang} WHERE id = ?", (phieu_id,)).fetchone()
+        return ket_noi.execute(f"SELECT nguoi_lap_id, da_xoa, trang_thai FROM {bang} WHERE id = ?", (phieu_id,)).fetchone()
     finally:
         ket_noi.close()
 
@@ -68,13 +68,15 @@ def duoc_xoa(nguoi):
     return nguoi["vai_tro"] == "admin"
 
 
-def kiem_tra_ghi(nguoi, bang, phieu_id):
+def kiem_tra_ghi(nguoi, bang, phieu_id, phuong_thuc="PUT"):
     """None nếu được phép; ngược lại (mã lỗi HTTP, câu báo lỗi)."""
     dong = _thong_tin_phieu(bang, phieu_id)
     if dong is None:
         return None            # để API tự báo 404 đúng câu của nó
     if dong["da_xoa"]:
         return 404, f"Không tìm thấy {TEN_LOAI[bang]}."
+    if phuong_thuc == "DELETE" and nguoi["vai_tro"] != "admin" and dong["trang_thai"] != "hoan_thanh":
+        return 403, "Chỉ Admin được xóa phiếu."          # DELETE trên phiếu thu/chi đã hủy là xóa thật
     if not duoc_sua(nguoi, dong["nguoi_lap_id"]):
         return 403, f"Chỉ người lập phiếu hoặc Admin được sửa {TEN_LOAI[bang]} này."
     return None
@@ -133,10 +135,10 @@ def ghi_lich_su(nguoi, bang, phieu_id, phuong_thuc, duong_dan, truoc, sau):
         hanh_dong, tom_tat = "xoa", ["Xóa phiếu (ẩn khỏi giao diện, vẫn lưu trong cơ sở dữ liệu)"]
     else:
         tom_tat = tom_tat_thay_doi(truoc, sau)
-        if phuong_thuc == "PUT":
-            hanh_dong = "sua"
-        elif sau.get("trang_thai") == "da_huy" and (truoc or {}).get("trang_thai") != "da_huy":
+        if sau.get("trang_thai") == "da_huy" and (truoc or {}).get("trang_thai") != "da_huy":
             hanh_dong = "huy"
+        elif phuong_thuc == "PUT":
+            hanh_dong = "sua"
         else:
             hanh_dong = "doi_trang_thai"
         if not tom_tat:

@@ -1,0 +1,197 @@
+diff --git a/giao_dien/phieu_chi.js b/giao_dien/phieu_chi.js
+index 788d705..360b986 100644
+--- a/giao_dien/phieu_chi.js
++++ b/giao_dien/phieu_chi.js
+@@ -87,6 +87,9 @@
+     for (const [v, t] of HANG_MUC) { const op = tao("option", "", t); op.value = v; o.hangMuc.appendChild(op); }
+     o.hinhThuc = tao("select");
+     for (const [v, t] of [["tien_mat", "Tiền mặt"], ["chuyen_khoan", "Chuyển khoản"]]) { const op = tao("option", "", t); op.value = v; o.hinhThuc.appendChild(op); }
++    // Trạng thái: phiếu mới luôn Hoàn thành; phiếu đang Hoàn thành đổi được sang Đã hủy ngay tại form; phiếu Đã hủy chỉ xem
++    o.trangThai = tao("select");
++    for (const [v, t] of [["hoan_thanh", "Hoàn thành"], ["da_huy", "Đã hủy"]]) { const op = tao("option", "", t); op.value = v; o.trangThai.appendChild(op); }
+     o.giaTri = tao("input"); o.giaTri.type = "number"; o.giaTri.min = "0"; o.giaTri.step = "any"; o.giaTri.inputMode = "decimal";
+     o.chi = taoOChonNguoi(); o.nhan = taoOChonNguoi();
+     o.dienGiai = tao("textarea"); o.dienGiai.placeholder = "Có thể để trống";
+@@ -96,6 +99,7 @@
+       truong("Hạng mục chi *", o.hangMuc), truong("Giá trị *", o.giaTri),
+       truong("Người chi tiền", o.chi.boc), truong("Người nhận tiền", o.nhan.boc),
+       truong("Hình thức chi", o.hinhThuc),
++      truong("Trạng thái", o.trangThai),
+       truong("Diễn giải", o.dienGiai, true),
+     );
+     o.loi = tao("span", "pc-loi"); o.loi.setAttribute("role", "alert");
+@@ -149,6 +153,8 @@
+     }
+     if (p && Number(p.giam_tru) > 0) { o.ghiChu.hidden = false; o.ghiChu.textContent += ` Làm tròn / giảm trừ: ${dinhDangTien(p.giam_tru)} đ (không tính vào số tiền thực).`; }
+     for (const e of [o.ngay, o.hangMuc, o.giaTri, o.hinhThuc, o.dienGiai, o.chi.chon, o.chi.tay, o.nhan.chon, o.nhan.tay]) e.disabled = !!huy;
++    o.trangThai.value = p ? p.trang_thai : "hoan_thanh";
++    o.trangThai.disabled = !p || !!huy;
+     o.nutLuu.hidden = !!huy;
+     if (!hop.open) hop.showModal();
+   }
+@@ -211,7 +217,10 @@
+   async function luu() {
+     o.loi.textContent = "";
+     const chi = docNguoi(o.chi), nhan = docNguoi(o.nhan);
++    const huyPhieu = !!dangMo && o.trangThai.value === "da_huy";
++    if (huyPhieu && !(await ThaoTac.xacNhan(`Hủy phiếu chi ${dangMo.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy và chỉ xem được.`, { nutCo: "Hủy phiếu", nguy: true }))) return;
+     const noiDung = {
++      trang_thai: o.trangThai.value,
+       hang_muc: o.hangMuc.value, gia_tri: Number(o.giaTri.value || 0), ngay_gio: o.ngay.value,
+       dien_giai: o.dienGiai.value, hinh_thuc: o.hinhThuc.value,
+       nguoi_chi_id: chi.id, nguoi_chi_ten: chi.ten, nguoi_nhan_id: nhan.id, nguoi_nhan_ten: nhan.ten,
+@@ -235,7 +244,7 @@
+       if (!r.ok) { o.loi.textContent = await ThaoTac.layLoi(r, "Không lưu được phiếu chi."); return; }
+       const p = await r.json();
+       hop.close();
+-      ThaoTac.thongBao(dangMo ? `Đã lưu phiếu chi ${p.ma_phieu}.` : `Đã tạo phiếu chi ${p.ma_phieu}.`);
++      ThaoTac.thongBao(huyPhieu ? `Đã hủy phiếu chi ${p.ma_phieu}.` : dangMo ? `Đã lưu phiếu chi ${p.ma_phieu}.` : `Đã tạo phiếu chi ${p.ma_phieu}.`);
+       if (khiXongHienTai) khiXongHienTai(p);
+     } finally { o.nutLuu.disabled = false; }
+   }
+diff --git a/giao_dien/phieu_thu.js b/giao_dien/phieu_thu.js
+index 933834a..c7bdf72 100644
+--- a/giao_dien/phieu_thu.js
++++ b/giao_dien/phieu_thu.js
+@@ -84,6 +84,9 @@
+     for (const [v, t] of HANG_MUC) { const op = tao("option", "", t); op.value = v; o.hangMuc.appendChild(op); }
+     o.hinhThuc = tao("select");
+     for (const [v, t] of [["tien_mat", "Tiền mặt"], ["chuyen_khoan", "Chuyển khoản"]]) { const op = tao("option", "", t); op.value = v; o.hinhThuc.appendChild(op); }
++    // Trạng thái: phiếu mới luôn Hoàn thành; phiếu đang Hoàn thành đổi được sang Đã hủy ngay tại form; phiếu Đã hủy chỉ xem
++    o.trangThai = tao("select");
++    for (const [v, t] of [["hoan_thanh", "Hoàn thành"], ["da_huy", "Đã hủy"]]) { const op = tao("option", "", t); op.value = v; o.trangThai.appendChild(op); }
+     o.giaTri = tao("input"); o.giaTri.type = "number"; o.giaTri.min = "0"; o.giaTri.step = "any"; o.giaTri.inputMode = "decimal";
+     o.thu = taoOChonNguoi(); o.nop = taoOChonNguoi();
+     o.dienGiai = tao("textarea"); o.dienGiai.placeholder = "Có thể để trống";
+@@ -93,6 +96,7 @@
+       truong("Hạng mục thu *", o.hangMuc), truong("Giá trị *", o.giaTri),
+       truong("Người thu tiền", o.thu.boc), truong("Người nộp tiền", o.nop.boc),
+       truong("Hình thức thu", o.hinhThuc),
++      truong("Trạng thái", o.trangThai),
+       truong("Diễn giải", o.dienGiai, true),
+     );
+     o.loi = tao("span", "pc-loi"); o.loi.setAttribute("role", "alert");
+@@ -146,6 +150,8 @@
+     }
+     if (p && Number(p.giam_tru) > 0) { o.ghiChu.hidden = false; o.ghiChu.textContent += ` Làm tròn / giảm trừ: ${dinhDangTien(p.giam_tru)} đ (không tính vào số tiền thực).`; }
+     for (const e of [o.ngay, o.hangMuc, o.giaTri, o.hinhThuc, o.dienGiai, o.thu.chon, o.thu.tay, o.nop.chon, o.nop.tay]) e.disabled = !!huy;
++    o.trangThai.value = p ? p.trang_thai : "hoan_thanh";
++    o.trangThai.disabled = !p || !!huy;
+     o.nutLuu.hidden = !!huy;
+     if (!hop.open) hop.showModal();
+   }
+@@ -208,7 +214,10 @@
+   async function luu() {
+     o.loi.textContent = "";
+     const thu = docNguoi(o.thu), nop = docNguoi(o.nop);
++    const huyPhieu = !!dangMo && o.trangThai.value === "da_huy";
++    if (huyPhieu && !(await ThaoTac.xacNhan(`Hủy phiếu thu ${dangMo.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy và chỉ xem được.`, { nutCo: "Hủy phiếu", nguy: true }))) return;
+     const noiDung = {
++      trang_thai: o.trangThai.value,
+       hang_muc: o.hangMuc.value, gia_tri: Number(o.giaTri.value || 0), ngay_gio: o.ngay.value,
+       dien_giai: o.dienGiai.value, hinh_thuc: o.hinhThuc.value,
+       nguoi_thu_id: thu.id, nguoi_thu_ten: thu.ten, nguoi_nop_id: nop.id, nguoi_nop_ten: nop.ten,
+@@ -232,7 +241,7 @@
+       if (!r.ok) { o.loi.textContent = await ThaoTac.layLoi(r, "Không lưu được phiếu thu."); return; }
+       const p = await r.json();
+       hop.close();
+-      ThaoTac.thongBao(dangMo ? `Đã lưu phiếu thu ${p.ma_phieu}.` : `Đã tạo phiếu thu ${p.ma_phieu}.`);
++      ThaoTac.thongBao(huyPhieu ? `Đã hủy phiếu thu ${p.ma_phieu}.` : dangMo ? `Đã lưu phiếu thu ${p.ma_phieu}.` : `Đã tạo phiếu thu ${p.ma_phieu}.`);
+       if (khiXongHienTai) khiXongHienTai(p);
+     } finally { o.nutLuu.disabled = false; }
+   }
+diff --git a/main.py b/main.py
+index 6868f91..0765a29 100644
+--- a/main.py
++++ b/main.py
+@@ -1323,6 +1323,8 @@ def xem_lich_su_sua_phieu(request: Request, loai: str, id: int):
+ # ---------------------------------------------------------------------------
+ 
+ class PhieuChiNhap(BaseModel):
++    # Chỉ dùng khi sửa: "da_huy" = hủy phiếu ngay trong form (bỏ qua các thay đổi khác); "hoan_thanh" hoặc để trống = lưu bình thường
++    trang_thai: str = ""
+     hang_muc: str = "chi_khac"
+     gia_tri: float = 0
+     # Để trống thì lấy giờ hiện tại; dạng 2026-12-22 19:30 hoặc 2026-12-22T19:30
+@@ -1383,7 +1385,26 @@ def them_phieu_chi(du_lieu: PhieuChiNhap):
+ 
+ @app.put("/phieu-chi/{phieu_id}")
+ def sua_phieu_chi(phieu_id: int, du_lieu: PhieuChiNhap):
+-    try:
++    if du_lieu.trang_thai not in ("", "hoan_thanh", "da_huy"):
++        raise HTTPException(status_code=400, detail="Trạng thái không hợp lệ.")
++    try:
++        if du_lieu.trang_thai == "da_huy":
++            # Đổi trạng thái sang Đã hủy ngay trong form: chỉ hủy phiếu đang hoàn thành, không lưu các thay đổi khác
++            ket_noi = mo_ket_noi()
++            try:
++                hien_tai = phieu_chi.doc_phieu_chi(ket_noi, phieu_id)
++            finally:
++                ket_noi.close()
++            if hien_tai is None:
++                raise ValueError("Không tìm thấy phiếu chi.")
++            if hien_tai.trang_thai == "da_huy":
++                raise ValueError(f"Phiếu {hien_tai.ma_phieu} đã hủy rồi.")
++            phieu_chi.xoa_phieu_chi(phieu_id)
++            ket_noi = mo_ket_noi()
++            try:
++                return phieu_chi.doc_phieu_chi(ket_noi, phieu_id).thanh_dict()
++            finally:
++                ket_noi.close()
+         phieu = phieu_chi.sua_phieu_chi(tao_phieu_chi_tu_du_lieu(du_lieu, phieu_id))
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+@@ -1405,6 +1426,7 @@ def xoa_phieu_chi(phieu_id: int):
+ # ---------------------------------------------------------------------------
+ 
+ class PhieuThuNhap(BaseModel):
++    trang_thai: str = ""
+     hang_muc: str = "thu_khac"
+     gia_tri: float = 0
+     # Để trống thì lấy giờ hiện tại; dạng 2026-12-22 19:30 hoặc 2026-12-22T19:30
+@@ -1465,7 +1487,26 @@ def them_phieu_thu(du_lieu: PhieuThuNhap):
+ 
+ @app.put("/phieu-thu/{phieu_id}")
+ def sua_phieu_thu(phieu_id: int, du_lieu: PhieuThuNhap):
+-    try:
++    if du_lieu.trang_thai not in ("", "hoan_thanh", "da_huy"):
++        raise HTTPException(status_code=400, detail="Trạng thái không hợp lệ.")
++    try:
++        if du_lieu.trang_thai == "da_huy":
++            # Đổi trạng thái sang Đã hủy ngay trong form: chỉ hủy phiếu đang hoàn thành, không lưu các thay đổi khác
++            ket_noi = mo_ket_noi()
++            try:
++                hien_tai = phieu_thu.doc_phieu_thu(ket_noi, phieu_id)
++            finally:
++                ket_noi.close()
++            if hien_tai is None:
++                raise ValueError("Không tìm thấy phiếu thu.")
++            if hien_tai.trang_thai == "da_huy":
++                raise ValueError(f"Phiếu {hien_tai.ma_phieu} đã hủy rồi.")
++            phieu_thu.xoa_phieu_thu(phieu_id)
++            ket_noi = mo_ket_noi()
++            try:
++                return phieu_thu.doc_phieu_thu(ket_noi, phieu_id).thanh_dict()
++            finally:
++                ket_noi.close()
+         phieu = phieu_thu.sua_phieu_thu(tao_phieu_thu_tu_du_lieu(du_lieu, phieu_id))
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+diff --git a/nghiep_vu/quyen_phieu.py b/nghiep_vu/quyen_phieu.py
+index d0fa619..543d263 100644
+--- a/nghiep_vu/quyen_phieu.py
++++ b/nghiep_vu/quyen_phieu.py
+@@ -135,10 +135,10 @@ def ghi_lich_su(nguoi, bang, phieu_id, phuong_thuc, duong_dan, truoc, sau):
+         hanh_dong, tom_tat = "xoa", ["Xóa phiếu (ẩn khỏi giao diện, vẫn lưu trong cơ sở dữ liệu)"]
+     else:
+         tom_tat = tom_tat_thay_doi(truoc, sau)
+-        if phuong_thuc == "PUT":
+-            hanh_dong = "sua"
+-        elif sau.get("trang_thai") == "da_huy" and (truoc or {}).get("trang_thai") != "da_huy":
++        if sau.get("trang_thai") == "da_huy" and (truoc or {}).get("trang_thai") != "da_huy":
+             hanh_dong = "huy"
++        elif phuong_thuc == "PUT":
++            hanh_dong = "sua"
+         else:
+             hanh_dong = "doi_trang_thai"
+         if not tom_tat:

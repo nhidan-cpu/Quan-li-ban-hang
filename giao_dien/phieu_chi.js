@@ -87,6 +87,9 @@
     for (const [v, t] of HANG_MUC) { const op = tao("option", "", t); op.value = v; o.hangMuc.appendChild(op); }
     o.hinhThuc = tao("select");
     for (const [v, t] of [["tien_mat", "Tiền mặt"], ["chuyen_khoan", "Chuyển khoản"]]) { const op = tao("option", "", t); op.value = v; o.hinhThuc.appendChild(op); }
+    // Trạng thái: phiếu mới luôn Hoàn thành; phiếu đang Hoàn thành đổi được sang Đã hủy ngay tại form; phiếu Đã hủy chỉ xem
+    o.trangThai = tao("select");
+    for (const [v, t] of [["hoan_thanh", "Hoàn thành"], ["da_huy", "Đã hủy"]]) { const op = tao("option", "", t); op.value = v; o.trangThai.appendChild(op); }
     o.giaTri = tao("input"); o.giaTri.type = "number"; o.giaTri.min = "0"; o.giaTri.step = "any"; o.giaTri.inputMode = "decimal";
     o.chi = taoOChonNguoi(); o.nhan = taoOChonNguoi();
     o.dienGiai = tao("textarea"); o.dienGiai.placeholder = "Có thể để trống";
@@ -96,6 +99,7 @@
       truong("Hạng mục chi *", o.hangMuc), truong("Giá trị *", o.giaTri),
       truong("Người chi tiền", o.chi.boc), truong("Người nhận tiền", o.nhan.boc),
       truong("Hình thức chi", o.hinhThuc),
+      truong("Trạng thái", o.trangThai),
       truong("Diễn giải", o.dienGiai, true),
     );
     o.loi = tao("span", "pc-loi"); o.loi.setAttribute("role", "alert");
@@ -149,6 +153,8 @@
     }
     if (p && Number(p.giam_tru) > 0) { o.ghiChu.hidden = false; o.ghiChu.textContent += ` Làm tròn / giảm trừ: ${dinhDangTien(p.giam_tru)} đ (không tính vào số tiền thực).`; }
     for (const e of [o.ngay, o.hangMuc, o.giaTri, o.hinhThuc, o.dienGiai, o.chi.chon, o.chi.tay, o.nhan.chon, o.nhan.tay]) e.disabled = !!huy;
+    o.trangThai.value = p ? p.trang_thai : "hoan_thanh";
+    o.trangThai.disabled = !p || !!huy;
     o.nutLuu.hidden = !!huy;
     if (!hop.open) hop.showModal();
   }
@@ -211,7 +217,10 @@
   async function luu() {
     o.loi.textContent = "";
     const chi = docNguoi(o.chi), nhan = docNguoi(o.nhan);
+    const huyPhieu = !!dangMo && o.trangThai.value === "da_huy";
+    if (huyPhieu && !(await ThaoTac.xacNhan(`Hủy phiếu chi ${dangMo.ma_phieu}? Phiếu vẫn được giữ trong danh sách với trạng thái Đã hủy và chỉ xem được.`, { nutCo: "Hủy phiếu", nguy: true }))) return;
     const noiDung = {
+      trang_thai: o.trangThai.value,
       hang_muc: o.hangMuc.value, gia_tri: Number(o.giaTri.value || 0), ngay_gio: o.ngay.value,
       dien_giai: o.dienGiai.value, hinh_thuc: o.hinhThuc.value,
       nguoi_chi_id: chi.id, nguoi_chi_ten: chi.ten, nguoi_nhan_id: nhan.id, nguoi_nhan_ten: nhan.ten,
@@ -235,7 +244,7 @@
       if (!r.ok) { o.loi.textContent = await ThaoTac.layLoi(r, "Không lưu được phiếu chi."); return; }
       const p = await r.json();
       hop.close();
-      ThaoTac.thongBao(dangMo ? `Đã lưu phiếu chi ${p.ma_phieu}.` : `Đã tạo phiếu chi ${p.ma_phieu}.`);
+      ThaoTac.thongBao(huyPhieu ? `Đã hủy phiếu chi ${p.ma_phieu}.` : dangMo ? `Đã lưu phiếu chi ${p.ma_phieu}.` : `Đã tạo phiếu chi ${p.ma_phieu}.`);
       if (khiXongHienTai) khiXongHienTai(p);
     } finally { o.nutLuu.disabled = false; }
   }

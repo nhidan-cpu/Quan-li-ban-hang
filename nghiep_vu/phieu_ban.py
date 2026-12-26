@@ -16,7 +16,7 @@ from nghiep_vu.ton_kho import tinh_ton_kho
 from nghiep_vu.bang_gia import tinh_mot_gia
 from nghiep_vu.dinh_muc_gia import chon_cong_thuc
 # Phiếu thu: thu tiền cho phiếu bán (số đã thu, còn nợ, thu tiền ngay)
-from nghiep_vu import phieu_thu, tra_hang
+from nghiep_vu import chung_tu, phieu_thu, tra_hang
 # Kiểm tra kho được chọn (tồn tại, đang hoạt động; để trống là kho mặc định) dùng chung với phiếu nhập
 from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
 
@@ -1020,7 +1020,7 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
         ket_noi.close()
 
 
-def xoa_phieu_ban(phieu_id):
+def xoa_phieu_ban(phieu_id, xoa_kem_chung_tu=False):
     """Xóa (xóa mềm) một phiếu bán: phiếu, dòng hàng và khối định mức vẫn nằm trong cơ sở dữ liệu nhưng không còn
     hiện ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc
     đã Hủy (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải hủy phiếu (tồn kho được trả lại)
@@ -1035,6 +1035,7 @@ def xoa_phieu_ban(phieu_id):
                 f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
                 "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
             )
+        chung_tu.xoa_kem_chung_tu(ket_noi, "phieu_ban", phieu_id, phieu["ma_phieu"], xoa_kem_chung_tu)
         ket_noi.execute("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (phieu_id,))
         ket_noi.commit()
     except Exception:

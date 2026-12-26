@@ -81,7 +81,9 @@ def kiem_tra(vai_tro, phuong_thuc, duong_dan, tham_so=None):
     if muc == 0:
         return False, f"Vai trò {VAI_TRO.get(vai_tro, vai_tro)} không có quyền vào mục \"{NHOM_CHUC_NANG[nhom]}\"."
     phuong_thuc = phuong_thuc.upper()
-    if phuong_thuc == "DELETE" and vai_tro != "admin":
+    # Riêng phiếu thu / phiếu chi: DELETE lần đầu là HỦY phiếu (người lập được làm); lần hai mới là xóa (chỉ Admin) - phần này do quyen_phieu kiểm tra
+    la_huy_thu_chi = duong_dan.startswith(("/phieu-thu/", "/phieu-chi/"))
+    if phuong_thuc == "DELETE" and vai_tro != "admin" and not la_huy_thu_chi:
         return False, "Chỉ Admin được xóa."
     if phuong_thuc not in ("GET", "HEAD", "OPTIONS") and muc < 2:
         return False, f"Vai trò {VAI_TRO.get(vai_tro, vai_tro)} chỉ được xem mục \"{NHOM_CHUC_NANG[nhom]}\"."

@@ -250,11 +250,11 @@
       <!-- Đầu phiếu: nhà cung cấp, mã phiếu và ngày giờ -->
       <div class="luoi-dau">
         <div>
-          <label for="f-ncc-tim">Nhà cung cấp *</label>
+          <label for="f-ncc-tim">Nhà cung cấp</label>
           <div class="co-nut-cong">
             <div class="chon-dt">
               <svg class="icon-tim-dt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-              <input type="search" id="f-ncc-tim" placeholder="Gõ mã hoặc tên nhà cung cấp để chọn" autocomplete="off">
+              <input type="search" id="f-ncc-tim" placeholder="Gõ mã hoặc tên để chọn (có thể để trống)" autocomplete="off">
               <input type="hidden" id="f-ncc">
               <div class="ds-goi-y" id="ds-ncc" hidden></div>
             </div>
@@ -318,6 +318,9 @@
         <div class="dong-tong lon"><span>Thành tiền</span><strong id="t-thanh-tien">0</strong></div>
       </div>
     </div>
+
+    <!-- Chứng từ phát sinh của phiếu (phiếu chi, trả hàng): bấm vào để xem chi tiết -->
+    <div id="vung-chung-tu" style="padding: 0 20px 4px"></div>
 
     <!-- Các nút ở chân form; JavaScript ẩn hiện tùy trạng thái của phiếu -->
     <div class="chan-hop">
@@ -463,6 +466,8 @@
   </dialog>
 
   <script src="/tai-nguyen/thao_tac.js"></script>
+  <script src="/tai-nguyen/phieu_chi.js"></script>
+  <script src="/tai-nguyen/chung_tu.js"></script>
   <script>
     // Viết tắt cho document.getElementById
     const $ = (id) => document.getElementById(id);
@@ -688,8 +693,9 @@
         // Ô thao tác: sửa / xóa (phiếu đã hủy không sửa được)
         dong.appendChild(ThaoTac.taoO({
           sua: () => suaPhieu(phieu),
+          huy: () => huyPhieuTuDanhSach(phieu),
           xoa: () => xoaPhieu(phieu),
-        }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy không sửa được" } : {}));
+        }, phieu.trang_thai === "da_huy" ? { sua: "Phiếu đã hủy chỉ được xem", huy: "Phiếu đã hủy" } : {}));
 
         // Bấm vào dòng thì mở phiếu đó
         dong.classList.add("co-the-bam");
@@ -1274,6 +1280,7 @@
     // Mở form trống để thêm phiếu nhập mới
     async function moFormThem() {
       phieuDangMo = null;
+      $("vung-chung-tu").innerHTML = "";
       await taiNhaCungCap();
       await taiKho();
       vungDong.innerHTML = "";
@@ -1292,6 +1299,7 @@
     // Điền form theo một phiếu đã có
     async function datFormTuPhieu(phieu) {
       phieuDangMo = phieu;
+      ChungTu.tai($("vung-chung-tu"), "phieu-nhap", phieu.id, taiDanhSach);
       await taiNhaCungCap(phieu.nha_cung_cap_id, phieu.ten_nha_cung_cap);
       oNcc.value = phieu.nha_cung_cap_id;
       await taiKho(phieu.kho_id);
@@ -1359,14 +1367,12 @@
 
     // Biểu tượng Xóa: phiếu Hoàn thành phải mở lại trước (máy chủ cũng chặn)
     async function xoaPhieu(phieu) {
-      if (!(await ThaoTac.xacNhan(`Xóa hẳn phiếu ${phieu.ma_phieu}? Thao tác không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
-      const phanHoi = await fetch("/phieu-nhap/" + phieu.id, { method: "DELETE" });
-      if (!phanHoi.ok) {
-        ThaoTac.thongBao(await ThaoTac.layLoi(phanHoi, "Không xóa được phiếu."), "loi");
-        return;
-      }
-      ThaoTac.thongBao(`Đã xóa phiếu ${phieu.ma_phieu}.`);
-      taiDanhSach();
+      if (await ThaoTac.xoaPhieuGoc("/phieu-nhap/" + phieu.id, phieu.ma_phieu)) taiDanhSach();
+    }
+
+    // Biểu tượng Hủy: hủy phiếu thẳng từ danh sách (phiếu hoàn thành thì tự mở lại rồi hủy)
+    async function huyPhieuTuDanhSach(phieu) {
+      if (await ThaoTac.huyPhieu("/phieu-nhap/" + phieu.id + "/huy", phieu.ma_phieu)) taiDanhSach();
     }
 
     // ---------------------------------------------------------------- Lưu và đổi trạng thái
