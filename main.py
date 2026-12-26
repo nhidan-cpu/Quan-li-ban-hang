@@ -13,7 +13,7 @@ from pathlib import Path
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
-from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi, quyen_phieu, chung_tu
+from nghiep_vu import hang_hoa, doi_tac, phieu_nhap, ton_kho, gia_von, bang_gia, dinh_muc_gia, phieu_ban, kho, danh_sach_phieu, phieu_chi, phieu_thu, cong_no, tra_hang, kiem_ke, bao_cao, sao_luu, nguoi_dung, phan_quyen, cai_dat, pham_vi, quyen_phieu, chung_tu, tong_quan
 
 # Tạo đối tượng phần mềm. Lệnh "uvicorn main:app" sẽ tìm đúng tên "app" này
 app = FastAPI()
@@ -1901,6 +1901,39 @@ def _dat_cookie(phan_hoi: Response, ma_phien: str):
 @app.get("/trang/dang-nhap")
 def trang_dang_nhap():
     return FileResponse(THU_MUC_GIAO_DIEN / "dang_nhap.html")
+
+
+# Khung giao diện dùng chung (menu trái, thanh trên, kiểu chung) cho các trang theo mẫu mới
+@app.get("/tai-nguyen/khung.js")
+def tai_nguyen_khung_js():
+    return FileResponse(THU_MUC_GIAO_DIEN / "khung.js", media_type="text/javascript")
+
+
+@app.get("/tai-nguyen/khung.css")
+def tai_nguyen_khung_css():
+    return FileResponse(THU_MUC_GIAO_DIEN / "khung.css", media_type="text/css")
+
+
+# Trang Tổng quan (dashboard) và dữ liệu của nó: chỉ Admin và Kế toán (có số liệu giá vốn, chi phí)
+@app.get("/trang/tong-quan")
+def trang_tong_quan():
+    return FileResponse(THU_MUC_GIAO_DIEN / "dashboard.html")
+
+
+@app.get("/tong-quan")
+def xem_tong_quan(ky: str = "thang_nay"):
+    try:
+        return tong_quan.tong_quan(ky)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+
+
+@app.get("/tong-quan/bieu-do")
+def xem_bieu_do_tong_quan(so_ngay: int = 30):
+    try:
+        return tong_quan.bieu_do(so_ngay)
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
 
 
 @app.get("/tai-nguyen/phien.js")

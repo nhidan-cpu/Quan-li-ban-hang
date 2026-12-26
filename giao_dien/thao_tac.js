@@ -7,7 +7,8 @@
     xoa: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6v11zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4zM9 10h1.5v9H9v-9zm4.5 0H15v9h-1.5v-9z"/></svg>',
   };
   BIEU_TUONG.huy = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 6.32 12.9L7.1 5.68A7.96 7.96 0 0 1 12 4zM4 12a8 8 0 0 1 1.68-4.9l11.22 11.22A8 8 0 0 1 4 12z"/></svg>';
-  const TEN = { sua: "Sửa", huy: "Hủy phiếu", xoa: "Xóa" };
+  BIEU_TUONG.nhanBan = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>';
+  const TEN = { sua: "Sửa", nhanBan: "Nhân bản", huy: "Hủy phiếu", xoa: "Xóa" };
 
   // Các kiểu dùng chung, chèn một lần
   const kieu = document.createElement("style");
@@ -18,6 +19,7 @@
     .nut-thao-tac:hover:not(:disabled) { background: #eef2fb; }
     .nut-thao-tac.sua { color: #2563eb; }
     .nut-thao-tac.xoa { color: #dc2626; }
+    .nut-thao-tac.nhanBan { color: #2f6df0; }
     .nut-thao-tac.huy { color: #d97706; }
     .nut-thao-tac.huy:hover:not(:disabled) { background: #fdf3e3; }
     .nut-thao-tac.xoa:hover:not(:disabled) { background: #fdeceb; }
@@ -28,14 +30,14 @@
   `;
   document.head.appendChild(kieu);
 
-  // Tạo ô <td> có các biểu tượng sửa / hủy / xóa. cacHanhDong = { sua, huy, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
+  // Tạo ô <td> có các biểu tượng sửa / hủy / xóa. cacHanhDong = { sua, nhanBan, huy, xoa }: hàm chạy khi bấm (bỏ trống thì không có nút đó).
   // tat = { sua: "lý do", xoa: "lý do" }: nút bị làm mờ, rê chuột vào thấy lý do.
   function taoO(cacHanhDong, tat = {}) {
     const o = document.createElement("td");
     o.className = "o-thao-tac";
     const nhom = document.createElement("div");
     nhom.className = "nhom-thao-tac";
-    for (const khoa of ["sua", "huy", "xoa"]) {
+    for (const khoa of ["sua", "nhanBan", "huy", "xoa"]) {
       if (!cacHanhDong[khoa]) continue;
       const nut = document.createElement("button");
       nut.type = "button";

@@ -13,17 +13,17 @@ VAI_TRO = {
 NHOM_CHUC_NANG = {
     "hang_hoa": "Hàng hóa, bảng giá", "doi_tac": "Đối tác", "kho": "Kho, kiểm kê", "nhap": "Phiếu nhập",
     "ban": "Phiếu bán", "tra_hang": "Trả hàng", "phieu_thu": "Phiếu thu", "phieu_chi": "Phiếu chi",
-    "cong_no": "Công nợ", "danh_sach": "Danh sách phiếu", "bao_cao": "Báo cáo", "cai_dat": "Cài đặt, người dùng, sao lưu",
+    "cong_no": "Công nợ", "tong_quan": "Tổng quan (dashboard)", "danh_sach": "Danh sách phiếu", "bao_cao": "Báo cáo", "cai_dat": "Cài đặt, người dùng, sao lưu",
 }
 
 MUC_QUYEN = {
     "admin":    {k: 2 for k in NHOM_CHUC_NANG},
     "ke_toan":  {"hang_hoa": 1, "doi_tac": 2, "kho": 1, "nhap": 2, "ban": 2, "tra_hang": 2, "phieu_thu": 2, "phieu_chi": 2,
-                 "cong_no": 2, "danh_sach": 2, "bao_cao": 1, "cai_dat": 0},
+                 "cong_no": 2, "tong_quan": 1, "danh_sach": 2, "bao_cao": 1, "cai_dat": 0},
     "ban_hang": {"hang_hoa": 1, "doi_tac": 2, "kho": 1, "nhap": 0, "ban": 2, "tra_hang": 2, "phieu_thu": 2, "phieu_chi": 0,
-                 "cong_no": 0, "danh_sach": 1, "bao_cao": 0, "cai_dat": 0},
+                 "cong_no": 0, "tong_quan": 0, "danh_sach": 1, "bao_cao": 0, "cai_dat": 0},
     "thu_kho":  {"hang_hoa": 2, "doi_tac": 1, "kho": 2, "nhap": 2, "ban": 0, "tra_hang": 2, "phieu_thu": 0, "phieu_chi": 0,
-                 "cong_no": 0, "danh_sach": 1, "bao_cao": 1, "cai_dat": 0},
+                 "cong_no": 0, "tong_quan": 0, "danh_sach": 1, "bao_cao": 1, "cai_dat": 0},
 }
 
 # Báo cáo mỗi vai trò được xem (Admin và Kế toán xem được giá vốn, lợi nhuận)
@@ -44,14 +44,14 @@ CAC_TRANG = [
     ("/trang/bang-gia", "hang_hoa"), ("/trang/dinh-muc-gia", "hang_hoa"), ("/trang/doi-tac", "doi_tac"),
     ("/trang/phieu-nhap", "nhap"), ("/trang/phieu-ban", "ban"), ("/trang/tra-hang", "tra_hang"),
     ("/trang/thu-chi", "phieu_chi"), ("/trang/cong-no", "cong_no"), ("/trang/kho", "kho"), ("/trang/kiem-ke", "kho"),
-    ("/trang/danh-sach-phieu", "danh_sach"), ("/trang/bao-cao", "bao_cao"), ("/trang/cai-dat", "cai_dat"),
+    ("/trang/danh-sach-phieu", "danh_sach"), ("/trang/tong-quan", "tong_quan"), ("/trang/bao-cao", "bao_cao"), ("/trang/cai-dat", "cai_dat"),
 ]
 CAC_API = [
     ("/hang-hoa", "hang_hoa"), ("/bang-gia", "hang_hoa"), ("/dinh-muc-gia", "hang_hoa"), ("/gia-von", "hang_hoa"),
     ("/doi-tac", "doi_tac"), ("/kho", "kho"), ("/kiem-ke", "kho"), ("/the-kho", "kho"), ("/ton-kho", "kho"),
     ("/phieu-nhap", "nhap"), ("/phieu-ban", "ban"), ("/ban-hang", "ban"), ("/tra-hang", "tra_hang"),
     ("/phieu-thu", "phieu_thu"), ("/phieu-chi", "phieu_chi"), ("/cong-no", "cong_no"), ("/danh-sach-phieu", "danh_sach"),
-    ("/bao-cao", "bao_cao"), ("/sao-luu", "cai_dat"), ("/cai-dat", "cai_dat"), ("/nguoi-dung", "cai_dat"),
+    ("/tong-quan", "tong_quan"), ("/bao-cao", "bao_cao"), ("/sao-luu", "cai_dat"), ("/cai-dat", "cai_dat"), ("/nguoi-dung", "cai_dat"),
 ]
 
 

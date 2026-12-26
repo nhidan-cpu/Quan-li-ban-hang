@@ -56,7 +56,12 @@
           let loi = "Không đăng nhập được.";
           try { const d = await phanHoi.json(); if (typeof d.detail === "string") loi = d.detail; } catch (e) { /* bỏ qua */ }
           $("loi").textContent = loi;
-        } else { location.href = "/"; return; }
+        } else {
+          // Admin / Kế toán vào thẳng trang Tổng quan; vai trò khác vào Hàng hóa
+          let dich = "/";
+          try { const nd = await (await fetch("/nguoi-dung/toi")).json(); if ((nd.cac_trang || []).includes("/trang/tong-quan")) dich = "/trang/tong-quan"; } catch (e) { /* về trang chủ */ }
+          location.href = dich; return;
+        }
       } catch (e) { $("loi").textContent = "Không kết nối được máy chủ."; }
       $("nut").disabled = false;
     };

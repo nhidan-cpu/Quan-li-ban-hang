@@ -86,6 +86,12 @@
     o("mk-cu").focus();
   }
 
+  const dangXuat = async () => {
+    await fetchGoc("/dang-xuat", { method: "POST" });
+    location.href = "/trang/dang-nhap";
+  };
+  Object.assign(window.PhienLamViec, { duocPhep, doiMatKhau: hopDoiMatKhau, dangXuat });
+
   const menu = () => document.querySelector("nav.menu");
   const chuanBi = () => { const n = menu(); if (n) n.classList.add("dang-cho"); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", chuanBi); else chuanBi();
@@ -99,6 +105,10 @@
     window.PhienLamViec.nguoi = nguoi;
     const n = menu();
     if (n) {
+      // Trang chưa chuyển sang giao diện mới vẫn có đường về Tổng quan (chỉ vai trò được xem)
+      if (duocPhep(nguoi, "/trang/tong-quan") && !n.querySelector('a[href="/trang/tong-quan"]')) {
+        const a = document.createElement("a"); a.href = "/trang/tong-quan"; a.textContent = "Tổng quan"; n.prepend(a);
+      }
       n.querySelectorAll("a[href]").forEach((a) => { if (!duocPhep(nguoi, a.getAttribute("href"))) a.remove(); });
       n.querySelectorAll("details.menu-con").forEach((d) => { if (!d.querySelector(".menu-xo a")) d.remove(); });
       const khung = document.createElement("span");
@@ -108,11 +118,7 @@
       khung.querySelector(".vt").textContent = nguoi.ten_vai_tro;
       n.appendChild(khung);
       khung.querySelector("#nut-doi-mk").onclick = (e) => { e.preventDefault(); hopDoiMatKhau(); };
-      khung.querySelector("#nut-dang-xuat").onclick = async (e) => {
-        e.preventDefault();
-        await fetchGoc("/dang-xuat", { method: "POST" });
-        location.href = "/trang/dang-nhap";
-      };
+      khung.querySelector("#nut-dang-xuat").onclick = (e) => { e.preventDefault(); dangXuat(); };
       n.classList.remove("dang-cho");
     }
     giaiQuyet(nguoi);
