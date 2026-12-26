@@ -19,6 +19,7 @@ from nghiep_vu.dinh_muc_gia import chon_cong_thuc
 from nghiep_vu import chung_tu, phieu_thu, tra_hang
 # Kiểm tra kho được chọn (tồn tại, đang hoạt động; để trống là kho mặc định) dùng chung với phiếu nhập
 from nghiep_vu.phieu_nhap import kiem_tra_kho_nhan_hang
+from nghiep_vu.kho import cac_id_trong_kho
 
 # Tên hiện ra của từng trạng thái
 TEN_TRANG_THAI_PHIEU = {"dat_hang": "Đặt hàng", "hoan_thanh": "Hoàn thành", "da_huy": "Đã hủy"}
@@ -222,13 +223,13 @@ def chot_kho_xuat(ket_noi, kho_id, bo_chon_kho=False, cu=None):
 def kiem_tra_san_pham_trong_kho(ket_noi, phieu_id, kho_id):
     """Phiếu đã chọn kho xuất thì mọi sản phẩm trên phiếu phải thuộc kho đó, nếu không báo lỗi (không cho lưu)."""
     kho = ket_noi.execute("SELECT ten_kho FROM kho WHERE id = ?", (kho_id,)).fetchone()
+    trong_kho = cac_id_trong_kho(ket_noi, kho_id, bo_phieu_ban_id=phieu_id)
+    if trong_kho is None:       # kho mặc định có mọi sản phẩm
+        return
     ngoai_kho = [
         dong["ten_san_pham"] for dong in ket_noi.execute(
-            """SELECT DISTINCT c.ten_san_pham FROM chi_tiet_phieu_ban c
-               WHERE c.phieu_ban_id = ?
-                 AND NOT EXISTS (SELECT 1 FROM kho_san_pham k WHERE k.kho_id = ? AND k.san_pham_id = c.san_pham_id)""",
-            (phieu_id, kho_id),
-        )
+            "SELECT DISTINCT san_pham_id, ten_san_pham FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
+        if dong["san_pham_id"] not in trong_kho
     ]
     if ngoai_kho:
         ten = ", ".join(f'"{t}"' for t in ngoai_kho)
@@ -893,7 +894,8 @@ def luu_sua_phieu_ban(phieu):
     """Lưu thay đổi của một phiếu bán đã có (object phải có id).
     - Phiếu Đặt hàng: sửa được ngày giờ, khách hàng, ghi chú, kho, bảng giá và dòng hàng (nếu phieu.cac_dong khác None);
       phieu.trang_thai là "hoan_thanh" thì lưu xong chuyển sang Hoàn thành.
-    - Phiếu Hoàn thành: muốn sửa thì phieu.trang_thai phải là "dat_hang" (mở lại phiếu rồi sửa luôn trong lần lưu này).
+    - Phiếu Hoàn thành: sửa và lưu trực tiếp, trạng thái giữ nguyên; phiếu thu đã thu đủ tự tăng / giảm theo tổng mới.
+      Còn phiếu trả hàng thì chưa sửa được. Gửi trang_thai "dat_hang" là mở lại (phải hủy phiếu thu trước).
     - Phiếu Đã hủy: không sửa được.
     Mã phiếu giữ nguyên (kể cả khi đổi ngày)."""
     if phieu.id is None:
@@ -906,14 +908,19 @@ def luu_sua_phieu_ban(phieu):
             raise ValueError("Không tìm thấy phiếu bán.")
         dich = phieu.trang_thai or cu["trang_thai"]
         mo_lai = False
+        sua_hoan_thanh = False      # sửa phiếu Hoàn thành mà vẫn giữ Hoàn thành
+        da_thu_du = False
         if cu["trang_thai"] == "da_huy":
             raise ValueError(f"Phiếu {cu['ma_phieu']} đã hủy, không sửa được.")
         if cu["trang_thai"] == "hoan_thanh":
-            if dich != "dat_hang":
-                raise ValueError(
-                    f"Phiếu {cu['ma_phieu']} đang ở trạng thái Hoàn thành, muốn sửa hãy chuyển về Đặt hàng trước."
-                )
-            mo_lai = True
+            if dich == "dat_hang":
+                mo_lai = True
+            else:
+                sua_hoan_thanh = True
+                tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_ban", cu["id"], cu["ma_phieu"])
+                # Xét "đã thu đủ" theo nội dung trước khi sửa
+                da_thu_du = (phieu_thu.so_phieu_thu_hieu_luc(ket_noi, cu["id"]) > 0
+                             and phieu_thu.tong_da_thu(ket_noi, cu["id"]) >= cu["tong_thanh_toan"] - 0.005)
         # Giữ nguyên khách cũ thì không kiểm tra lại (khách ngừng giao dịch sau này không làm phiếu cũ hết sửa được)
         if phieu.khach_hang_id != cu["khach_hang_id"]:
             kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
@@ -928,6 +935,14 @@ def luu_sua_phieu_ban(phieu):
             phieu_thu.chan_neu_con_phieu_thu(ket_noi, cu["id"], cu["ma_phieu"])
             tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_ban", cu["id"], cu["ma_phieu"])
         thu_ngay = int(cu["thu_tien_ngay"]) if phieu.thu_tien_ngay is None else (1 if phieu.thu_tien_ngay else 0)
+        # Đổi từ "Đã thu tiền" sang "Chưa thu tiền" khi còn phiếu thu hiệu lực: chặn, phải hủy phiếu thu trước
+        if cu["thu_tien_ngay"] and not thu_ngay:
+            cac_ma = [d["ma_phieu"] for d in ket_noi.execute(
+                "SELECT ma_phieu FROM phieu_thu WHERE phieu_ban_id = ? AND trang_thai = 'hoan_thanh' ORDER BY id",
+                (cu["id"],))]
+            if cac_ma:
+                raise ValueError(
+                    f"{cu['ma_phieu']} đã phát sinh {', '.join(cac_ma)}, muốn sửa hãy hủy phiếu phát sinh trước.")
         # Phiếu bán sỉ cũ (nếu có) sửa lại thì thành phiếu bán thường
         ket_noi.execute(
             """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, kho_da_chon = ?, bang_gia_id = ?,
@@ -953,7 +968,14 @@ def luu_sua_phieu_ban(phieu):
         if mo_lai:
             ket_noi.execute("UPDATE phieu_ban SET trang_thai = 'dat_hang', ngay_gio_hoan_thanh = NULL WHERE id = ?", (phieu.id,))
             trang_thai_sau = "dat_hang"
-        if dich == "hoan_thanh":
+        if sua_hoan_thanh:
+            kiem_tra_co_the_hoan_thanh(ket_noi, phieu.id)
+            moi = doc_phieu_ban(ket_noi, phieu.id)
+            phieu_thu.dieu_chinh_theo_phieu_ban(ket_noi, moi, da_thu_du)
+            # Vừa đổi từ "Chưa thu tiền" sang "Thu tiền ngay" thì tạo phiếu thu (nếu chưa có)
+            if thu_ngay and not cu["thu_tien_ngay"]:
+                tao_phieu_thu_ngay(ket_noi, phieu.id)
+        elif dich == "hoan_thanh":
             kiem_tra_co_the_hoan_thanh(ket_noi, phieu.id)
             ket_noi.execute(
                 "UPDATE phieu_ban SET trang_thai = 'hoan_thanh', ngay_gio_hoan_thanh = ? WHERE id = ?",
@@ -1021,22 +1043,17 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
 
 
 def xoa_phieu_ban(phieu_id, xoa_kem_chung_tu=False):
-    """Xóa (xóa mềm) một phiếu bán: phiếu, dòng hàng và khối định mức vẫn nằm trong cơ sở dữ liệu nhưng không còn
-    hiện ở đâu trên giao diện. Chỉ xóa được phiếu đang Đặt hàng hoặc
-    đã Hủy (hai trạng thái này không làm tồn kho thay đổi). Phiếu Hoàn thành phải hủy phiếu (tồn kho được trả lại)
-    hoặc mở lại rồi mới xóa được."""
+    """Xóa (xóa mềm) một phiếu bán ở mọi trạng thái. Còn phiếu thu thì phải được đồng ý (xoa_kem_chung_tu) và phiếu thu
+    bị xóa theo. Phiếu chuyển Đã hủy nên tồn kho được trả lại. Còn phiếu trả hàng hiệu lực thì phải hủy phiếu đó trước."""
     ket_noi = mo_ket_noi()
     try:
         phieu = doc_phieu_ban(ket_noi, phieu_id)
         if phieu is None:
             raise ValueError("Không tìm thấy phiếu bán cần xóa.")
-        if phieu["trang_thai"] == "hoan_thanh":
-            raise ValueError(
-                f"Phiếu {phieu['ma_phieu']} đã hoàn thành nên chưa xóa được. "
-                "Hãy hủy phiếu (tồn kho được trả lại) hoặc mở lại về Đặt hàng rồi xóa."
-            )
+        tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_ban", phieu_id, phieu["ma_phieu"])
         chung_tu.xoa_kem_chung_tu(ket_noi, "phieu_ban", phieu_id, phieu["ma_phieu"], xoa_kem_chung_tu)
-        ket_noi.execute("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (phieu_id,))
+        ket_noi.execute(
+            "UPDATE phieu_ban SET trang_thai = 'da_huy', ngay_gio_hoan_thanh = NULL, da_xoa = 1 WHERE id = ?", (phieu_id,))
         ket_noi.commit()
     except Exception:
         ket_noi.rollback()
@@ -1141,13 +1158,11 @@ def doc_gia_von_cac_san_pham(ket_noi, cac_san_pham_id, kho_id=None):
     gia_von = tinh_gia_von_kho(ket_noi, kho_id)
     goi_y = goi_y_nhap_gan_nhat(ket_noi, kho_id)
     ton = tinh_ton_kho(ket_noi, kho_id)
-    trong_kho = {
-        dong["san_pham_id"] for dong in ket_noi.execute("SELECT san_pham_id FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
-    }
+    trong_kho = cac_id_trong_kho(ket_noi, kho_id)    # None là mọi sản phẩm
     return {
         san_pham_id: {
             "gia_von": gia_von.get(san_pham_id), "goi_y": goi_y.get(san_pham_id), "ton": ton.get(san_pham_id, 0),
-            "trong_kho": (san_pham_id in trong_kho) if da_chon_kho else None,
+            "trong_kho": (trong_kho is None or san_pham_id in trong_kho) if da_chon_kho else None,
         }
         for san_pham_id in cac_san_pham_id
     }

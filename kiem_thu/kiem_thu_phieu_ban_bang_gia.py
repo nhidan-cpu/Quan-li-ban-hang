@@ -99,8 +99,8 @@ p2 = PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 2)])
 luu_phieu_ban_moi(p2)
 r = doi_trang_thai_phieu_ban(p2.id, "hoan_thanh")
 kiem_tra("Đặt hàng sang Hoàn thành, có ngày giờ hoàn thành", r["trang_thai"] == "hoan_thanh" and r["ngay_gio_hoan_thanh"])
-phai_bao_loi("phiếu Hoàn thành không sửa được nếu không mở lại",
-             lambda: luu_sua_phieu_ban(PhieuBan(id=p2.id, ghi_chu="y")), "Hoàn thành")
+luu_sua_phieu_ban(PhieuBan(id=p2.id, ghi_chu="y"))
+kiem_tra("sửa phiếu Hoàn thành giữ nguyên trạng thái", doc(p2.id)["trang_thai"] == "hoan_thanh" and doc(p2.id)["ghi_chu"] == "y")
 luu_sua_phieu_ban(PhieuBan(id=p2.id, trang_thai="dat_hang", cac_dong=[DongPhieuBan(sp_a.id, 3)]))
 d = doc(p2.id)
 kiem_tra("mở lại và sửa trong cùng một lần lưu", d["trang_thai"] == "dat_hang" and d["cac_dong"][0]["so_luong"] == 3

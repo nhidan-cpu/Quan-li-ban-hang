@@ -1207,7 +1207,7 @@ def api_doi_trang_thai_phieu_ban(phieu_id: int, du_lieu: DoiTrangThaiNhap):
         raise HTTPException(status_code=400, detail=str(loi))
 
 
-# Xóa hẳn phiếu bán (chỉ phiếu Đặt hàng hoặc Đã hủy; phiếu Hoàn thành phải hủy hoặc mở lại trước)
+# Xóa phiếu bán ở mọi trạng thái; còn phiếu thu thì hỏi lại (409) rồi xóa kèm
 @app.delete("/phieu-ban/{phieu_id}")
 def api_xoa_phieu_ban(phieu_id: int, kem_chung_tu: bool = False):
     try:

@@ -146,6 +146,46 @@ xoa_phieu_ban(b6.id, xoa_kem_chung_tu=True)
 kn = mo_ket_noi(); kiem_tra("đồng ý thì xóa mềm cả phiếu thu (còn trong db, ẩn khỏi giao diện)", doc_phieu_thu(kn, x.id) is None
     and kn.execute("SELECT da_xoa, phieu_ban_id FROM phieu_thu WHERE id = ?", (x.id,)).fetchone()["da_xoa"] == 1); kn.close()
 
+# ---- Sửa phiếu Hoàn thành: phiếu thu chạy theo tổng mới
+def sua(pid, so_luong):
+    luu_sua_phieu_ban(PhieuBan(id=pid, cac_dong=[DongPhieuBan(phieu(pid)["cac_dong"][0]["san_pham_id"], so_luong)]))
+    return phieu(pid)
+
+b7 = tao_ban(thu_ngay=True, so_luong=2, hoan_thanh=True)
+r = sua(b7.id, 3)
+kiem_tra("đã thu đủ, tăng đơn: phiếu thu tăng theo", r["trang_thai"] == "hoan_thanh" and r["da_thu"] == r["tong_thanh_toan"] == 300000)
+r = sua(b7.id, 1)
+kiem_tra("đã thu đủ, giảm đơn: phiếu thu giảm theo", r["da_thu"] == r["tong_thanh_toan"] == 100000)
+
+b8 = tao_ban(thu_ngay=False, so_luong=3, hoan_thanh=True)
+them_phieu_thu(PhieuThu("thu_tien_hang", 150000, phieu_ban_id=b8.id))
+kiem_tra("thu một phần, sửa đơn: phiếu thu giữ nguyên", sua(b8.id, 4)["da_thu"] == 150000)
+phai_bao_loi("tổng mới nhỏ hơn số đã thu thì chặn", lambda: sua(b8.id, 1), "đã thu nhiều hơn")
+kiem_tra("bị chặn thì phiếu giữ nguyên", phieu(b8.id)["tong_thanh_toan"] == 400000)
+
+b9 = tao_ban(thu_ngay=False, so_luong=3, hoan_thanh=True)
+p_dau = them_phieu_thu(PhieuThu("thu_tien_hang", 250000, phieu_ban_id=b9.id))
+p_sau = them_phieu_thu(PhieuThu("thu_tien_hang", 50000, phieu_ban_id=b9.id))
+r = sua(b9.id, 1)
+kn = mo_ket_noi()
+kiem_tra("nhiều phiếu thu: giảm từ phiếu mới nhất", r["da_thu"] == 100000
+         and doc_phieu_thu(kn, p_sau.id).trang_thai == "da_huy" and doc_phieu_thu(kn, p_dau.id).gia_tri == 100000)
+kn.close()
+phai_bao_loi("xóa phiếu bán đã thu: phải hỏi lại", lambda: xoa_phieu_ban(b9.id), "bạn có muốn xóa")
+xoa_phieu_ban(b9.id, xoa_kem_chung_tu=True)
+kn = mo_ket_noi(); kiem_tra("xóa phiếu bán đã thu: phiếu thu mất theo", doc_phieu_thu(kn, p_dau.id) is None); kn.close()
+
+# ---- Đã thu tiền -> Chưa thu tiền: phải hủy phiếu thu trước
+b10 = tao_ban(thu_ngay=True, so_luong=1, hoan_thanh=True)
+doi = lambda: luu_sua_phieu_ban(PhieuBan(id=b10.id, thu_tien_ngay=False))
+phai_bao_loi("còn phiếu thu thì không đổi sang Chưa thu tiền được", doi, "muốn sửa hãy hủy phiếu phát sinh trước")
+kiem_tra("bị chặn thì phiếu giữ nguyên", phieu(b10.id)["thu_tien_ngay"] is True and phieu(b10.id)["da_thu"] == 100000)
+for p in tim_kiem(mo_ket_noi()):
+    if p.phieu_ban_id == b10.id:
+        xoa_phieu_thu(p.id)
+doi()
+kiem_tra("hủy phiếu thu rồi thì đổi được", phieu(b10.id)["thu_tien_ngay"] is False and phieu(b10.id)["da_thu"] == 0)
+
 # ---- Danh sách phiếu
 kn = mo_ket_noi()
 ds = danh_sach_phieu.liet_ke_phieu(kn, "", "phieu_thu")

@@ -140,6 +140,31 @@ def chan_neu_con_phieu_thu(ket_noi, phieu_ban_id, ma_phieu):
         raise ValueError(f"Phiếu {ma_phieu} đã có phiếu thu ({', '.join(cac_ma)}). Hãy hủy phiếu thu trước.")
 
 
+def dieu_chinh_theo_phieu_ban(ket_noi, pb, da_thu_du):
+    """Gọi sau khi sửa một phiếu bán Hoàn thành (pb: nội dung mới). Không commit.
+    - Trước khi sửa đã thu đủ (da_thu_du): phiếu thu tăng / giảm theo tổng mới, tính từ phiếu thu mới nhất;
+      phiếu thu bị giảm hết thì chuyển Đã hủy.
+    - Chưa thu đủ: giữ nguyên phiếu thu; tổng mới nhỏ hơn số đã thu thì báo lỗi."""
+    lech = pb["tong_thanh_toan"] - tong_da_thu(ket_noi, pb["id"])
+    if not da_thu_du:
+        if lech < -0.005:
+            raise ValueError(f"Phiếu {pb['ma_phieu']} đã thu nhiều hơn tổng mới. Hãy sửa phiếu thu trước.")
+        return
+    cac_phieu = ket_noi.execute(
+        """SELECT id, gia_tri, giam_tru FROM phieu_thu
+           WHERE phieu_ban_id = ? AND trang_thai = 'hoan_thanh' ORDER BY id DESC""", (pb["id"],)).fetchall()
+    for p in cac_phieu:
+        if abs(lech) <= 0.005:
+            return
+        if p["gia_tri"] + lech > 0.005:
+            ket_noi.execute("UPDATE phieu_thu SET gia_tri = ? WHERE id = ?", (round(p["gia_tri"] + lech, 2), p["id"]))
+            return
+        ket_noi.execute("UPDATE phieu_thu SET trang_thai = 'da_huy' WHERE id = ?", (p["id"],))
+        lech += p["gia_tri"] + p["giam_tru"]
+    if lech > 0.005:
+        tao_phieu_thu_cho_phieu_ban(ket_noi, pb, round(lech, 2))
+
+
 def tt_thanh_toan(trang_thai_phieu, tong_thanh_toan, da_thu):
     """Tình trạng thanh toán của phiếu bán: chỉ phiếu Hoàn thành mới có công nợ; còn lại trả về chuỗi rỗng."""
     if trang_thai_phieu != "hoan_thanh":

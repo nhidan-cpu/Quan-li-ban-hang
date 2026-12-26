@@ -194,7 +194,7 @@
       location.href = `${TRANG_CUA_LOAI[phieu.loai]}?mo=${phieu.id}` + (sua ? "&che_do=sua" : "");
     }
 
-    // Xóa phiếu; máy chủ từ chối phiếu Hoàn thành (phải hủy hoặc mở lại trước)
+    // Xóa phiếu; phiếu bán xóa được ở mọi trạng thái, phiếu nhập Hoàn thành phải hủy hoặc mở lại trước
     async function xoaPhieu(phieu) {
       if (phieu.loai === "phieu_chi") { PhieuChiForm.xoa(phieu, taiDanhSach); return; }
       if (phieu.loai === "phieu_thu") { PhieuThuForm.xoa(phieu, taiDanhSach); return; }

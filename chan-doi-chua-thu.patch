@@ -1,0 +1,53 @@
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index 0e52720..3e6b438 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -1312,6 +1312,7 @@
+         moHopIn(banChup, true);    // "trang in": hiện phiếu để in; đóng lại thì sang hóa đơn mới
+       } catch (loiLuu) {
+         thongBaoLoi.textContent = loiLuu.message || "Không lưu được hóa đơn.";
++        if (thongBaoLoi.textContent.includes("hủy phiếu phát sinh trước")) ThaoTac.baoLoi(thongBaoLoi.textContent, "Chưa lưu được");
+       } finally {
+         nut.disabled = false;
+       }
+diff --git a/kiem_thu/kiem_thu_phieu_thu.py b/kiem_thu/kiem_thu_phieu_thu.py
+index 6fbdadb..1b00332 100644
+--- a/kiem_thu/kiem_thu_phieu_thu.py
++++ b/kiem_thu/kiem_thu_phieu_thu.py
+@@ -175,6 +175,17 @@ phai_bao_loi("xóa phiếu bán đã thu: phải hỏi lại", lambda: xoa_phieu
+ xoa_phieu_ban(b9.id, xoa_kem_chung_tu=True)
+ kn = mo_ket_noi(); kiem_tra("xóa phiếu bán đã thu: phiếu thu mất theo", doc_phieu_thu(kn, p_dau.id) is None); kn.close()
+ 
++# ---- Đã thu tiền -> Chưa thu tiền: phải hủy phiếu thu trước
++b10 = tao_ban(thu_ngay=True, so_luong=1, hoan_thanh=True)
++doi = lambda: luu_sua_phieu_ban(PhieuBan(id=b10.id, thu_tien_ngay=False))
++phai_bao_loi("còn phiếu thu thì không đổi sang Chưa thu tiền được", doi, "muốn sửa hãy hủy phiếu phát sinh trước")
++kiem_tra("bị chặn thì phiếu giữ nguyên", phieu(b10.id)["thu_tien_ngay"] is True and phieu(b10.id)["da_thu"] == 100000)
++for p in tim_kiem(mo_ket_noi()):
++    if p.phieu_ban_id == b10.id:
++        xoa_phieu_thu(p.id)
++doi()
++kiem_tra("hủy phiếu thu rồi thì đổi được", phieu(b10.id)["thu_tien_ngay"] is False and phieu(b10.id)["da_thu"] == 0)
++
+ # ---- Danh sách phiếu
+ kn = mo_ket_noi()
+ ds = danh_sach_phieu.liet_ke_phieu(kn, "", "phieu_thu")
+diff --git a/nghiep_vu/phieu_ban.py b/nghiep_vu/phieu_ban.py
+index 594afb2..7d82f3d 100644
+--- a/nghiep_vu/phieu_ban.py
++++ b/nghiep_vu/phieu_ban.py
+@@ -935,6 +935,14 @@ def luu_sua_phieu_ban(phieu):
+             phieu_thu.chan_neu_con_phieu_thu(ket_noi, cu["id"], cu["ma_phieu"])
+             tra_hang.chan_neu_con_phieu_tra_hang(ket_noi, "da_ban", cu["id"], cu["ma_phieu"])
+         thu_ngay = int(cu["thu_tien_ngay"]) if phieu.thu_tien_ngay is None else (1 if phieu.thu_tien_ngay else 0)
++        # Đổi từ "Đã thu tiền" sang "Chưa thu tiền" khi còn phiếu thu hiệu lực: chặn, phải hủy phiếu thu trước
++        if cu["thu_tien_ngay"] and not thu_ngay:
++            cac_ma = [d["ma_phieu"] for d in ket_noi.execute(
++                "SELECT ma_phieu FROM phieu_thu WHERE phieu_ban_id = ? AND trang_thai = 'hoan_thanh' ORDER BY id",
++                (cu["id"],))]
++            if cac_ma:
++                raise ValueError(
++                    f"{cu['ma_phieu']} đã phát sinh {', '.join(cac_ma)}, muốn sửa hãy hủy phiếu phát sinh trước.")
+         # Phiếu bán sỉ cũ (nếu có) sửa lại thì thành phiếu bán thường
+         ket_noi.execute(
+             """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, kho_da_chon = ?, bang_gia_id = ?,

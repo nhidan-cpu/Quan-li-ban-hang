@@ -510,7 +510,7 @@
           <tbody id="ds-than"></tbody>
         </table>
       </div>
-      <p class="mo" style="font-size: 13px; margin: 10px 0 0">Bấm vào hóa đơn để mở, hoặc dùng biểu tượng sửa, xóa. Hóa đơn đã hoàn thành phải hủy hoặc mở lại trước khi xóa.</p>
+      <p class="mo" style="font-size: 13px; margin: 10px 0 0">Bấm vào hóa đơn để mở, hoặc dùng biểu tượng sửa, xóa. Xóa hóa đơn thì phiếu thu của hóa đơn cũng bị xóa (sẽ hỏi lại).</p>
     </div>
     <div class="chan-hop"><button type="button" id="ds-dong">Đóng</button></div>
   </dialog>
@@ -1294,9 +1294,6 @@
         } catch (loiHuy) { thongBaoLoi.textContent = loiHuy.message || "Không hủy được phiếu."; }
         return;
       }
-      if (hoaDon.trangThaiGoc === "hoan_thanh" && hoaDon.trangThai === "hoan_thanh") {
-        thongBaoLoi.textContent = "Phiếu đã hoàn thành. Muốn sửa hãy chọn trạng thái Đặt hàng rồi lưu lại."; return;
-      }
       const loi = kiemTraHoaDon();
       if (loi) { thongBaoLoi.textContent = loi; return; }
       const nut = $("nut-thanh-toan");
@@ -1315,6 +1312,7 @@
         moHopIn(banChup, true);    // "trang in": hiện phiếu để in; đóng lại thì sang hóa đơn mới
       } catch (loiLuu) {
         thongBaoLoi.textContent = loiLuu.message || "Không lưu được hóa đơn.";
+        if (thongBaoLoi.textContent.includes("hủy phiếu phát sinh trước")) ThaoTac.baoLoi(thongBaoLoi.textContent, "Chưa lưu được");
       } finally {
         nut.disabled = false;
       }
@@ -1629,7 +1627,7 @@
         id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, nguoiLap: hd.nguoi_lap, tenKhachHang: hd.ten_khach_hang, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
         khachHangId: hd.khach_hang_id, khoId: hd.kho_id, tenKho: hd.ten_kho, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
         ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
-        hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > 0),
+        hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > hd.tong_thanh_toan),
         thuNgay: !!hd.thu_tien_ngay,
       };
       await taiKhachHang(hd.khach_hang_id, hd.ten_khach_hang);
@@ -1651,7 +1649,7 @@
       napTonVaGoiY(cacDong.slice());
     }
 
-    // Xóa hóa đơn từ danh sách; máy chủ từ chối phiếu Hoàn thành (phải hủy hoặc mở lại trước)
+    // Xóa hóa đơn từ danh sách; còn phiếu thu thì hỏi lại rồi xóa kèm
     async function xoaHoaDon(h) {
       if (!(await ThaoTac.xoaPhieuGoc("/phieu-ban/" + h.id, h.ma_phieu))) return;
       // Đang mở đúng hóa đơn vừa xóa thì chuyển sang hóa đơn mới

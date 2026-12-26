@@ -175,7 +175,16 @@ def tim_kiem_kho(ket_noi, tu_khoa="", chi_hoat_dong=False):
     return danh_sach
 
 
-def cac_san_pham_da_phat_sinh(ket_noi, kho_id):
+def cac_id_trong_kho(ket_noi, kho_id, bo_phieu_ban_id=None):
+    """Id các sản phẩm thuộc kho; None nghĩa là mọi sản phẩm (kho mặc định). Kho khác: sản phẩm đã thêm vào kho
+    cộng sản phẩm đã có phát sinh. bo_phieu_ban_id: không tính phiếu bán đang kiểm tra."""
+    if doc_kho_mac_dinh_hay_khong(ket_noi, kho_id):
+        return None
+    da_them = {r["san_pham_id"] for r in ket_noi.execute("SELECT san_pham_id FROM kho_san_pham WHERE kho_id = ?", (kho_id,))}
+    return da_them | cac_san_pham_da_phat_sinh(ket_noi, kho_id, bo_phieu_ban_id)
+
+
+def cac_san_pham_da_phat_sinh(ket_noi, kho_id, bo_phieu_ban_id=None):
     """Tập id các sản phẩm đã có phát sinh trong kho này: có dòng trong phiếu nhập của kho
     hoặc dòng trong phiếu bán xuất từ kho (mọi trạng thái, kể cả phiếu đã hủy)."""
     return {
@@ -183,8 +192,8 @@ def cac_san_pham_da_phat_sinh(ket_noi, kho_id):
         for dong in ket_noi.execute(
             """SELECT c.san_pham_id FROM chi_tiet_phieu_nhap c JOIN phieu_nhap p ON p.id = c.phieu_nhap_id
                    WHERE p.kho_id = ?
-               UNION SELECT san_pham_id FROM chi_tiet_phieu_ban WHERE kho_id = ?""",
-            (kho_id, kho_id),
+               UNION SELECT san_pham_id FROM chi_tiet_phieu_ban WHERE kho_id = ? AND phieu_ban_id IS NOT ?""",
+            (kho_id, kho_id, bo_phieu_ban_id),
         )
     }
 
@@ -223,12 +232,7 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
         cac_ma.setdefault(r["san_pham_id"], []).append(r["ma"])
 
     # Các sản phẩm của kho
-    if dong["la_mac_dinh"]:
-        id_trong_kho = None  # mọi sản phẩm
-    else:
-        id_trong_kho = {
-            r["san_pham_id"] for r in ket_noi.execute("SELECT san_pham_id FROM kho_san_pham WHERE kho_id = ?", (kho_id,))
-        } | da_phat_sinh
+    id_trong_kho = cac_id_trong_kho(ket_noi, kho_id)    # None là mọi sản phẩm
 
     cac_san_pham = []
     for sp in ket_noi.execute("SELECT id, ten_san_pham, don_vi_tinh_chinh FROM san_pham"):
