@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý bán hàng - Lợi nhuận theo đơn hàng</title>
+  <link rel="stylesheet" href="/tai-nguyen/khung.css">
+  <style>
+    .dau { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; background: var(--chinh-nhat); }
+    .dau h1 { margin: 0 0 6px; font-size: 22px; text-transform: uppercase; }
+    .tong { display: grid; grid-template-columns: auto auto; gap: 3px 16px; text-align: right; align-content: start; }
+    .tong b { font-variant-numeric: tabular-nums; }
+    .bang th[data-xep] { cursor: pointer; }
+    .bang tr.ngay td { background: var(--chinh-nhat); font-weight: 700; }
+    .bang td.so { white-space: nowrap; }
+    .am { color: var(--do); }
+    .mo { color: var(--mo); font-size: 12.5px; }
+  </style>
+</head>
+<body>
+<script src="/tai-nguyen/phien.js"></script>
+<script src="/tai-nguyen/khung.js"></script>
+
+<div class="thanh-loc">
+  <select class="o-nhap" id="o-mau" aria-label="Khoảng thời gian">
+    <option value="0">Hôm nay</option><option value="6" selected>7 ngày gần nhất</option><option value="thang">Tháng này</option><option value="">Tùy chọn</option>
+  </select>
+  <label>Từ <input type="date" class="o-nhap" id="o-tu" style="width:auto"></label>
+  <label>Đến <input type="date" class="o-nhap" id="o-den" style="width:auto"></label>
+  <input type="search" class="o-nhap" id="o-tim" placeholder="Mã phiếu, khách hàng…" style="width:220px">
+  <select class="o-nhap" id="o-nguoi" aria-label="Người tạo"><option value="">Tất cả người tạo</option></select>
+  <select class="o-nhap" id="o-kho" aria-label="Kho"><option value="">Tất cả kho</option></select>
+  <button type="button" class="nut chinh" id="nut-csv">Xuất CSV</button>
+</div>
+<p class="thong-bao-loi" id="loi" role="alert"></p>
+
+<div class="the dau">
+  <div><h1>Lợi nhuận theo đơn hàng</h1><div class="mo" id="ky"></div><div id="ngay-lap"></div></div>
+  <div class="tong" id="tong"></div>
+</div>
+<div class="the">
+  <div class="bang-boc"><table class="bang"><thead><tr id="cot"></tr></thead><tbody id="than"></tbody></table></div>
+  <div class="chan-bang"><span id="ghi-chu"></span><div class="phan-trang" id="phan-trang"></div></div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const MOI_TRANG = 50;
+  // [tiêu đề, khóa sắp xếp]; cột số đứng từ vị trí thứ 4
+  const COT = [["Mã chứng từ"], ["Ngày tạo", "thoi_gian"], ["Người tạo"], ["Chiết khấu", "chiet_khau"], ["Doanh thu", "doanh_thu"], ["Giá vốn", "gia_von"], ["Lợi nhuận", "loi_nhuan"], ["Tỷ suất", "ty_suat"]];
+  let du = [], xep = "thoi_gian", giam = true, trang = 1, ghiChu = "";
+  const el = (the, lop, chu) => { const e = document.createElement(the); if (lop) e.className = lop; if (chu != null) e.textContent = chu; return e; };
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const ngayVn = (s) => s.slice(0, 10).split("-").reverse().join("/");
+  const tien = (v) => Number(v).toLocaleString("vi-VN");
+  const suat = (d) => (d.doanh_thu ? d.loi_nhuan * 100 / d.doanh_thu : 0);
+  const cong = (ds) => ds.reduce((t, d) => { for (const k of ["chiet_khau", "doanh_thu", "gia_von", "loi_nhuan"]) t[k] += d[k]; return t; }, { chiet_khau: 0, doanh_thu: 0, gia_von: 0, loi_nhuan: 0 });
+
+  function loc() {
+    const tim = $("o-tim").value.trim().toLowerCase(), nguoi = $("o-nguoi").value, kho = $("o-kho").value;
+    const gt = (d) => (xep === "ty_suat" ? suat(d) : d[xep]);
+    // Nhóm theo ngày trước (mới nhất ở trên), trong ngày sắp theo cột đang chọn
+    return du.filter((d) => (!tim || (d.ma_phieu + " " + d.khach).toLowerCase().includes(tim)) && (!nguoi || d.nguoi_tao === nguoi) && (!kho || d.kho === kho))
+      .sort((a, b) => b.ngay.localeCompare(a.ngay) || (giam ? -1 : 1) * (xep === "thoi_gian" ? a.thoi_gian.localeCompare(b.thoi_gian) : gt(a) - gt(b)));
+  }
+
+  function hang(dau, so, lop) {
+    const tr = el("tr", lop);
+    for (const o of dau) { const td = el("td", "", o[0]); if (o[1]) td.appendChild(el("div", "mo", o[1])); tr.appendChild(td); }
+    for (const k of ["chiet_khau", "doanh_thu", "gia_von", "loi_nhuan"]) tr.appendChild(el("td", so[k] < 0 ? "so am" : "so", tien(so[k])));
+    tr.appendChild(el("td", "so", suat(so).toFixed(2) + " %"));
+    $("than").appendChild(tr);
+  }
+
+  function ve() {
+    const ds = loc(), t = cong(ds), soTrang = Math.max(1, Math.ceil(ds.length / MOI_TRANG));
+    trang = Math.min(trang, soTrang);
+    $("tong").replaceChildren(...[["Số đơn hàng", ds.length], ["Tổng doanh thu", t.doanh_thu], ["Tổng vốn", t.gia_von], ["Tổng lợi nhuận", t.loi_nhuan]]
+      .flatMap(([n, v]) => [el("span", "", n + ":"), el("b", v < 0 ? "am" : "", tien(v))]));
+    $("cot").replaceChildren(...COT.map(([ten, khoa], i) => {
+      const th = el("th", i > 2 ? "so" : "", ten + (khoa === xep ? (giam ? " ▼" : " ▲") : ""));
+      if (khoa) { th.dataset.xep = khoa; th.onclick = () => { giam = xep === khoa ? !giam : true; xep = khoa; trang = 1; ve(); }; }
+      return th;
+    }));
+    $("than").replaceChildren();
+    let ngay = "";
+    for (const d of ds.slice((trang - 1) * MOI_TRANG, trang * MOI_TRANG)) {
+      if (d.ngay !== ngay) {
+        ngay = d.ngay;
+        const cungNgay = ds.filter((x) => x.ngay === ngay);      // tổng cả ngày, kể cả đơn ở trang khác
+        hang([[ngayVn(ngay)], [`${cungNgay.length} đơn`], [""]], cong(cungNgay), "ngay");
+      }
+      hang([[d.ma_phieu, d.khach], [`${ngayVn(d.thoi_gian)} ${d.thoi_gian.slice(11, 16)}`], [d.nguoi_tao]], d);
+    }
+    if (!ds.length) { const tr = el("tr"), td = el("td", "trong", "Không có số liệu."); td.colSpan = COT.length; tr.appendChild(td); $("than").appendChild(tr); }
+    const nut = (chu, buoc) => { const b = el("button", "", chu); b.type = "button"; b.disabled = trang + buoc < 1 || trang + buoc > soTrang; b.onclick = () => { trang += buoc; ve(); }; return b; };
+    $("phan-trang").replaceChildren(nut("‹", -1), el("span", "", `Trang ${trang}/${soTrang}`), nut("›", 1));
+    $("ghi-chu").textContent = ghiChu;
+  }
+
+  function napChon(o, khoa) {
+    const cu = o.value;
+    o.length = 1;
+    for (const v of [...new Set(du.map((d) => d[khoa]))].sort()) o.add(new Option(v, v));
+    o.value = [...o.options].some((x) => x.value === cu) ? cu : "";
+  }
+
+  async function tai() {
+    $("loi").textContent = "";
+    const r = await fetch(`/bao-cao/don-hang?${new URLSearchParams({ tu_ngay: $("o-tu").value, den_ngay: $("o-den").value })}`);
+    if (!r.ok) { $("loi").textContent = (await r.json().catch(() => ({}))).detail || "Không tải được báo cáo."; return; }
+    const bc = await r.json();
+    du = bc.don_hang; ghiChu = bc.ghi_chu; trang = 1;
+    $("ky").textContent = `Từ ngày ${ngayVn(bc.tu_ngay)} đến ngày ${ngayVn(bc.den_ngay)}`;
+    $("ngay-lap").textContent = `Ngày lập báo cáo: ${ngayVn(iso(new Date()))}`;
+    napChon($("o-nguoi"), "nguoi_tao"); napChon($("o-kho"), "kho");
+    ve();
+  }
+
+  function datMau() {
+    const m = $("o-mau").value, den = new Date(), tu = new Date();
+    if (m === "") return;
+    if (m === "thang") tu.setDate(1); else tu.setDate(tu.getDate() - Number(m));
+    $("o-tu").value = iso(tu); $("o-den").value = iso(den);
+  }
+
+  // Xuất đúng những đơn đang lọc
+  function xuatCsv() {
+    const o = (v) => { let s = String(v ?? ""); if (/^[=+@]/.test(s)) s = "'" + s; return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const dong = [["Mã chứng từ", "Ngày tạo", "Người tạo", "Khách hàng", "Kho", "Chiết khấu", "Doanh thu", "Giá vốn", "Lợi nhuận", "Tỷ suất %"],
+      ...loc().map((d) => [d.ma_phieu, d.thoi_gian, d.nguoi_tao, d.khach, d.kho, d.chiet_khau, d.doanh_thu, d.gia_von, d.loi_nhuan, suat(d).toFixed(2)])];
+    const a = el("a");
+    a.href = URL.createObjectURL(new Blob(["\uFEFF" + dong.map((d) => d.map(o).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = `loi-nhuan-don-hang-${$("o-tu").value}-${$("o-den").value}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  $("o-mau").onchange = () => { datMau(); tai(); };
+  for (const id of ["o-tu", "o-den"]) $(id).onchange = () => { $("o-mau").value = ""; tai(); };
+  for (const id of ["o-tim", "o-nguoi", "o-kho"]) $(id).oninput = () => { trang = 1; ve(); };
+  $("nut-csv").onclick = xuatCsv;
+  datMau(); tai();
+})();
+</script>
+</body>
+</html>

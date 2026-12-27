@@ -28,8 +28,8 @@ MUC_QUYEN = {
 
 # Báo cáo mỗi vai trò được xem (Admin và Kế toán xem được giá vốn, lợi nhuận)
 BAO_CAO_DUOC_XEM = {
-    "admin": ["ban-hang", "nhap-hang", "loi-nhuan", "ton-kho", "so-quy", "cong-no"],
-    "ke_toan": ["ban-hang", "nhap-hang", "loi-nhuan", "ton-kho", "so-quy", "cong-no"],
+    "admin": ["ban-hang", "nhap-hang", "loi-nhuan", "don-hang", "ton-kho", "so-quy", "cong-no"],
+    "ke_toan": ["ban-hang", "nhap-hang", "loi-nhuan", "don-hang", "ton-kho", "so-quy", "cong-no"],
     "ban_hang": [],
     "thu_kho": ["ton-kho"],
 }

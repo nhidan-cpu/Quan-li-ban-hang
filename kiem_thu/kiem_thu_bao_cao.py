@@ -113,3 +113,12 @@ try:
 except ValueError:
     kiem_tra("loại báo cáo sai báo lỗi", True)
 print("\nTất cả kiểm thử báo cáo đều đạt.")
+
+# ---- Lợi nhuận theo đơn hàng: tổng các đơn phải khớp báo cáo lợi nhuận
+from nghiep_vu.bao_cao import tao_bao_cao as _bc
+_dh = _bc("don-hang", "2000-01-01", "2100-01-01")["don_hang"]
+_ln = {x["nhan"]: x["gia_tri"] for x in _bc("loi-nhuan", "2000-01-01", "2100-01-01")["tom_tat"]}
+assert _dh
+assert abs(sum(d["doanh_thu"] for d in _dh) - _ln["Doanh thu thuần"]) <= len(_dh)
+assert abs(sum(d["gia_von"] for d in _dh) - _ln["Giá vốn hàng bán"]) <= len(_dh)
+print("ĐẠT   lợi nhuận theo đơn hàng khớp báo cáo lợi nhuận")

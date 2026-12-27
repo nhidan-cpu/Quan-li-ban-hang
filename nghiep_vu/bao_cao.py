@@ -16,7 +16,7 @@ from nghiep_vu.ton_kho import tinh_ton_kho
 
 LOAI_BAO_CAO = {
     "ban-hang": "Báo cáo bán hàng", "nhap-hang": "Báo cáo nhập hàng", "loi-nhuan": "Báo cáo lợi nhuận",
-    "ton-kho": "Báo cáo tồn kho", "so-quy": "Sổ quỹ thu chi", "cong-no": "Báo cáo công nợ",
+    "don-hang": "Lợi nhuận theo đơn hàng", "ton-kho": "Báo cáo tồn kho", "so-quy": "Sổ quỹ thu chi", "cong-no": "Báo cáo công nợ",
 }
 TEN_HANG_MUC_CHI = {"chi_phi_quan_ly": "Chi phí quản lý doanh nghiệp", "tra_tien_hang": "Trả tiền hàng",
                     "tra_tien_nhan_cong": "Trả tiền nhân công", "chi_khac": "Chi khác"}
@@ -256,6 +256,37 @@ def bao_cao_loi_nhuan(kn, tu, den):
     }
 
 
+def bao_cao_don_hang(kn, tu, den):
+    """Mỗi phiếu bán hoàn thành một dòng. Hàng trả của hóa đơn nào thì trừ vào doanh thu và giá vốn của hóa đơn đó.
+    Trang tự lọc, sắp xếp, cộng tổng theo ngày."""
+    von = _GiaVon(kn)
+    don_hang = []
+    for p in _phieu_ban_trong_ky(kn, tu, den):
+        dong = kn.execute(
+            """SELECT b.ngay_gio, b.ngay_gio_hoan_thanh, b.kho_id, b.nguoi_lap_id, u.ten_hien_thi, k.ten_kho
+               FROM phieu_ban b LEFT JOIN nguoi_dung u ON u.id = b.nguoi_lap_id LEFT JOIN kho k ON k.id = b.kho_id
+               WHERE b.id = ?""", (p["id"],)).fetchone()
+        gia_von = sum(d["so_luong"] * von.cua(d["san_pham_id"], d["kho_id"]) for d in p["cac_dong"])
+        tra_tien = 0
+        for t in kn.execute(
+                """SELECT id, kho_id, tong_tien FROM phieu_tra_hang
+                   WHERE loai = 'da_ban' AND phieu_ban_id = ? AND trang_thai = 'hoan_thanh'""", (p["id"],)).fetchall():
+            tra_tien += t["tong_tien"]
+            for c in kn.execute("SELECT * FROM chi_tiet_phieu_tra_hang WHERE phieu_tra_hang_id = ?", (t["id"],)).fetchall():
+                gia_von -= c["so_luong"] * c["he_so_quy_doi"] * von.cua(c["san_pham_id"], c["kho_id"] or t["kho_id"])
+        doanh_thu = p["doanh_thu"] - tra_tien
+        don_hang.append({
+            "ma_phieu": p["ma_phieu"], "thoi_gian": dong["ngay_gio_hoan_thanh"] or dong["ngay_gio"], "ngay": p["ngay"],
+            "nguoi_tao": dong["ten_hien_thi"] or "(không rõ)", "kho": dong["ten_kho"] or "Kho chính",
+            "khach": p["ten_khach"], "chiet_khau": p["chiet_khau"], "tra_hang": tra_tien,
+            "doanh_thu": round(doanh_thu), "gia_von": round(gia_von), "loi_nhuan": round(doanh_thu - gia_von),
+        })
+    ghi_chu = "Giá vốn tính theo giá vốn bình quân hiện tại của kho. Doanh thu đã trừ chiết khấu hóa đơn và hàng khách trả."
+    if von.thieu:
+        ghi_chu += f" Có {len(von.thieu)} sản phẩm chưa có giá vốn nên giá vốn tính bằng 0."
+    return {"ghi_chu": ghi_chu, "tom_tat": [], "bang": [], "don_hang": don_hang}
+
+
 def bao_cao_ton_kho(kn, kho_id=None):
     von = _GiaVon(kn)
     khos = [d for d in kn.execute("SELECT id, ten_kho FROM kho ORDER BY id") if kho_id in (None, d["id"])]
@@ -371,6 +402,8 @@ def tao_bao_cao(loai, tu_ngay="", den_ngay="", kho_id=None):
             kq = bao_cao_nhap_hang(kn, tu, den)
         elif loai == "loi-nhuan":
             kq = bao_cao_loi_nhuan(kn, tu, den)
+        elif loai == "don-hang":
+            kq = bao_cao_don_hang(kn, tu, den)
         elif loai == "so-quy":
             kq = bao_cao_so_quy(kn, tu, den)
         elif loai == "ton-kho":
@@ -379,7 +412,7 @@ def tao_bao_cao(loai, tu_ngay="", den_ngay="", kho_id=None):
             kq = bao_cao_cong_no(kn)
         kq.setdefault("ghi_chu", "")
         kq.update({"loai": loai, "tieu_de": LOAI_BAO_CAO[loai], "tu_ngay": tu, "den_ngay": den,
-                   "co_khoang_ngay": loai in ("ban-hang", "nhap-hang", "loi-nhuan", "so-quy")})
+                   "co_khoang_ngay": loai in ("ban-hang", "nhap-hang", "loi-nhuan", "don-hang", "so-quy")})
         return kq
     finally:
         kn.close()

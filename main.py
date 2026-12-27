@@ -184,8 +184,9 @@ def trang_cai_dat():
 
 # Trang báo cáo ("/trang/bao-cao"): ?loai=ban-hang|nhap-hang|loi-nhuan|ton-kho|so-quy|cong-no
 @app.get("/trang/bao-cao")
-def trang_bao_cao():
-    return FileResponse(THU_MUC_GIAO_DIEN / "bao_cao.html")
+def trang_bao_cao(loai: str = ""):
+    ten = "bao_cao_don_hang.html" if loai == "don-hang" else "bao_cao.html"
+    return FileResponse(THU_MUC_GIAO_DIEN / ten)
 
 
 @app.get("/tai-nguyen/chung_tu.js")

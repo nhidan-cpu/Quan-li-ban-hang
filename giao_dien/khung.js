@@ -24,7 +24,7 @@
     { ten: "Danh sách phiếu", icon: "bao-cao", href: "/trang/danh-sach-phieu" },
     { ten: "Báo cáo", icon: "bao-cao", con: [
         { ten: "Báo cáo bán hàng", href: "/trang/bao-cao?loai=ban-hang" }, { ten: "Báo cáo nhập hàng", href: "/trang/bao-cao?loai=nhap-hang" },
-        { ten: "Báo cáo lợi nhuận", href: "/trang/bao-cao?loai=loi-nhuan" }, { ten: "Báo cáo tồn kho", href: "/trang/bao-cao?loai=ton-kho" },
+        { ten: "Báo cáo lợi nhuận", href: "/trang/bao-cao?loai=loi-nhuan" }, { ten: "Lợi nhuận theo đơn hàng", href: "/trang/bao-cao?loai=don-hang" }, { ten: "Báo cáo tồn kho", href: "/trang/bao-cao?loai=ton-kho" },
         { ten: "Sổ quỹ thu chi", href: "/trang/bao-cao?loai=so-quy" }, { ten: "Báo cáo công nợ", href: "/trang/bao-cao?loai=cong-no" } ] },
     { ten: "Cài đặt", icon: "cai-dat", href: "/trang/cai-dat" },
   ];
