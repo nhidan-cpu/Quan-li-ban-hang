@@ -418,6 +418,12 @@ def tao_bang():
     if "thu_tien_ngay" not in cac_cot:
         ket_noi.execute("ALTER TABLE phieu_ban ADD COLUMN thu_tien_ngay INTEGER NOT NULL DEFAULT 0")
 
+    # Giá vốn khóa trên từng dòng phiếu bán (NULL: chưa khóa hoặc chưa có giá vốn)
+    can_dien_gia_von = "gia_von" not in [d["name"] for d in ket_noi.execute("PRAGMA table_info(chi_tiet_phieu_ban)")]
+    if can_dien_gia_von:
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN gia_von REAL")
+        ket_noi.execute("ALTER TABLE chi_tiet_phieu_ban ADD COLUMN gia_von_uoc_tinh INTEGER NOT NULL DEFAULT 0")
+
     # Bảng đối tác tạo từ trước chưa có cột nhóm khách hàng thì thêm vào (dữ liệu cũ để trống)
     cac_cot = [dong["name"] for dong in ket_noi.execute("PRAGMA table_info(doi_tac)")]
     if "nhom_khach_hang" not in cac_cot:
@@ -617,5 +623,8 @@ def tao_bang():
     """)
 
     # Lưu thay đổi vào file rồi đóng kết nối
+    if can_dien_gia_von:
+        from nghiep_vu.gia_von import dien_gia_von_hoa_don_cu
+        dien_gia_von_hoa_don_cu(ket_noi)
     ket_noi.commit()
     ket_noi.close()

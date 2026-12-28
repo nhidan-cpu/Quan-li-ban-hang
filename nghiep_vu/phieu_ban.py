@@ -10,7 +10,7 @@ from datetime import datetime
 # Hàm mở kết nối cơ sở dữ liệu (viết ở file co_so_du_lieu.py)
 from nghiep_vu.co_so_du_lieu import mo_ket_noi
 # Giá vốn bình quân và gợi ý nhập gần nhất (viết ở file gia_von.py)
-from nghiep_vu.gia_von import tinh_gia_von, tinh_gia_von_kho, goi_y_nhap_gan_nhat
+from nghiep_vu.gia_von import tinh_gia_von, tinh_gia_von_kho, goi_y_nhap_gan_nhat, khoa_gia_von
 from nghiep_vu.ton_kho import tinh_ton_kho
 # Công thức tính giá (cộng, trừ, nhân theo % hoặc giá trị) và cách chọn mức định mức theo số lượng
 from nghiep_vu.bang_gia import tinh_mot_gia
@@ -639,6 +639,10 @@ def ghi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, lam_m
         ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung, lam_moi_dinh_muc, bang_gia_id, co_dinh_muc, doi_bang_gia
     )
     cac_kho = [kho_phieu_id] * len(cac_dong_tinh)
+    # Giá vốn đã khóa của sản phẩm cũ (cùng kho) được giữ lại khi ghi lại các dòng
+    da_khoa = {(r["san_pham_id"], r["kho_id"]): (r["gia_von"], r["gia_von_uoc_tinh"]) for r in ket_noi.execute(
+        "SELECT san_pham_id, kho_id, gia_von, gia_von_uoc_tinh FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ? AND gia_von IS NOT NULL",
+        (phieu_id,))}
     ket_noi.execute("DELETE FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
     ket_noi.execute("DELETE FROM khoi_dinh_muc_phieu_ban WHERE phieu_ban_id = ?", (phieu_id,))
     for thu_tu, d in enumerate(cac_dong_tinh, start=1):
@@ -653,6 +657,10 @@ def ghi_cac_dong(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, lam_m
              d["don_gia"], d["thanh_tien"], d["gia_sua_tay"], d["bang_dinh_muc_id"], cac_kho[thu_tu - 1],
              d["chiet_khau_kieu"], d["chiet_khau_gia_tri"], d["ghi_chu"]),
         )
+    for (san_pham_id, kho_id), (gia_von, uoc_tinh) in da_khoa.items():
+        ket_noi.execute(
+            "UPDATE chi_tiet_phieu_ban SET gia_von = ?, gia_von_uoc_tinh = ? WHERE phieu_ban_id = ? AND san_pham_id = ? AND kho_id IS ?",
+            (gia_von, uoc_tinh, phieu_id, san_pham_id, kho_id))
     for k in cac_khoi:
         ket_noi.execute(
             """INSERT INTO khoi_dinh_muc_phieu_ban
@@ -874,6 +882,7 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
                 (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), phieu_id),
             )
             tao_phieu_thu_ngay(ket_noi, phieu_id)
+        khoa_gia_von(ket_noi, phieu_id)
         ket_noi.commit()
         phieu.kho_id = kho_phieu_id
         phieu.bang_gia_id = bang_id
@@ -983,6 +992,7 @@ def luu_sua_phieu_ban(phieu):
             )
             tao_phieu_thu_ngay(ket_noi, phieu.id)
             trang_thai_sau = "hoan_thanh"
+        khoa_gia_von(ket_noi, phieu.id)
         ket_noi.commit()
         phieu.kho_id = kho_phieu_id
         phieu.bang_gia_id = bang_id
@@ -1032,6 +1042,7 @@ def doi_trang_thai_phieu_ban(phieu_id, trang_thai_moi):
         )
         if trang_thai_moi == "hoan_thanh":
             tao_phieu_thu_ngay(ket_noi, phieu_id)
+        khoa_gia_von(ket_noi, phieu_id)
         ket_noi.commit()
         return doc_phieu_ban(ket_noi, phieu_id)
     except Exception:

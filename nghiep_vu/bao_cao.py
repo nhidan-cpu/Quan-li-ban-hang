@@ -62,6 +62,21 @@ class _GiaVon:
             return 0
         return g
 
+    def khoa(self, d):
+        """Giá vốn đã khóa trên dòng bán; chưa có thì tính 0 và ghi nhận là thiếu."""
+        if d["gia_von"] is None:
+            self.thieu.add(d["san_pham_id"])
+            return 0
+        return d["gia_von"]
+
+    def tra(self, phieu_ban_id, san_pham_id, kho_id):
+        """Hàng khách trả: lấy giá vốn đã khóa của hóa đơn gốc; không có hóa đơn gốc thì lấy giá hiện tại."""
+        r = self.kn.execute(
+            """SELECT SUM(gia_von * so_luong * he_so_quy_doi) / SUM(so_luong * he_so_quy_doi) AS g
+               FROM chi_tiet_phieu_ban WHERE phieu_ban_id = ? AND san_pham_id = ? AND gia_von IS NOT NULL""",
+            (phieu_ban_id, san_pham_id)).fetchone()
+        return r["g"] if r["g"] is not None else self.cua(san_pham_id, kho_id)
+
 
 # ----------------------------------------------------------------------------------------------------------------
 # Dữ liệu gốc trong kỳ
@@ -84,7 +99,8 @@ def _phieu_ban_trong_ky(kn, tu, den):
             "id": p["id"], "ma_phieu": p["ma_phieu"], "ngay": p["ngay"], "khach_id": p["khach_hang_id"], "ten_khach": p["ten_doi_tac"] or "Khách lẻ",
             "cong": cong, "chiet_khau": ck, "doanh_thu": cong - ck,
             "cac_dong": [{"san_pham_id": c["san_pham_id"], "ten": c["ten_san_pham"], "kho_id": c["kho_id"] or p["kho_id"],
-                          "so_luong": c["so_luong"] * c["he_so_quy_doi"], "doanh_thu": c["thanh_tien"] * ti_le} for c in cac_dong],
+                          "so_luong": c["so_luong"] * c["he_so_quy_doi"], "doanh_thu": c["thanh_tien"] * ti_le,
+                          "gia_von": c["gia_von"], "uoc_tinh": c["gia_von_uoc_tinh"]} for c in cac_dong],
         })
     return ket_qua
 
@@ -92,10 +108,10 @@ def _phieu_ban_trong_ky(kn, tu, den):
 def _tra_hang_trong_ky(kn, loai, tu, den):
     ket_qua = []
     for t in kn.execute(
-        """SELECT id, ma_phieu, substr(ngay_gio, 1, 10) AS ngay, kho_id, doi_tac_id, tong_tien FROM phieu_tra_hang
+        """SELECT id, ma_phieu, substr(ngay_gio, 1, 10) AS ngay, kho_id, doi_tac_id, tong_tien, phieu_ban_id FROM phieu_tra_hang
            WHERE loai = ? AND trang_thai = 'hoan_thanh' AND substr(ngay_gio, 1, 10) BETWEEN ? AND ? ORDER BY id""", (loai, tu, den)):
         cac_dong = kn.execute("SELECT * FROM chi_tiet_phieu_tra_hang WHERE phieu_tra_hang_id = ?", (t["id"],)).fetchall()
-        ket_qua.append({"id": t["id"], "ngay": t["ngay"], "doi_tac_id": t["doi_tac_id"], "tong": t["tong_tien"],
+        ket_qua.append({"id": t["id"], "phieu_ban_id": t["phieu_ban_id"], "ngay": t["ngay"], "doi_tac_id": t["doi_tac_id"], "tong": t["tong_tien"],
                         "cac_dong": [{"san_pham_id": c["san_pham_id"], "ten": c["ten_san_pham"], "kho_id": c["kho_id"] or t["kho_id"],
                                       "so_luong": c["so_luong"] * c["he_so_quy_doi"], "tien": c["thanh_tien"]} for c in cac_dong]})
     return ket_qua
@@ -199,12 +215,12 @@ def bao_cao_loi_nhuan(kn, tu, den):
     for p in ban:
         for d in p["cac_dong"]:
             m = sp.setdefault(d["san_pham_id"], {"ten": d["ten"], "sl": 0, "dt": 0, "gv": 0})
-            m["sl"] += d["so_luong"]; m["dt"] += d["doanh_thu"]; m["gv"] += d["so_luong"] * von.cua(d["san_pham_id"], d["kho_id"])
+            m["sl"] += d["so_luong"]; m["dt"] += d["doanh_thu"]; m["gv"] += d["so_luong"] * von.khoa(d)
     gv_tra = 0
     for t in tra:
         for d in t["cac_dong"]:
             m = sp.setdefault(d["san_pham_id"], {"ten": d["ten"], "sl": 0, "dt": 0, "gv": 0})
-            g = d["so_luong"] * von.cua(d["san_pham_id"], d["kho_id"])
+            g = d["so_luong"] * von.tra(t["phieu_ban_id"], d["san_pham_id"], d["kho_id"])
             m["sl"] -= d["so_luong"]; m["dt"] -= d["tien"]; m["gv"] -= g; gv_tra += g
     gia_von_ban = sum(m["gv"] for m in sp.values())
     doanh_thu_thuan = doanh_thu - hang_tra
@@ -242,7 +258,7 @@ def bao_cao_loi_nhuan(kn, tu, den):
     ket_qua.append(["Lợi nhuận ròng", round(loi_rong)])
     theo_sp = sorted(([m["ten"], round(m["sl"], 6), round(m["dt"]), round(m["gv"]), round(m["dt"] - m["gv"]),
                        round((m["dt"] - m["gv"]) * 100 / m["dt"], 1) if m["dt"] else 0] for m in sp.values()), key=lambda r: -r[4])
-    ghi_chu = "Giá vốn tính theo giá vốn bình quân hiện tại của kho. Chi phí không gồm khoản trả tiền hàng cho nhà cung cấp (đã nằm trong giá vốn)."
+    ghi_chu = "Giá vốn là giá đã khóa lúc hoàn thành hóa đơn (bình quân di động). Chi phí không gồm khoản trả tiền hàng cho nhà cung cấp (đã nằm trong giá vốn)."
     if von.thieu:
         ghi_chu += f" Có {len(von.thieu)} sản phẩm chưa có giá vốn (chưa nhập hàng) nên giá vốn tính bằng 0."
     return {
@@ -266,22 +282,23 @@ def bao_cao_don_hang(kn, tu, den):
             """SELECT b.ngay_gio, b.ngay_gio_hoan_thanh, b.kho_id, b.nguoi_lap_id, u.ten_hien_thi, k.ten_kho
                FROM phieu_ban b LEFT JOIN nguoi_dung u ON u.id = b.nguoi_lap_id LEFT JOIN kho k ON k.id = b.kho_id
                WHERE b.id = ?""", (p["id"],)).fetchone()
-        gia_von = sum(d["so_luong"] * von.cua(d["san_pham_id"], d["kho_id"]) for d in p["cac_dong"])
+        gia_von = sum(d["so_luong"] * von.khoa(d) for d in p["cac_dong"])
         tra_tien = 0
         for t in kn.execute(
                 """SELECT id, kho_id, tong_tien FROM phieu_tra_hang
                    WHERE loai = 'da_ban' AND phieu_ban_id = ? AND trang_thai = 'hoan_thanh'""", (p["id"],)).fetchall():
             tra_tien += t["tong_tien"]
             for c in kn.execute("SELECT * FROM chi_tiet_phieu_tra_hang WHERE phieu_tra_hang_id = ?", (t["id"],)).fetchall():
-                gia_von -= c["so_luong"] * c["he_so_quy_doi"] * von.cua(c["san_pham_id"], c["kho_id"] or t["kho_id"])
+                gia_von -= c["so_luong"] * c["he_so_quy_doi"] * von.tra(p["id"], c["san_pham_id"], c["kho_id"] or t["kho_id"])
         doanh_thu = p["doanh_thu"] - tra_tien
         don_hang.append({
             "ma_phieu": p["ma_phieu"], "thoi_gian": dong["ngay_gio_hoan_thanh"] or dong["ngay_gio"], "ngay": p["ngay"],
             "nguoi_tao": dong["ten_hien_thi"] or "(không rõ)", "kho": dong["ten_kho"] or "Kho chính",
-            "khach": p["ten_khach"], "chiet_khau": p["chiet_khau"], "tra_hang": tra_tien,
+            "khach": p["ten_khach"], "thieu_von": any(d["gia_von"] is None for d in p["cac_dong"]),
+            "uoc_tinh": any(d["uoc_tinh"] for d in p["cac_dong"]), "chiet_khau": p["chiet_khau"], "tra_hang": tra_tien,
             "doanh_thu": round(doanh_thu), "gia_von": round(gia_von), "loi_nhuan": round(doanh_thu - gia_von),
         })
-    ghi_chu = "Giá vốn tính theo giá vốn bình quân hiện tại của kho. Doanh thu đã trừ chiết khấu hóa đơn và hàng khách trả."
+    ghi_chu = "Giá vốn là giá đã khóa lúc hoàn thành hóa đơn (bình quân di động). Doanh thu đã trừ chiết khấu hóa đơn và hàng khách trả."
     if von.thieu:
         ghi_chu += f" Có {len(von.thieu)} sản phẩm chưa có giá vốn nên giá vốn tính bằng 0."
     return {"ghi_chu": ghi_chu, "tom_tat": [], "bang": [], "don_hang": don_hang}

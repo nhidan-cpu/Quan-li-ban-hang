@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from nghiep_vu.co_so_du_lieu import mo_ket_noi
 from nghiep_vu.ton_kho import tinh_ton_kho
-from nghiep_vu.gia_von import tinh_gia_tri_nhap
+from nghiep_vu.gia_von import tinh_gia_von_kho
 
 # Các trạng thái của kho: mã lưu trong cơ sở dữ liệu -> tên hiển thị
 TRANG_THAI_KHO = {"hoat_dong": "Hoạt động", "ngung_hoat_dong": "Ngừng hoạt động"}
@@ -214,7 +214,7 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
     Mỗi sản phẩm gồm: id, các mã, tên, đơn vị tính chính, số lượng tồn (theo đơn vị chính), giá trị tồn kho,
     giá vốn bình quân và da_phat_sinh (True thì không xóa khỏi kho được).
     Số lượng tồn = nhập hoàn thành trừ bán hoàn thành của kho này, không nhập tay được;
-    giá vốn bình quân = tổng giá trị nhập / tổng số lượng nhập (tồn <= 0 thì để trống), giá trị tồn = tồn x giá vốn.
+    giá vốn là bình quân di động (tồn <= 0 thì để trống), giá trị tồn = tồn x giá vốn.
     Ví dụ lô 10 x 10.000 và lô 20 x 11.000: tồn 30, giá trị tồn 320.000, giá vốn bình quân 10.666,67;
     bán 5 thì tồn 25, giá trị tồn 266.666,67, giá vốn vẫn 10.666,67."""
     dong = ket_noi.execute("SELECT * FROM kho WHERE id = ?", (kho_id,)).fetchone()
@@ -223,7 +223,7 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
     chi_tiet = dong_thanh_dict(dong)
 
     ton = tinh_ton_kho(ket_noi, kho_id)
-    gia_tri_nhap, so_luong_nhap = tinh_gia_tri_nhap(ket_noi, kho_id)
+    von = tinh_gia_von_kho(ket_noi, kho_id)       # bình quân di động
     da_phat_sinh = cac_san_pham_da_phat_sinh(ket_noi, kho_id)
 
     # Mã của các sản phẩm, gom một lần cho cả danh sách
@@ -239,9 +239,8 @@ def doc_chi_tiet_kho(ket_noi, kho_id):
         if id_trong_kho is not None and sp["id"] not in id_trong_kho:
             continue
         so_luong = ton.get(sp["id"], 0)
-        # Giá vốn bình quân = tổng giá trị nhập / tổng số lượng nhập; giá trị tồn = số lượng tồn x giá vốn (tồn <= 0 thì 0)
-        tong_nhap = so_luong_nhap.get(sp["id"], 0)
-        gia_von = gia_tri_nhap.get(sp["id"], 0) / tong_nhap if tong_nhap > 0 else 0
+        # Giá trị tồn = số lượng tồn x giá vốn bình quân di động (tồn <= 0 thì 0)
+        gia_von = von.get(sp["id"], 0)
         gia_tri_ton = so_luong * gia_von if so_luong > 0 else 0
         cac_san_pham.append({
             "san_pham_id": sp["id"],

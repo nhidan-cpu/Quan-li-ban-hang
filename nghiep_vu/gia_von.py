@@ -60,40 +60,93 @@ def tinh_gia_tri_nhap(ket_noi, kho_id=None):
     return tong_gia_tri, tong_so_luong
 
 
+def binh_quan_di_dong(ket_noi, kho_id=None, gia_luc_ban=None):
+    """Giá vốn bình quân di động của 1 đơn vị chính: {id sản phẩm: giá}. Chạy lại lịch sử theo thời gian:
+    chỉ lần nhập (và trả nhà cung cấp) mới đổi giá; bán, khách trả, kiểm kê chỉ đổi số lượng.
+    Nhập khi tồn <= 0 thì giá vốn là giá của lần nhập đó.
+    gia_luc_ban: nếu truyền dict thì ghi thêm giá tại từng lần bán {(id phiếu bán, id sản phẩm): giá}."""
+    su_kien = []    # (thời điểm, thứ tự khi trùng giờ, loại, sản phẩm, số lượng, tiền, id phiếu bán)
+    for phieu, ngay_gio in doc_cac_phieu_hoan_thanh(ket_noi, kho_id):
+        cong = phieu.cong_tien_hang()
+        ti_le = 1 - phieu.chiet_khau_tong() / cong if cong > 0 else 1
+        for d in phieu.cac_dong:
+            su_kien.append((ngay_gio, 0, "nhap", d.san_pham_id, d.so_luong_chinh(), d.thanh_tien() * ti_le, d.don_gia_chinh()))
+    for r in ket_noi.execute(
+            """SELECT t.ngay_gio, t.loai, c.san_pham_id, c.so_luong * c.he_so_quy_doi AS so, c.thanh_tien
+               FROM chi_tiet_phieu_tra_hang c JOIN phieu_tra_hang t ON t.id = c.phieu_tra_hang_id
+               WHERE t.trang_thai = 'hoan_thanh' AND (? IS NULL OR COALESCE(c.kho_id, t.kho_id) = ?)""", (kho_id, kho_id)):
+        loai = "khach_tra" if r["loai"] == "da_ban" else "tra_ncc"
+        su_kien.append((r["ngay_gio"], 2, loai, r["san_pham_id"], r["so"], r["thanh_tien"], None))
+    for r in ket_noi.execute(
+            """SELECT COALESCE(p.ngay_gio_hoan_thanh, p.ngay_gio) AS ngay_gio, p.id, c.san_pham_id, c.so_luong * c.he_so_quy_doi AS so
+               FROM chi_tiet_phieu_ban c JOIN phieu_ban p ON p.id = c.phieu_ban_id
+               WHERE p.trang_thai = 'hoan_thanh' AND (? IS NULL OR COALESCE(c.kho_id, p.kho_id) = ?)""", (kho_id, kho_id)):
+        su_kien.append((r["ngay_gio"], 1, "ban", r["san_pham_id"], r["so"], 0, r["id"]))
+    for r in ket_noi.execute(
+            """SELECT k.ngay_gio_can_bang AS ngay_gio, c.san_pham_id, c.chenh_lech FROM chi_tiet_phieu_kiem_ke c
+               JOIN phieu_kiem_ke k ON k.id = c.phieu_kiem_ke_id
+               WHERE k.trang_thai = 'da_can_bang' AND (? IS NULL OR k.kho_id = ?)""", (kho_id, kho_id)):
+        su_kien.append((r["ngay_gio"], 3, "kiem_ke", r["san_pham_id"], r["chenh_lech"], 0, None))
+
+    ton, gia, cuoi = {}, {}, {}    # cuoi: giá nhập gần nhất, dùng khi hết tồn
+    for _, _, loai, sp, so, tien, kem in sorted(su_kien, key=lambda e: (e[0], e[1])):
+        cu = ton.get(sp, 0)
+        if loai == "nhap":
+            gia[sp] = (cu * gia[sp] + tien) / (cu + so) if cu > 0 and sp in gia else tien / so
+            ton[sp] = cu + so
+            cuoi[sp] = kem
+        elif loai == "tra_ncc":
+            if sp in gia and cu - so > 1e-9:
+                gia[sp] = max(0, cu * gia[sp] - tien) / (cu - so)
+            ton[sp] = cu - so
+        elif loai == "ban":
+            if gia_luc_ban is not None and sp in gia:
+                gia_luc_ban[(kem, sp)] = gia[sp] if cu > 1e-9 else cuoi.get(sp, gia[sp])
+            ton[sp] = cu - so
+        else:       # khách trả, kiểm kê
+            ton[sp] = cu + so
+    from nghiep_vu.ton_kho import tinh_ton_kho      # import ở đây để tránh vòng lặp
+    con = tinh_ton_kho(ket_noi, kho_id)
+    for sp in gia:      # hết tồn: lấy giá nhập gần nhất
+        if con.get(sp, 0) <= 1e-9 and sp in cuoi:
+            gia[sp] = cuoi[sp]
+    return gia
+
+
 def tinh_gia_von(ket_noi, kho_id=None):
-    """Trả về dict {id sản phẩm: giá vốn bình quân tính cho 1 đơn vị chính}.
-    Giá vốn = tổng giá trị nhập / tổng số lượng nhập (theo đơn vị chính) của các phiếu hoàn thành.
-    kho_id: chỉ tính trong kho này (None là mọi kho).
-    Hiện chưa có bán hàng nên tồn chỉ tăng; khi làm bán hàng sẽ tính theo thứ tự thời gian.
-    Sản phẩm chưa có phiếu hoàn thành nào thì không có trong kết quả."""
-    tong_gia_tri, tong_so_luong = tinh_gia_tri_nhap(ket_noi, kho_id)
-    return {
-        san_pham_id: tong_gia_tri[san_pham_id] / so_luong
-        for san_pham_id, so_luong in tong_so_luong.items()
-        if so_luong > 0
-    }
+    """Giá vốn bình quân di động hiện tại (kho_id None: gộp mọi kho)."""
+    return binh_quan_di_dong(ket_noi, kho_id)
 
 
 def tinh_gia_von_kho(ket_noi, kho_id):
-    """Giá vốn của các sản phẩm TRONG MỘT KHO (tính cho 1 đơn vị chính): {id sản phẩm: giá vốn}.
-    Còn tồn thì là giá vốn bình quân = tổng giá trị nhập / tổng số lượng nhập của kho đó (bình quân gia quyền
-    các lô nhập; bán hàng chỉ trừ số lượng, không làm đổi giá vốn bình quân - đúng số ở form chi tiết kho).
-    Hết tồn (số lượng tồn <= 0) thì giữ giá vốn của lần nhập gần nhất vào kho đó.
-    Sản phẩm chưa từng nhập vào kho này thì không có trong kết quả."""
-    # Import ở đây để tránh vòng lặp import giữa các file
-    from nghiep_vu.ton_kho import tinh_ton_kho
-    ton = tinh_ton_kho(ket_noi, kho_id)
-    gia_tri, so_luong_nhap = tinh_gia_tri_nhap(ket_noi, kho_id)
-    gan_nhat = goi_y_nhap_gan_nhat(ket_noi, kho_id)
+    """Giá vốn bình quân di động hiện tại trong một kho. Sản phẩm chưa từng nhập vào kho thì không có."""
+    return binh_quan_di_dong(ket_noi, kho_id)
 
-    ket_qua = {}
-    for san_pham_id in so_luong_nhap:
-        so_luong_ton = ton.get(san_pham_id, 0)
-        if so_luong_ton > 0 and so_luong_nhap[san_pham_id] > 0:
-            ket_qua[san_pham_id] = gia_tri[san_pham_id] / so_luong_nhap[san_pham_id]
-        elif san_pham_id in gan_nhat:
-            ket_qua[san_pham_id] = gan_nhat[san_pham_id]["gia_sau_chiet_khau"]
-    return ket_qua
+
+def khoa_gia_von(ket_noi, phieu_ban_id):
+    """Khóa giá vốn cho các dòng chưa khóa của một phiếu bán Hoàn thành (dòng đã khóa giữ nguyên). Không commit."""
+    dong = ket_noi.execute(
+        """SELECT c.id, c.san_pham_id, COALESCE(c.kho_id, p.kho_id) AS kho FROM chi_tiet_phieu_ban c
+           JOIN phieu_ban p ON p.id = c.phieu_ban_id
+           WHERE p.id = ? AND p.trang_thai = 'hoan_thanh' AND c.gia_von IS NULL""", (phieu_ban_id,)).fetchall()
+    cache = {}
+    for d in dong:
+        if d["kho"] not in cache:
+            cache[d["kho"]] = binh_quan_di_dong(ket_noi, d["kho"])
+        ket_noi.execute("UPDATE chi_tiet_phieu_ban SET gia_von = ? WHERE id = ?", (cache[d["kho"]].get(d["san_pham_id"]), d["id"]))
+
+
+def dien_gia_von_hoa_don_cu(ket_noi):
+    """Chạy một lần khi nâng cấp: điền giá vốn tại ngày bán cho hóa đơn cũ, đánh dấu là ước tính. Không commit."""
+    for kho in ket_noi.execute("SELECT id FROM kho").fetchall():
+        gia = {}
+        binh_quan_di_dong(ket_noi, kho["id"], gia)
+        for (phieu_id, sp), g in gia.items():
+            ket_noi.execute(
+                """UPDATE chi_tiet_phieu_ban SET gia_von = ?, gia_von_uoc_tinh = 1
+                   WHERE phieu_ban_id = ? AND san_pham_id = ?
+                     AND COALESCE(kho_id, (SELECT kho_id FROM phieu_ban WHERE id = phieu_ban_id)) = ?""",
+                (g, phieu_id, sp, kho["id"]))
 
 
 def dinh_dang_so(so):

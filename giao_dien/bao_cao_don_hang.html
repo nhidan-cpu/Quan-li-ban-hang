@@ -91,7 +91,7 @@
         const cungNgay = ds.filter((x) => x.ngay === ngay);      // tổng cả ngày, kể cả đơn ở trang khác
         hang([[ngayVn(ngay)], [`${cungNgay.length} đơn`], [""]], cong(cungNgay), "ngay");
       }
-      hang([[d.ma_phieu, d.khach], [`${ngayVn(d.thoi_gian)} ${d.thoi_gian.slice(11, 16)}`], [d.nguoi_tao]], d);
+      hang([[d.ma_phieu, d.khach + (d.thieu_von ? " · chưa có giá vốn" : d.uoc_tinh ? " · giá vốn ước tính" : "")], [`${ngayVn(d.thoi_gian)} ${d.thoi_gian.slice(11, 16)}`], [d.nguoi_tao]], d);
     }
     if (!ds.length) { const tr = el("tr"), td = el("td", "trong", "Không có số liệu."); td.colSpan = COT.length; tr.appendChild(td); $("than").appendChild(tr); }
     const nut = (chu, buoc) => { const b = el("button", "", chu); b.type = "button"; b.disabled = trang + buoc < 1 || trang + buoc > soTrang; b.onclick = () => { trang += buoc; ve(); }; return b; };
