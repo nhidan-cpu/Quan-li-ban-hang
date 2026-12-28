@@ -1,0 +1,544 @@
+diff --git a/giao_dien/phieu_ban.html b/giao_dien/phieu_ban.html
+index 3e6b438..a0a7653 100644
+--- a/giao_dien/phieu_ban.html
++++ b/giao_dien/phieu_ban.html
+@@ -3,7 +3,7 @@
+ <head>
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+-  <title>Quản lý bán hàng - Bán lẻ</title>
++  <title>Quản lý bán hàng - Bán hàng</title>
+   <style>
+     /* ---------- Màu và chữ: giữ đúng tone của các trang hiện có (phieu_ban.html, hang_hoa.html...) ---------- */
+     :root {
+@@ -77,6 +77,9 @@
+     .thanh-chon { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+     .thanh-chon > div { display: flex; align-items: center; gap: 8px; }
+     .thanh-chon label { margin: 0; }
++    .chon-loai { gap: 16px !important; }
++    .chon-loai label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
++    .chon-loai input { width: 16px; height: 16px; margin: 0; accent-color: var(--chinh, #2f6df0); cursor: pointer; }
+ 
+     /* ---------- Lưới dòng hàng ---------- */
+     .khung-luoi { flex: 1; min-height: 160px; overflow: auto; background: #fff; border: 1px solid var(--vien); border-radius: 8px; position: relative; }
+@@ -293,7 +296,7 @@
+   <script src="/tai-nguyen/phien.js"></script>
+   <!-- Thanh trên cùng -->
+   <header class="thanh-tren">
+-    <h1>Bán lẻ</h1>
++    <h1>Bán hàng</h1>
+         <span class="nhan dat-hang" id="nhan-che-do">Hóa đơn mới</span>
+     <div class="day">
+       <span class="mo"><kbd>F1</kbd> tìm sản phẩm</span>
+@@ -314,6 +317,10 @@
+       </div>
+ 
+       <div class="thanh-chon">
++        <div class="chon-loai" role="radiogroup" aria-label="Hình thức bán">
++          <label><input type="radio" name="loai-hinh" id="loai-ban-si" value="ban_si"> Bán sỉ</label>
++          <label><input type="radio" name="loai-hinh" id="loai-nguoi-tieu-dung" value="nguoi_tieu_dung"> Bán cho người tiêu dùng</label>
++        </div>
+         <div>
+           <label for="o-nhan-vien">Nhân viên</label>
+           <select id="o-nhan-vien"></select>
+@@ -491,9 +498,9 @@
+     </div>
+   </dialog>
+ 
+-  <!-- Hộp thoại: danh sách hóa đơn bán lẻ đã tạo -->
++  <!-- Hộp thoại: danh sách hóa đơn bán hàng đã tạo -->
+   <dialog id="hop-danh-sach">
+-    <div class="dau-hop">Danh sách hóa đơn bán lẻ</div>
++    <div class="dau-hop">Danh sách hóa đơn bán hàng</div>
+     <div class="than-hop">
+       <div class="thanh-tim">
+         <input type="search" id="ds-tim" placeholder="Tìm theo mã hóa đơn, nhân viên hoặc ghi chú" aria-label="Tìm hóa đơn">
+@@ -506,7 +513,7 @@
+       </div>
+       <div class="bang-boc">
+         <table class="bang-ds">
+-          <thead><tr><th>Mã hóa đơn</th><th>Thời gian</th><th>Nhân viên</th><th>Trạng thái</th><th class="so">Tổng thanh toán</th><th class="o-thao-tac">Thao tác</th></tr></thead>
++          <thead><tr><th>Mã hóa đơn</th><th>Loại</th><th>Thời gian</th><th>Nhân viên</th><th>Trạng thái</th><th class="so">Tổng thanh toán</th><th class="o-thao-tac">Thao tác</th></tr></thead>
+           <tbody id="ds-than"></tbody>
+         </table>
+       </div>
+@@ -608,13 +615,13 @@
+         return ds.map((sp) => sanPhamTuMayChu(sp, bangGia));
+       },
+ 
+-      // Chỉ lấy phiếu bán lẻ (loai_hinh = "nguoi_tieu_dung")
++      // Lấy cả phiếu bán sỉ lẫn phiếu bán cho người tiêu dùng
+       async docDanhSachHoaDon(tuKhoa, trangThai) {
+         const q = new URLSearchParams();
+         if (tuKhoa && tuKhoa.trim()) q.set("tu_khoa", tuKhoa.trim());
+         if (trangThai) q.set("trang_thai", trangThai);
+         const ds = await goiApi("/phieu-ban?" + q.toString());
+-        return ds.filter((h) => h.loai_hinh === "nguoi_tieu_dung").map((h) => Object.assign({}, h, { nhan_vien: "" }));
++        return ds.map((h) => Object.assign({}, h, { nhan_vien: "" }));
+       },
+ 
+       async docHoaDon(id) {
+@@ -637,7 +644,7 @@
+           });
+         }
+         return {
+-          id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", nguoi_lap: ph.nguoi_lap_ten || "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
++          id: ph.id, ma_phieu: ph.ma_phieu, loai_hinh: ph.loai_hinh, ngay_gio: ph.ngay_gio, nhan_vien: "", nguoi_lap: ph.nguoi_lap_ten || "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
+           trang_thai: ph.trang_thai, ck_kieu: ph.chiet_khau_kieu, ck_gia_tri: ph.chiet_khau_gia_tri, hinh_thuc: ph.hinh_thuc_thanh_toan, khach_tra: ph.khach_tra, thu_tien_ngay: ph.thu_tien_ngay,
+           khach_hang_id: ph.khach_hang_id, ten_khach_hang: ph.ten_khach_hang, cac_khoi: ph.cac_khoi || [], cac_dong: cacDongMo,
+           kho_id: ph.kho_da_chon ? String(ph.kho_id) : "", ten_kho: ph.kho_da_chon ? ph.ten_kho : "",
+@@ -647,7 +654,7 @@
+       // Lưu phiếu bán lẻ: POST /phieu-ban (mới) hoặc PUT /phieu-ban/{id} (sửa). Chưa lưu được: nhân viên
+       async luuHoaDon(hd) {
+         const thân = JSON.stringify({
+-          khach_hang_id: hd.khach_hang_id || null, ghi_chu: hd.ghi_chu, loai_hinh: "nguoi_tieu_dung", cac_dong: hd.cac_dong,
++          khach_hang_id: hd.khach_hang_id || null, ghi_chu: hd.ghi_chu, loai_hinh: hd.loai_hinh || "nguoi_tieu_dung", cac_dong: hd.cac_dong,
+           ngay_gio: hd.ngay_gio, bang_gia_id: hd.bang_gia_id, trang_thai: hd.trang_thai,
+           kho_id: hd.kho_id, bo_chon_kho: hd.kho_id == null,
+           chiet_khau_kieu: hd.chiet_khau_kieu, chiet_khau_gia_tri: hd.chiet_khau_gia_tri,
+@@ -671,10 +678,10 @@
+       },
+ 
+       // Tính giá từng dòng (giá bảng giá, khối định mức) ở máy chủ
+-      async tinhDongHang(phieuId, cacDong, khoiTat, bangGia) {
++      async tinhDongHang(phieuId, cacDong, khoiTat, bangGia, loaiHinh) {
+         return goiApi("/ban-hang/tinh-dong-hang", { method: "POST", body: JSON.stringify({
+           phieu_id: phieuId || null, cac_dong: cacDong, cac_khoi_khong_ap_dung: khoiTat, lam_moi_dinh_muc: false,
+-          bang_gia_id: bangGia ? Number(bangGia) : null }) });
++          bang_gia_id: bangGia ? Number(bangGia) : null, loai_hinh: loaiHinh || null }) });
+       },
+     };
+ 
+@@ -747,10 +754,35 @@
+       return { ngay: `${n.getFullYear()}-${hai(n.getMonth() + 1)}-${hai(n.getDate())}`, gio: `${hai(n.getHours())}:${hai(n.getMinutes())}` };
+     }
+ 
++    // Hình thức bán: "ban_si" (mặc định) hoặc "nguoi_tieu_dung". Hóa đơn mới nhớ lựa chọn lần trước trên máy này.
++    const KHOA_LOAI_HINH = "ban_hang.loai_hinh";
++    function loaiHinhMacDinh() {
++      try { const v = localStorage.getItem(KHOA_LOAI_HINH); if (v === "ban_si" || v === "nguoi_tieu_dung") return v; } catch (e) { /* không dùng được bộ nhớ trình duyệt */ }
++      return "ban_si";
++    }
++    function laBanSi() { return hoaDon.loaiHinh === "ban_si"; }
++
++    // Số lượng (theo đơn vị chính) quy ra các đơn vị lớn hơn, ví dụ lốc = 6 chai, thùng = 12 chai: 18 chai -> "1 thùng + 1 lốc".
++    // Chỉ ghi khi số lượng từ hệ số quy đổi nhỏ nhất trở lên. Phần còn dư theo đơn vị chính ghi cuối ("+ 3 chai").
++    function ghiChuQuyDoi(dong) {
++      if (dong.tenDonVi !== dong.donViChinh) return "";
++      const cacHeSo = dong.cacDonVi.filter((d) => !d.laChinh && d.heSo > 1).sort((a, b) => b.heSo - a.heSo);
++      if (cacHeSo.length === 0) return "";
++      let con = Math.round(dong.soLuong * 1000) / 1000;
++      if (!(con >= cacHeSo[cacHeSo.length - 1].heSo)) return "";
++      const phan = [];
++      for (const dv of cacHeSo) {
++        const n = Math.floor(con / dv.heSo + 1e-9);
++        if (n > 0) { phan.push(`${hienSo(n, 0)} ${dv.ten}`); con = Math.round((con - n * dv.heSo) * 1000) / 1000; }
++      }
++      if (con > 0) phan.push(`${hienSo(con, 3)} ${dong.donViChinh}`);
++      return "= " + phan.join(" + ");
++    }
++
+     function hoaDonTrong() {
+       const { ngay, gio } = homNay();
+       return {
+-        id: null, ma: "", nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [], khoId: "",
++        id: null, ma: "", loaiHinh: loaiHinhMacDinh(), nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [], khoId: "",
+         ngay, gio, ghiChu: "", trangThai: "hoan_thanh",    // phiếu mới mặc định Hoàn thành; mở lại phiếu thì theo trạng thái đã lưu
+         ckKieu: "phan_tram", ckGiaTri: 0,
+         hinhThuc: "tien_mat", khachTra: 0, khachTraTuDong: true,
+@@ -807,16 +839,23 @@
+     function themSanPham(sp, tenDonVi) {
+       daSua = true;
+       const dongCu = cacDong.find((d) => d.sanPhamId === sp.san_pham_id);
++      const dauDanh = !laBanSi();    // bán cho người tiêu dùng: sản phẩm vừa quét/chọn nằm ở dòng đầu
+       if (dongCu) {
+         dongCu.soLuong += 1;
+         datO(dongCu.dom.oSl, hienSo(dongCu.soLuong, 3));
++        if (dauDanh && cacDong[0] !== dongCu) {
++          cacDong.splice(cacDong.indexOf(dongCu), 1);
++          cacDong.unshift(dongCu);
++          thanLuoi.prepend(dongCu.dom.hang);
++        }
+         capNhatDong(dongCu);
++        if (dauDanh) danhSoThuTu();
+         chayHieuUngThem(dongCu);
+         return;
+       }
+       const dong = taoDongTuSanPham(sp, tenDonVi || sp.don_vi_chinh);
+-      cacDong.push(dong);
+-      thanLuoi.appendChild(taoHang(dong));
++      if (dauDanh) { cacDong.unshift(dong); thanLuoi.prepend(taoHang(dong)); }
++      else { cacDong.push(dong); thanLuoi.appendChild(taoHang(dong)); }
+       capNhatDong(dong);
+       danhSoThuTu();
+       chayHieuUngThem(dong);
+@@ -1078,7 +1117,8 @@
+       d.loiKho.textContent = dong.trongKho === false ? `Sản phẩm này không tồn tại trong kho ${tenKhoDangChon()}` : "";
+ 
+       // Đơn vị quy đổi: hiện số lượng quy ra đơn vị chính (ví dụ 1 thùng = 12 chai)
+-      d.phuSl.textContent = heSo !== 1 ? `= ${hienSo(soChinh, 3)} ${dong.donViChinh}` : "";
++      // Bán sỉ: bán theo đơn vị chính mà đủ một đơn vị lớn thì ghi quy đổi (ví dụ "= 1 thùng + 1 lốc")
++      d.phuSl.textContent = heSo !== 1 ? `= ${hienSo(soChinh, 3)} ${dong.donViChinh}` : (laBanSi() ? ghiChuQuyDoi(dong) : "");
+ 
+       // Dòng chữ nhỏ dưới đơn giá: giá sau chiết khấu, và giá của 1 đơn vị chính khi bán theo đơn vị quy đổi
+       const giaSau = giaSauChietKhau(dong.donGia, dong.ckKieu, dong.ckGiaTri);
+@@ -1112,7 +1152,7 @@
+         don_gia: d.giaTay && d.donGia != null ? d.donGia : null, lam_moi_gia: !!d.lamMoi || (d.giaTay && d.donGia == null),
+       }));
+       let kq;
+-      try { kq = await mayChu.tinhDongHang(hoaDon.id, cacDongGui, hoaDon.khoiTat, hoaDon.bangGia); }
++      try { kq = await mayChu.tinhDongHang(hoaDon.id, cacDongGui, hoaDon.khoiTat, hoaDon.bangGia, hoaDon.loaiHinh); }
+       catch (loi) { if (lan === soLanTinh) thongBaoLoi.textContent = loi.message; return; }
+       if (lan !== soLanTinh) return;    // đã có lần tính mới hơn
+       dangApDungMayChu = true;
+@@ -1254,7 +1294,7 @@
+     // Gom form thành dữ liệu để lưu (cùng dạng với máy chủ)
+     function layHoaDonTuForm() {
+       return {
+-        id: hoaDon.id, ghi_chu: hoaDon.ghiChu, khach_hang_id: hoaDon.khachHangId,
++        id: hoaDon.id, ghi_chu: hoaDon.ghiChu, khach_hang_id: hoaDon.khachHangId, loai_hinh: hoaDon.loaiHinh,
+         ngay_gio: hoaDon.ngay ? `${hoaDon.ngay} ${hoaDon.gio || "00:00"}` : "",
+         bang_gia_id: hoaDon.bangGia ? Number(hoaDon.bangGia) : null,
+         kho_id: hoaDon.khoId ? Number(hoaDon.khoId) : null,
+@@ -1423,7 +1463,8 @@
+     // Gợi ý: định mức giá chỉ áp dụng cho bảng giá bán lẻ (bảng mặc định)
+     function capNhatGoiYBangGia() {
+       const laBanLe = hoaDon.bangGia === BANG_BAN_LE_ID;
+-      $("goi-y-bang-gia").textContent = laBanLe ? "" : "Bảng giá này không áp dụng định mức giá (chỉ bảng giá bán lẻ có).";
++      $("goi-y-bang-gia").textContent = laBanSi() ? "Bán sỉ không áp dụng định mức giá."
++        : laBanLe ? "" : "Bảng giá này không áp dụng định mức giá (chỉ bảng giá bán lẻ có).";
+     }
+ 
+     // Đổi bảng giá: tất cả các dòng lấy lại giá của bảng mới (giá gõ tay bị bỏ); đơn vị quy đổi chưa có giá trong
+@@ -1453,11 +1494,24 @@
+         datO(dong.dom.oGia, dong.dom.oGia.dinhDang(dong.donGia));
+       }
+       capNhatGoiYBangGia();
+-      if (moi !== BANG_BAN_LE_ID) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }   // không áp định mức
++      if (moi !== BANG_BAN_LE_ID || laBanSi()) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }   // không áp định mức
+       danhDauDaSua();
+       cacDong.forEach(capNhatDong);
+       tinhTong();
+     });
++    // Đổi hình thức bán: tick ô nào thì mở form đó. Bán sỉ bỏ định mức giá; bán cho người tiêu dùng có định mức (bảng giá bán lẻ).
++    for (const o of document.querySelectorAll('input[name="loai-hinh"]')) {
++      o.addEventListener("change", () => {
++        if (!o.checked || hoaDon.loaiHinh === o.value) return;
++        hoaDon.loaiHinh = o.value;
++        if (!hoaDon.id) { try { localStorage.setItem(KHOA_LOAI_HINH, o.value); } catch (e) { /* bỏ qua */ } }
++        capNhatGoiYBangGia();
++        if (laBanSi()) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }
++        danhDauDaSua();
++        cacDong.forEach(capNhatDong);    // vẽ lại ghi chú quy đổi và nhờ máy chủ tính lại giá/khối theo hình thức mới
++        tinhTong();
++      });
++    }
+     $("o-nhan-vien").addEventListener("change", () => { hoaDon.nhanVien = $("o-nhan-vien").value; danhDauDaSua(); });
+     $("f-ngay").addEventListener("change", () => { hoaDon.ngay = $("f-ngay").value; danhDauDaSua(); });
+     $("f-gio").addEventListener("change", () => { hoaDon.gio = $("f-gio").value; danhDauDaSua(); });
+@@ -1554,6 +1608,8 @@
+       $("f-khach-hang").value = hoaDon.khachHangId ? String(hoaDon.khachHangId) : "";
+       $("o-nhan-vien").value = hoaDon.nhanVien;
+       $("o-bang-gia").value = hoaDon.bangGia;
++      $("loai-ban-si").checked = hoaDon.loaiHinh === "ban_si";
++      $("loai-nguoi-tieu-dung").checked = hoaDon.loaiHinh !== "ban_si";
+       capNhatGoiYBangGia();
+       $("f-ma").value = hoaDon.ma;
+       $("f-ngay").value = hoaDon.ngay;
+@@ -1624,7 +1680,7 @@
+       thanLuoi.innerHTML = "";
+       const [ngay, gio] = hd.ngay_gio.split(" ");
+       hoaDon = {
+-        id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, nguoiLap: hd.nguoi_lap, tenKhachHang: hd.ten_khach_hang, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
++        id: hd.id, ma: hd.ma_phieu, loaiHinh: hd.loai_hinh === "ban_si" ? "ban_si" : "nguoi_tieu_dung", nhanVien: hd.nhan_vien, nguoiLap: hd.nguoi_lap, tenKhachHang: hd.ten_khach_hang, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
+         khachHangId: hd.khach_hang_id, khoId: hd.kho_id, tenKho: hd.ten_kho, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
+         ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
+         hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > hd.tong_thanh_toan),
+@@ -1670,7 +1726,7 @@
+       const than = $("ds-than");
+       than.innerHTML = "";
+       if (ds.length === 0) {
+-        const tr = tao("tr"); const td = tao("td", "trong", "Chưa có hóa đơn nào."); td.colSpan = 6; tr.appendChild(td); than.appendChild(tr);
++        const tr = tao("tr"); const td = tao("td", "trong", "Chưa có hóa đơn nào."); td.colSpan = 7; tr.appendChild(td); than.appendChild(tr);
+         return;
+       }
+       for (const h of ds) {
+@@ -1680,7 +1736,7 @@
+         const [nam, thang, ngayTrongThang] = ngay.split("-");
+         const oMa = tao("td", null, h.ma_phieu); oMa.style.fontWeight = "650";
+         const oTrangThai = tao("td"); oTrangThai.appendChild(tao("span", "nhan " + TRANG_THAI[h.trang_thai].lop, TRANG_THAI[h.trang_thai].ten));
+-        tr.append(oMa, tao("td", null, `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`), tao("td", null, h.nhan_vien), oTrangThai,
++        tr.append(oMa, tao("td", null, h.loai_hinh === "ban_si" ? "Bán sỉ" : "Người tiêu dùng"), tao("td", null, `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`), tao("td", null, h.nhan_vien), oTrangThai,
+           tao("td", "so", dinhDangTien(h.tong_thanh_toan)),
+           ThaoTac.taoO(
+             { sua: () => moHoaDon(h.id), huy: () => huyHoaDon(h), xoa: () => xoaHoaDon(h) },
+diff --git a/kiem_thu/kiem_thu_dong_phieu_ban.py b/kiem_thu/kiem_thu_dong_phieu_ban.py
+index ed3983e..c38d263 100644
+--- a/kiem_thu/kiem_thu_dong_phieu_ban.py
++++ b/kiem_thu/kiem_thu_dong_phieu_ban.py
+@@ -222,7 +222,7 @@ phai_bao_loi("số lượng không phải số", moi(DongPhieuBan(sp_a.id, "abc"
+ phai_bao_loi("đơn giá âm", moi(DongPhieuBan(sp_a.id, 1, "", -5)), "không âm")
+ phai_bao_loi("đơn giá không phải số", moi(DongPhieuBan(sp_a.id, 1, "", "abc")), "không âm")
+ phai_bao_loi("sản phẩm không tồn tại", moi(DongPhieuBan(999, 1)), "không tìm thấy sản phẩm")
+-phai_bao_loi("không còn lập được phiếu bán sỉ", moi_si := (lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1)]))), "không còn nữa")
++phai_bao_loi("loại hình lạ báo lỗi", moi_si := (lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="abc", cac_dong=[DongPhieuBan(sp_a.id, 1)]))), "Loại hình")
+ p_si = PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1)])
+ luu_phieu_ban_moi(p_si, datetime(2026, 11, 26, 9, 30))
+ d_si = doc(p_si.id)
+diff --git a/kiem_thu/kiem_thu_phieu_ban.py b/kiem_thu/kiem_thu_phieu_ban.py
+index eb81b98..b0639fa 100644
+--- a/kiem_thu/kiem_thu_phieu_ban.py
++++ b/kiem_thu/kiem_thu_phieu_ban.py
+@@ -117,10 +117,12 @@ p6 = PhieuBan(kh_b.id, "đơn sỉ cũ")
+ luu_phieu_ban_moi(p6, datetime(2026, 11, 26, 9, 0))
+ chay_sql("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = ?", (p6.id,))   # giả lập dữ liệu cũ
+ d = doc(p6.id)
+-kiem_tra("phiếu sỉ cũ vẫn đọc được: ghi 'Bán sỉ (phiếu cũ)', mã BH261126-0001",
+-         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ (phiếu cũ)")
+-phai_bao_loi("không lập mới được phiếu bán sỉ",
+-             lambda: luu_phieu_ban_moi(PhieuBan(None, "", "ban_si"), datetime(2026, 11, 26, 9, 5)), "không còn nữa")
++kiem_tra("phiếu bán sỉ đọc được: ghi 'Bán sỉ', mã BH261126-0001",
++         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ")
++p6b = PhieuBan(None, "", "ban_si")
++luu_phieu_ban_moi(p6b, datetime(2026, 11, 26, 9, 5))
++kiem_tra("lập mới được phiếu bán sỉ", doc(p6b.id)["loai_hinh"] == "ban_si")
++chay_sql("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (p6b.id,))
+ phai_bao_loi("loại hình không hợp lệ thì báo lỗi",
+              lambda: luu_phieu_ban_moi(PhieuBan(None, "", "abc"), datetime(2026, 11, 26, 10, 0)), "Loại hình")
+ kiem_tra("lỗi loại hình không để lại phiếu nào: có đúng 6 phiếu", len(tim()) == 6)
+diff --git a/kiem_thu/kiem_thu_phieu_ban_bang_gia.py b/kiem_thu/kiem_thu_phieu_ban_bang_gia.py
+index 9be535b..ac9f6db 100644
+--- a/kiem_thu/kiem_thu_phieu_ban_bang_gia.py
++++ b/kiem_thu/kiem_thu_phieu_ban_bang_gia.py
+@@ -239,8 +239,41 @@ ket_noi = mo_ket_noi()
+ ket_noi.execute("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = ?", (p3.id,))
+ ket_noi.commit()
+ ket_noi.close()
+-kiem_tra("phiếu sỉ cũ vẫn đọc được", doc(p3.id)["loai_hinh"] == "ban_si")
++kiem_tra("phiếu bán sỉ đọc được và không áp dụng định mức giá", doc(p3.id)["loai_hinh"] == "ban_si" and not doc(p3.id)["co_dinh_muc"])
+ luu_sua_phieu_ban(PhieuBan(id=p3.id, trang_thai="dat_hang", ghi_chu="mở lại"))
+-kiem_tra("sửa phiếu sỉ cũ thì thành phiếu bán thường", doc(p3.id)["loai_hinh"] == "nguoi_tieu_dung")
++kiem_tra("sửa không gửi loại hình thì giữ loại hình cũ (bán sỉ)", doc(p3.id)["loai_hinh"] == "ban_si")
++luu_sua_phieu_ban(PhieuBan(id=p3.id, loai_hinh="nguoi_tieu_dung", trang_thai="dat_hang"))
++kiem_tra("sửa có gửi loại hình thì đổi sang bán cho người tiêu dùng", doc(p3.id)["loai_hinh"] == "nguoi_tieu_dung")
++
++# ---------------------------------------------------------------- Bán sỉ: không áp dụng định mức giá (không gộp khối)
++def xt_loai(cac_dong, loai_hinh, phieu_id=None):
++    ket_noi = mo_ket_noi()
++    try:
++        return xem_truoc_dong_hang(ket_noi, phieu_id, cac_dong, None, False, BAN_LE, loai_hinh)
++    finally:
++        ket_noi.close()
++
++
++cd_si = [DongPhieuBan(sp_a.id, 6, "chai"), DongPhieuBan(sp_b.id, 1)]
++r_le = xt_loai(cd_si, "nguoi_tieu_dung")
++r_si = xt_loai(cd_si, "ban_si")
++kiem_tra("xem trước bán cho người tiêu dùng: có định mức, có khối", r_le["co_dinh_muc"] and len(r_le["cac_khoi"]) > 0)
++kiem_tra("xem trước bán sỉ: không định mức, không khối, giá theo bảng giá",
++         not r_si["co_dinh_muc"] and r_si["cac_khoi"] == [] and not any(x["trong_khoi"] for x in r_si["cac_dong"])
++         and [x["don_gia"] for x in r_si["cac_dong"]] == [10000, 20000])
++p_si2 = PhieuBan(loai_hinh="ban_si", bang_gia_id=BAN_LE, cac_dong=cd_si)
++luu_phieu_ban_moi(p_si2)
++d_si2 = doc(p_si2.id)
++kiem_tra("lưu phiếu bán sỉ: giữ loại hình, không khối, không giảm định mức",
++         d_si2["loai_hinh"] == "ban_si" and not d_si2["co_dinh_muc"] and d_si2["cac_khoi"] == []
++         and [x["don_gia"] for x in d_si2["cac_dong"]] == [10000, 20000])
++p_le2 = PhieuBan(bang_gia_id=BAN_LE, cac_dong=cd_si)
++luu_phieu_ban_moi(p_le2)
++kiem_tra("phiếu không gửi loại hình là bán cho người tiêu dùng, có định mức",
++         doc(p_le2.id)["loai_hinh"] == "nguoi_tieu_dung" and doc(p_le2.id)["co_dinh_muc"]
++         and doc(p_le2.id)["cac_dong"][0]["don_gia"] == 9000)
++luu_sua_phieu_ban(PhieuBan(id=p_si2.id, cac_dong=cd_si))
++kiem_tra("sửa phiếu sỉ (không gửi loại hình) vẫn không áp định mức",
++         doc(p_si2.id)["loai_hinh"] == "ban_si" and doc(p_si2.id)["cac_dong"][0]["don_gia"] == 10000)
+ 
+ print("\nTất cả kiểm thử phiếu bán (ngày giờ, trạng thái, bảng giá) đã đạt.")
+diff --git a/main.py b/main.py
+index 2c832bc..11fe58d 100644
+--- a/main.py
++++ b/main.py
+@@ -1093,8 +1093,9 @@ class PhieuBanNhap(BaseModel):
+     # Phiếu đang Hoàn thành muốn sửa thì gửi "dat_hang" (mở lại và sửa trong cùng lần lưu).
+     trang_thai: str | None = None
+ 
+-    # Loại hình: chỉ còn "nguoi_tieu_dung" (đã bỏ phiếu bán sỉ), gửi giá trị khác sẽ báo lỗi
+-    loai_hinh: str = "nguoi_tieu_dung"
++    # Loại hình: "ban_si" (bán sỉ, không áp dụng định mức giá) hoặc "nguoi_tieu_dung". Trống: phiếu mới là
++    # "nguoi_tieu_dung", khi sửa thì giữ loại hình cũ.
++    loai_hinh: str | None = None
+ 
+     # Danh sách dòng hàng. Không gửi (null) là giữ nguyên dòng hàng đã lưu; gửi danh sách (kể cả rỗng)
+     # là thay toàn bộ dòng hàng của phiếu bằng danh sách này.
+@@ -1182,7 +1183,7 @@ def them_phieu_ban(du_lieu: PhieuBanNhap, request: Request):
+ def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap, request: Request):
+     kiem_tra_quyen_khi_ban(request, du_lieu)
+     phieu = phieu_ban.PhieuBan(
+-        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
++        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id, loai_hinh=du_lieu.loai_hinh,
+         kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
+         hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, thu_tien_ngay=du_lieu.thu_tien_ngay, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
+         trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
+@@ -1266,6 +1267,8 @@ class TinhDongHangNhap(BaseModel):
+     lam_moi_dinh_muc: bool = False
+     # Bảng giá đang chọn trên form (trống: bảng của phiếu đang sửa, hoặc bảng giá bán lẻ mặc định nếu phiếu mới)
+     bang_gia_id: int | None = None
++    # Loại hình đang chọn trên form ("ban_si" thì không áp dụng định mức giá); trống: loại hình của phiếu đang sửa
++    loai_hinh: str | None = None
+ 
+ 
+ # Tính thử các dòng hàng: giá sau giảm định mức, thành tiền, các khối định mức và tổng thanh toán,
+@@ -1281,7 +1284,7 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
+     try:
+         return phieu_ban.xem_truoc_dong_hang(
+             ket_noi, du_lieu.phieu_id, cac_dong, du_lieu.cac_khoi_khong_ap_dung, du_lieu.lam_moi_dinh_muc,
+-            du_lieu.bang_gia_id,
++            du_lieu.bang_gia_id, du_lieu.loai_hinh,
+         )
+     except ValueError as loi:
+         raise HTTPException(status_code=400, detail=str(loi))
+diff --git a/nghiep_vu/phieu_ban.py b/nghiep_vu/phieu_ban.py
+index 34bd873..a2ed744 100644
+--- a/nghiep_vu/phieu_ban.py
++++ b/nghiep_vu/phieu_ban.py
+@@ -32,9 +32,9 @@ CHUYEN_TRANG_THAI = {
+     "da_huy": (),
+ }
+ 
+-# Loại hình phiếu bán: chỉ còn một form bán hàng ("nguoi_tieu_dung"). "ban_si" chỉ còn để đọc các phiếu bán sỉ
+-# cũ (nếu có) trong dữ liệu; không tạo mới được, và phiếu cũ sửa lại thì thành phiếu bán thường.
+-TEN_LOAI_HINH = {"nguoi_tieu_dung": "Bán cho người tiêu dùng", "ban_si": "Bán sỉ (phiếu cũ)"}
++# Loại hình phiếu bán: "ban_si" (bán sỉ, form mặc định: không áp dụng định mức giá/khối) và "nguoi_tieu_dung"
++# (bán cho người tiêu dùng: có định mức giá nếu dùng bảng giá bán lẻ mặc định).
++TEN_LOAI_HINH = {"nguoi_tieu_dung": "Bán cho người tiêu dùng", "ban_si": "Bán sỉ"}
+ 
+ 
+ @dataclass
+@@ -64,7 +64,8 @@ class PhieuBan:
+     # Ghi chú của cả phiếu, có thể để trống (ví dụ: giao buổi sáng)
+     ghi_chu: str = ""
+     # Loại hình: chỉ còn "nguoi_tieu_dung" (đã bỏ phiếu bán sỉ)
+-    loai_hinh: str = "nguoi_tieu_dung"
++    # Trống (None): phiếu mới là "nguoi_tieu_dung"; khi sửa thì giữ loại hình cũ
++    loai_hinh: str | None = None
+     # Kho chung cho cả phiếu (để trống là kho mặc định; khi sửa để trống là giữ kho cũ)
+     kho_id: int = None
+     # Gửi True để bỏ chọn kho xuất (về "chưa chọn"); kho_id để trống mà không bỏ chọn thì khi sửa là giữ như cũ
+@@ -112,10 +113,10 @@ class PhieuBan:
+                 raise ValueError("Khách hàng không hợp lệ.")
+         # Ghi chú: bỏ khoảng trắng thừa ở hai đầu; để trống cũng được
+         self.ghi_chu = (self.ghi_chu or "").strip()
+-        # Quy tắc: không còn bán sỉ
+-        if self.loai_hinh == "ban_si":
+-            raise ValueError("Phiếu bán sỉ không còn nữa, chỉ lập được phiếu bán hàng thông thường.")
+-        if self.loai_hinh != "nguoi_tieu_dung":
++        # Loại hình: trống là không đổi (phiếu mới sẽ là bán cho người tiêu dùng như trước đây)
++        if self.loai_hinh in ("", 0):
++            self.loai_hinh = None
++        if self.loai_hinh is not None and self.loai_hinh not in TEN_LOAI_HINH:
+             raise ValueError("Loại hình phiếu bán không hợp lệ.")
+         # Bảng giá để trống (None, rỗng hoặc 0) là không chọn
+         if self.bang_gia_id in (None, "", 0):
+@@ -597,25 +598,29 @@ def khoi_thanh_dict(khoi, cac_dong):
+     return ket_qua
+ 
+ 
+-def bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id):
++def bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id, loai_hinh=None):
+     """Chốt bảng giá để tính các dòng của một phiếu (phieu_id là None nếu phiếu mới).
+     Trả về (id bảng giá, có áp dụng định mức không, vừa đổi sang bảng giá khác không).
+-    Chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá."""
++    Chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá, và phiếu bán sỉ thì không bao giờ áp dụng.
++    loai_hinh trống: lấy loại hình đã lưu của phiếu (phiếu mới coi là bán cho người tiêu dùng)."""
+     bang_cu_id = None
+     if phieu_id is not None:
+-        dong = ket_noi.execute("SELECT bang_gia_id FROM phieu_ban WHERE id = ?", (phieu_id,)).fetchone()
++        dong = ket_noi.execute(
++            "SELECT bang_gia_id, loai_hinh FROM phieu_ban WHERE id = ?", (phieu_id,)).fetchone()
+         bang_cu_id = None if dong is None else dong["bang_gia_id"]
++        if not loai_hinh and dong is not None:
++            loai_hinh = dong["loai_hinh"]
+     bang_id, ma_mac_dinh = chot_bang_gia(ket_noi, bang_gia_id, bang_cu_id, dang_sua=phieu_id is not None)
+     doi_bang = phieu_id is not None and bang_cu_id is not None and bang_id != bang_cu_id
+-    return bang_id, ma_mac_dinh == "ban_le", doi_bang
++    return bang_id, ma_mac_dinh == "ban_le" and loai_hinh != "ban_si", doi_bang
+ 
+ 
+ def xem_truoc_dong_hang(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, lam_moi_dinh_muc=False,
+-                        bang_gia_id=None):
++                        bang_gia_id=None, loai_hinh=None):
+     """TÍNH THỬ các dòng hàng (giá, khối định mức, tổng) đúng như khi lưu nhưng KHÔNG ghi gì.
+     phieu_id là phiếu đang sửa (để giữ ảnh chụp cũ), None nếu là phiếu mới. bang_gia_id: bảng giá đang chọn
+     trên form (để trống là bảng giá của phiếu đang sửa, hoặc bảng giá bán lẻ mặc định nếu là phiếu mới)."""
+-    bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id)
++    bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id, loai_hinh)
+     cac_dong_tinh, cac_khoi = chuan_bi_cac_dong(
+         ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung, lam_moi_dinh_muc, bang_id, co_dinh_muc, doi_bang
+     )
+@@ -759,7 +764,7 @@ def dong_thanh_phieu(dong):
+         # Bảng giá của phiếu; chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá
+         "bang_gia_id": dong["bang_gia_id"],
+         "ten_bang_gia": dong["ten_bang_gia"] or "",
+-        "co_dinh_muc": dong["ma_bang_gia_mac_dinh"] == "ban_le",
++        "co_dinh_muc": dong["ma_bang_gia_mac_dinh"] == "ban_le" and dong["loai_hinh"] != "ban_si",
+         "so_dong": dong["so_dong"],
+         # Chiết khấu cả hóa đơn; tong_thanh_toan là số tiền phải trả sau chiết khấu
+         "chiet_khau_kieu": dong["chiet_khau_kieu"],
+@@ -854,7 +859,8 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
+     try:
+         kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
+         kho_phieu_id, kho_da_chon = chot_kho_xuat(ket_noi, phieu.kho_id, phieu.bo_chon_kho)
+-        bang_id, co_dinh_muc, _ = bang_gia_cua_phieu(ket_noi, None, phieu.bang_gia_id)
++        bang_id, co_dinh_muc, _ = bang_gia_cua_phieu(ket_noi, None, phieu.bang_gia_id, phieu.loai_hinh)
++        loai_hinh = phieu.loai_hinh or "nguoi_tieu_dung"
+         ck_kieu, ck_gia_tri = chot_chiet_khau(phieu)
+         hinh_thuc, khach_tra = chot_thanh_toan(phieu)
+         ma_phieu = tao_ma_phieu_ban(ket_noi, thoi_diem)
+@@ -863,8 +869,8 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
+             """INSERT INTO phieu_ban
+                    (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu, kho_id, kho_da_chon, bang_gia_id,
+                     chiet_khau_kieu, chiet_khau_gia_tri, hinh_thuc_thanh_toan, khach_tra, thu_tien_ngay)
+-               VALUES (?, ?, 'dat_hang', 'nguoi_tieu_dung', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+-            (ma_phieu, ngay_gio, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id,
++               VALUES (?, ?, 'dat_hang', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
++            (ma_phieu, ngay_gio, loai_hinh, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id,
+              ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, 1 if phieu.thu_tien_ngay else 0),
+         )
+         phieu_id = con_tro.lastrowid
+@@ -935,7 +941,8 @@ def luu_sua_phieu_ban(phieu):
+             kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
+         # Kho chung và bảng giá: không gửi thì giữ cái cũ
+         kho_phieu_id, kho_da_chon = chot_kho_xuat(ket_noi, phieu.kho_id, phieu.bo_chon_kho, cu)
+-        bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu.id, phieu.bang_gia_id)
++        bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu.id, phieu.bang_gia_id, phieu.loai_hinh)
++        loai_hinh = phieu.loai_hinh or cu["loai_hinh"]
+         ngay_gio = phieu.ngay_gio or cu["ngay_gio"]
+         ck_kieu, ck_gia_tri = chot_chiet_khau(phieu, cu)
+         hinh_thuc, khach_tra = chot_thanh_toan(phieu, cu)
+@@ -952,14 +959,14 @@ def luu_sua_phieu_ban(phieu):
+             if cac_ma:
+                 raise ValueError(
+                     f"{cu['ma_phieu']} đã phát sinh {', '.join(cac_ma)}, muốn sửa hãy hủy phiếu phát sinh trước.")
+-        # Phiếu bán sỉ cũ (nếu có) sửa lại thì thành phiếu bán thường
++        # Loại hình: không gửi thì giữ loại hình cũ
+         ket_noi.execute(
+             """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, kho_da_chon = ?, bang_gia_id = ?,
+                       ngay_gio = ?, chiet_khau_kieu = ?, chiet_khau_gia_tri = ?, hinh_thuc_thanh_toan = ?,
+-                      khach_tra = ?, thu_tien_ngay = ?, loai_hinh = 'nguoi_tieu_dung'
++                      khach_tra = ?, thu_tien_ngay = ?, loai_hinh = ?
+                WHERE id = ?""",
+             (phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id, ngay_gio,
+-             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, thu_ngay, phieu.id),
++             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, thu_ngay, loai_hinh, phieu.id),
+         )
+         # Đổi kho chung mà không gửi lại dòng hàng thì các dòng đã lưu cũng chuyển sang kho mới
+         if phieu.cac_dong is None and kho_phieu_id != cu["kho_id"]:
+@@ -999,7 +1006,7 @@ def luu_sua_phieu_ban(phieu):
+         phieu.ma_phieu = cu["ma_phieu"]
+         phieu.ngay_gio = ngay_gio
+         phieu.trang_thai = trang_thai_sau
+-        phieu.loai_hinh = "nguoi_tieu_dung"
++        phieu.loai_hinh = loai_hinh
+     except Exception:
+         # Có lỗi thì hủy hết, phiếu giữ nguyên như cũ
+         ket_noi.rollback()

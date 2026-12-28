@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quản lý bán hàng - Bán lẻ</title>
+  <title>Quản lý bán hàng - Bán hàng</title>
   <style>
     /* ---------- Màu và chữ: giữ đúng tone của các trang hiện có (phieu_ban.html, hang_hoa.html...) ---------- */
     :root {
@@ -77,6 +77,9 @@
     .thanh-chon { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .thanh-chon > div { display: flex; align-items: center; gap: 8px; }
     .thanh-chon label { margin: 0; }
+    .chon-loai { gap: 16px !important; }
+    .chon-loai label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+    .chon-loai input { width: 16px; height: 16px; margin: 0; accent-color: var(--chinh, #2f6df0); cursor: pointer; }
 
     /* ---------- Lưới dòng hàng ---------- */
     .khung-luoi { flex: 1; min-height: 160px; overflow: auto; background: #fff; border: 1px solid var(--vien); border-radius: 8px; position: relative; }
@@ -293,7 +296,7 @@
   <script src="/tai-nguyen/phien.js"></script>
   <!-- Thanh trên cùng -->
   <header class="thanh-tren">
-    <h1>Bán lẻ</h1>
+    <h1>Bán hàng</h1>
         <span class="nhan dat-hang" id="nhan-che-do">Hóa đơn mới</span>
     <div class="day">
       <span class="mo"><kbd>F1</kbd> tìm sản phẩm</span>
@@ -314,6 +317,10 @@
       </div>
 
       <div class="thanh-chon">
+        <div class="chon-loai" role="radiogroup" aria-label="Hình thức bán">
+          <label><input type="radio" name="loai-hinh" id="loai-ban-si" value="ban_si"> Bán sỉ</label>
+          <label><input type="radio" name="loai-hinh" id="loai-nguoi-tieu-dung" value="nguoi_tieu_dung"> Bán cho người tiêu dùng</label>
+        </div>
         <div>
           <label for="o-nhan-vien">Nhân viên</label>
           <select id="o-nhan-vien"></select>
@@ -491,9 +498,9 @@
     </div>
   </dialog>
 
-  <!-- Hộp thoại: danh sách hóa đơn bán lẻ đã tạo -->
+  <!-- Hộp thoại: danh sách hóa đơn bán hàng đã tạo -->
   <dialog id="hop-danh-sach">
-    <div class="dau-hop">Danh sách hóa đơn bán lẻ</div>
+    <div class="dau-hop">Danh sách hóa đơn bán hàng</div>
     <div class="than-hop">
       <div class="thanh-tim">
         <input type="search" id="ds-tim" placeholder="Tìm theo mã hóa đơn, nhân viên hoặc ghi chú" aria-label="Tìm hóa đơn">
@@ -506,7 +513,7 @@
       </div>
       <div class="bang-boc">
         <table class="bang-ds">
-          <thead><tr><th>Mã hóa đơn</th><th>Thời gian</th><th>Nhân viên</th><th>Trạng thái</th><th class="so">Tổng thanh toán</th><th class="o-thao-tac">Thao tác</th></tr></thead>
+          <thead><tr><th>Mã hóa đơn</th><th>Loại</th><th>Thời gian</th><th>Nhân viên</th><th>Trạng thái</th><th class="so">Tổng thanh toán</th><th class="o-thao-tac">Thao tác</th></tr></thead>
           <tbody id="ds-than"></tbody>
         </table>
       </div>
@@ -608,13 +615,13 @@
         return ds.map((sp) => sanPhamTuMayChu(sp, bangGia));
       },
 
-      // Chỉ lấy phiếu bán lẻ (loai_hinh = "nguoi_tieu_dung")
+      // Lấy cả phiếu bán sỉ lẫn phiếu bán cho người tiêu dùng
       async docDanhSachHoaDon(tuKhoa, trangThai) {
         const q = new URLSearchParams();
         if (tuKhoa && tuKhoa.trim()) q.set("tu_khoa", tuKhoa.trim());
         if (trangThai) q.set("trang_thai", trangThai);
         const ds = await goiApi("/phieu-ban?" + q.toString());
-        return ds.filter((h) => h.loai_hinh === "nguoi_tieu_dung").map((h) => Object.assign({}, h, { nhan_vien: "" }));
+        return ds.map((h) => Object.assign({}, h, { nhan_vien: "" }));
       },
 
       async docHoaDon(id) {
@@ -637,7 +644,7 @@
           });
         }
         return {
-          id: ph.id, ma_phieu: ph.ma_phieu, ngay_gio: ph.ngay_gio, nhan_vien: "", nguoi_lap: ph.nguoi_lap_ten || "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
+          id: ph.id, ma_phieu: ph.ma_phieu, loai_hinh: ph.loai_hinh, ngay_gio: ph.ngay_gio, nhan_vien: "", nguoi_lap: ph.nguoi_lap_ten || "", bang_gia: String(ph.bang_gia_id), ghi_chu: ph.ghi_chu,
           trang_thai: ph.trang_thai, ck_kieu: ph.chiet_khau_kieu, ck_gia_tri: ph.chiet_khau_gia_tri, hinh_thuc: ph.hinh_thuc_thanh_toan, khach_tra: ph.khach_tra, thu_tien_ngay: ph.thu_tien_ngay,
           khach_hang_id: ph.khach_hang_id, ten_khach_hang: ph.ten_khach_hang, cac_khoi: ph.cac_khoi || [], cac_dong: cacDongMo,
           kho_id: ph.kho_da_chon ? String(ph.kho_id) : "", ten_kho: ph.kho_da_chon ? ph.ten_kho : "",
@@ -647,7 +654,7 @@
       // Lưu phiếu bán lẻ: POST /phieu-ban (mới) hoặc PUT /phieu-ban/{id} (sửa). Chưa lưu được: nhân viên
       async luuHoaDon(hd) {
         const thân = JSON.stringify({
-          khach_hang_id: hd.khach_hang_id || null, ghi_chu: hd.ghi_chu, loai_hinh: "nguoi_tieu_dung", cac_dong: hd.cac_dong,
+          khach_hang_id: hd.khach_hang_id || null, ghi_chu: hd.ghi_chu, loai_hinh: hd.loai_hinh || "nguoi_tieu_dung", cac_dong: hd.cac_dong,
           ngay_gio: hd.ngay_gio, bang_gia_id: hd.bang_gia_id, trang_thai: hd.trang_thai,
           kho_id: hd.kho_id, bo_chon_kho: hd.kho_id == null,
           chiet_khau_kieu: hd.chiet_khau_kieu, chiet_khau_gia_tri: hd.chiet_khau_gia_tri,
@@ -671,10 +678,10 @@
       },
 
       // Tính giá từng dòng (giá bảng giá, khối định mức) ở máy chủ
-      async tinhDongHang(phieuId, cacDong, khoiTat, bangGia) {
+      async tinhDongHang(phieuId, cacDong, khoiTat, bangGia, loaiHinh) {
         return goiApi("/ban-hang/tinh-dong-hang", { method: "POST", body: JSON.stringify({
           phieu_id: phieuId || null, cac_dong: cacDong, cac_khoi_khong_ap_dung: khoiTat, lam_moi_dinh_muc: false,
-          bang_gia_id: bangGia ? Number(bangGia) : null }) });
+          bang_gia_id: bangGia ? Number(bangGia) : null, loai_hinh: loaiHinh || null }) });
       },
     };
 
@@ -747,10 +754,35 @@
       return { ngay: `${n.getFullYear()}-${hai(n.getMonth() + 1)}-${hai(n.getDate())}`, gio: `${hai(n.getHours())}:${hai(n.getMinutes())}` };
     }
 
+    // Hình thức bán: "ban_si" (mặc định) hoặc "nguoi_tieu_dung". Hóa đơn mới nhớ lựa chọn lần trước trên máy này.
+    const KHOA_LOAI_HINH = "ban_hang.loai_hinh";
+    function loaiHinhMacDinh() {
+      try { const v = localStorage.getItem(KHOA_LOAI_HINH); if (v === "ban_si" || v === "nguoi_tieu_dung") return v; } catch (e) { /* không dùng được bộ nhớ trình duyệt */ }
+      return "ban_si";
+    }
+    function laBanSi() { return hoaDon.loaiHinh === "ban_si"; }
+
+    // Số lượng (theo đơn vị chính) quy ra các đơn vị lớn hơn, ví dụ lốc = 6 chai, thùng = 12 chai: 18 chai -> "1 thùng + 1 lốc".
+    // Chỉ ghi khi số lượng từ hệ số quy đổi nhỏ nhất trở lên. Phần còn dư theo đơn vị chính ghi cuối ("+ 3 chai").
+    function ghiChuQuyDoi(dong) {
+      if (dong.tenDonVi !== dong.donViChinh) return "";
+      const cacHeSo = dong.cacDonVi.filter((d) => !d.laChinh && d.heSo > 1).sort((a, b) => b.heSo - a.heSo);
+      if (cacHeSo.length === 0) return "";
+      let con = Math.round(dong.soLuong * 1000) / 1000;
+      if (!(con >= cacHeSo[cacHeSo.length - 1].heSo)) return "";
+      const phan = [];
+      for (const dv of cacHeSo) {
+        const n = Math.floor(con / dv.heSo + 1e-9);
+        if (n > 0) { phan.push(`${hienSo(n, 0)} ${dv.ten}`); con = Math.round((con - n * dv.heSo) * 1000) / 1000; }
+      }
+      if (con > 0) phan.push(`${hienSo(con, 3)} ${dong.donViChinh}`);
+      return "= " + phan.join(" + ");
+    }
+
     function hoaDonTrong() {
       const { ngay, gio } = homNay();
       return {
-        id: null, ma: "", nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [], khoId: "",
+        id: null, ma: "", loaiHinh: loaiHinhMacDinh(), nhanVien: "", bangGia: BANG_BAN_LE_ID, trangThaiGoc: "", khachHangId: null, khoiTat: [], cacKhoi: [], khoId: "",
         ngay, gio, ghiChu: "", trangThai: "hoan_thanh",    // phiếu mới mặc định Hoàn thành; mở lại phiếu thì theo trạng thái đã lưu
         ckKieu: "phan_tram", ckGiaTri: 0,
         hinhThuc: "tien_mat", khachTra: 0, khachTraTuDong: true,
@@ -807,16 +839,23 @@
     function themSanPham(sp, tenDonVi) {
       daSua = true;
       const dongCu = cacDong.find((d) => d.sanPhamId === sp.san_pham_id);
+      const dauDanh = !laBanSi();    // bán cho người tiêu dùng: sản phẩm vừa quét/chọn nằm ở dòng đầu
       if (dongCu) {
         dongCu.soLuong += 1;
         datO(dongCu.dom.oSl, hienSo(dongCu.soLuong, 3));
+        if (dauDanh && cacDong[0] !== dongCu) {
+          cacDong.splice(cacDong.indexOf(dongCu), 1);
+          cacDong.unshift(dongCu);
+          thanLuoi.prepend(dongCu.dom.hang);
+        }
         capNhatDong(dongCu);
+        if (dauDanh) danhSoThuTu();
         chayHieuUngThem(dongCu);
         return;
       }
       const dong = taoDongTuSanPham(sp, tenDonVi || sp.don_vi_chinh);
-      cacDong.push(dong);
-      thanLuoi.appendChild(taoHang(dong));
+      if (dauDanh) { cacDong.unshift(dong); thanLuoi.prepend(taoHang(dong)); }
+      else { cacDong.push(dong); thanLuoi.appendChild(taoHang(dong)); }
       capNhatDong(dong);
       danhSoThuTu();
       chayHieuUngThem(dong);
@@ -1078,7 +1117,8 @@
       d.loiKho.textContent = dong.trongKho === false ? `Sản phẩm này không tồn tại trong kho ${tenKhoDangChon()}` : "";
 
       // Đơn vị quy đổi: hiện số lượng quy ra đơn vị chính (ví dụ 1 thùng = 12 chai)
-      d.phuSl.textContent = heSo !== 1 ? `= ${hienSo(soChinh, 3)} ${dong.donViChinh}` : "";
+      // Bán sỉ: bán theo đơn vị chính mà đủ một đơn vị lớn thì ghi quy đổi (ví dụ "= 1 thùng + 1 lốc")
+      d.phuSl.textContent = heSo !== 1 ? `= ${hienSo(soChinh, 3)} ${dong.donViChinh}` : (laBanSi() ? ghiChuQuyDoi(dong) : "");
 
       // Dòng chữ nhỏ dưới đơn giá: giá sau chiết khấu, và giá của 1 đơn vị chính khi bán theo đơn vị quy đổi
       const giaSau = giaSauChietKhau(dong.donGia, dong.ckKieu, dong.ckGiaTri);
@@ -1112,7 +1152,7 @@
         don_gia: d.giaTay && d.donGia != null ? d.donGia : null, lam_moi_gia: !!d.lamMoi || (d.giaTay && d.donGia == null),
       }));
       let kq;
-      try { kq = await mayChu.tinhDongHang(hoaDon.id, cacDongGui, hoaDon.khoiTat, hoaDon.bangGia); }
+      try { kq = await mayChu.tinhDongHang(hoaDon.id, cacDongGui, hoaDon.khoiTat, hoaDon.bangGia, hoaDon.loaiHinh); }
       catch (loi) { if (lan === soLanTinh) thongBaoLoi.textContent = loi.message; return; }
       if (lan !== soLanTinh) return;    // đã có lần tính mới hơn
       dangApDungMayChu = true;
@@ -1254,7 +1294,7 @@
     // Gom form thành dữ liệu để lưu (cùng dạng với máy chủ)
     function layHoaDonTuForm() {
       return {
-        id: hoaDon.id, ghi_chu: hoaDon.ghiChu, khach_hang_id: hoaDon.khachHangId,
+        id: hoaDon.id, ghi_chu: hoaDon.ghiChu, khach_hang_id: hoaDon.khachHangId, loai_hinh: hoaDon.loaiHinh,
         ngay_gio: hoaDon.ngay ? `${hoaDon.ngay} ${hoaDon.gio || "00:00"}` : "",
         bang_gia_id: hoaDon.bangGia ? Number(hoaDon.bangGia) : null,
         kho_id: hoaDon.khoId ? Number(hoaDon.khoId) : null,
@@ -1423,7 +1463,8 @@
     // Gợi ý: định mức giá chỉ áp dụng cho bảng giá bán lẻ (bảng mặc định)
     function capNhatGoiYBangGia() {
       const laBanLe = hoaDon.bangGia === BANG_BAN_LE_ID;
-      $("goi-y-bang-gia").textContent = laBanLe ? "" : "Bảng giá này không áp dụng định mức giá (chỉ bảng giá bán lẻ có).";
+      $("goi-y-bang-gia").textContent = laBanSi() ? "Bán sỉ không áp dụng định mức giá."
+        : laBanLe ? "" : "Bảng giá này không áp dụng định mức giá (chỉ bảng giá bán lẻ có).";
     }
 
     // Đổi bảng giá: tất cả các dòng lấy lại giá của bảng mới (giá gõ tay bị bỏ); đơn vị quy đổi chưa có giá trong
@@ -1453,11 +1494,24 @@
         datO(dong.dom.oGia, dong.dom.oGia.dinhDang(dong.donGia));
       }
       capNhatGoiYBangGia();
-      if (moi !== BANG_BAN_LE_ID) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }   // không áp định mức
+      if (moi !== BANG_BAN_LE_ID || laBanSi()) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }   // không áp định mức
       danhDauDaSua();
       cacDong.forEach(capNhatDong);
       tinhTong();
     });
+    // Đổi hình thức bán: tick ô nào thì mở form đó. Bán sỉ bỏ định mức giá; bán cho người tiêu dùng có định mức (bảng giá bán lẻ).
+    for (const o of document.querySelectorAll('input[name="loai-hinh"]')) {
+      o.addEventListener("change", () => {
+        if (!o.checked || hoaDon.loaiHinh === o.value) return;
+        hoaDon.loaiHinh = o.value;
+        if (!hoaDon.id) { try { localStorage.setItem(KHOA_LOAI_HINH, o.value); } catch (e) { /* bỏ qua */ } }
+        capNhatGoiYBangGia();
+        if (laBanSi()) { hoaDon.cacKhoi = []; hoaDon.khoiTat = []; veKhoi(); }
+        danhDauDaSua();
+        cacDong.forEach(capNhatDong);    // vẽ lại ghi chú quy đổi và nhờ máy chủ tính lại giá/khối theo hình thức mới
+        tinhTong();
+      });
+    }
     $("o-nhan-vien").addEventListener("change", () => { hoaDon.nhanVien = $("o-nhan-vien").value; danhDauDaSua(); });
     $("f-ngay").addEventListener("change", () => { hoaDon.ngay = $("f-ngay").value; danhDauDaSua(); });
     $("f-gio").addEventListener("change", () => { hoaDon.gio = $("f-gio").value; danhDauDaSua(); });
@@ -1554,6 +1608,8 @@
       $("f-khach-hang").value = hoaDon.khachHangId ? String(hoaDon.khachHangId) : "";
       $("o-nhan-vien").value = hoaDon.nhanVien;
       $("o-bang-gia").value = hoaDon.bangGia;
+      $("loai-ban-si").checked = hoaDon.loaiHinh === "ban_si";
+      $("loai-nguoi-tieu-dung").checked = hoaDon.loaiHinh !== "ban_si";
       capNhatGoiYBangGia();
       $("f-ma").value = hoaDon.ma;
       $("f-ngay").value = hoaDon.ngay;
@@ -1624,7 +1680,7 @@
       thanLuoi.innerHTML = "";
       const [ngay, gio] = hd.ngay_gio.split(" ");
       hoaDon = {
-        id: hd.id, ma: hd.ma_phieu, nhanVien: hd.nhan_vien, nguoiLap: hd.nguoi_lap, tenKhachHang: hd.ten_khach_hang, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
+        id: hd.id, ma: hd.ma_phieu, loaiHinh: hd.loai_hinh === "ban_si" ? "ban_si" : "nguoi_tieu_dung", nhanVien: hd.nhan_vien, nguoiLap: hd.nguoi_lap, tenKhachHang: hd.ten_khach_hang, bangGia: hd.bang_gia, ngay, gio: gio.slice(0, 5),
         khachHangId: hd.khach_hang_id, khoId: hd.kho_id, tenKho: hd.ten_kho, cacKhoi: hd.cac_khoi, khoiTat: hd.cac_khoi.filter((k) => k.khong_ap_dung).map((k) => k.bang_dinh_muc_id),
         ghiChu: hd.ghi_chu, trangThai: hd.trang_thai, trangThaiGoc: hd.trang_thai, ckKieu: hd.ck_kieu, ckGiaTri: hd.ck_gia_tri,
         hinhThuc: hd.hinh_thuc, khachTra: hd.khach_tra, khachTraTuDong: hd.trang_thai !== "hoan_thanh" || !(hd.khach_tra > hd.tong_thanh_toan),
@@ -1670,7 +1726,7 @@
       const than = $("ds-than");
       than.innerHTML = "";
       if (ds.length === 0) {
-        const tr = tao("tr"); const td = tao("td", "trong", "Chưa có hóa đơn nào."); td.colSpan = 6; tr.appendChild(td); than.appendChild(tr);
+        const tr = tao("tr"); const td = tao("td", "trong", "Chưa có hóa đơn nào."); td.colSpan = 7; tr.appendChild(td); than.appendChild(tr);
         return;
       }
       for (const h of ds) {
@@ -1680,7 +1736,7 @@
         const [nam, thang, ngayTrongThang] = ngay.split("-");
         const oMa = tao("td", null, h.ma_phieu); oMa.style.fontWeight = "650";
         const oTrangThai = tao("td"); oTrangThai.appendChild(tao("span", "nhan " + TRANG_THAI[h.trang_thai].lop, TRANG_THAI[h.trang_thai].ten));
-        tr.append(oMa, tao("td", null, `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`), tao("td", null, h.nhan_vien), oTrangThai,
+        tr.append(oMa, tao("td", null, h.loai_hinh === "ban_si" ? "Bán sỉ" : "Người tiêu dùng"), tao("td", null, `${ngayTrongThang}/${thang}/${nam} ${gio.slice(0, 5)}`), tao("td", null, h.nhan_vien), oTrangThai,
           tao("td", "so", dinhDangTien(h.tong_thanh_toan)),
           ThaoTac.taoO(
             { sua: () => moHoaDon(h.id), huy: () => huyHoaDon(h), xoa: () => xoaHoaDon(h) },

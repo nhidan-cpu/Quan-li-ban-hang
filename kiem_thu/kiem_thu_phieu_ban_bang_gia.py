@@ -239,8 +239,41 @@ ket_noi = mo_ket_noi()
 ket_noi.execute("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = ?", (p3.id,))
 ket_noi.commit()
 ket_noi.close()
-kiem_tra("phiếu sỉ cũ vẫn đọc được", doc(p3.id)["loai_hinh"] == "ban_si")
+kiem_tra("phiếu bán sỉ đọc được và không áp dụng định mức giá", doc(p3.id)["loai_hinh"] == "ban_si" and not doc(p3.id)["co_dinh_muc"])
 luu_sua_phieu_ban(PhieuBan(id=p3.id, trang_thai="dat_hang", ghi_chu="mở lại"))
-kiem_tra("sửa phiếu sỉ cũ thì thành phiếu bán thường", doc(p3.id)["loai_hinh"] == "nguoi_tieu_dung")
+kiem_tra("sửa không gửi loại hình thì giữ loại hình cũ (bán sỉ)", doc(p3.id)["loai_hinh"] == "ban_si")
+luu_sua_phieu_ban(PhieuBan(id=p3.id, loai_hinh="nguoi_tieu_dung", trang_thai="dat_hang"))
+kiem_tra("sửa có gửi loại hình thì đổi sang bán cho người tiêu dùng", doc(p3.id)["loai_hinh"] == "nguoi_tieu_dung")
+
+# ---------------------------------------------------------------- Bán sỉ: không áp dụng định mức giá (không gộp khối)
+def xt_loai(cac_dong, loai_hinh, phieu_id=None):
+    ket_noi = mo_ket_noi()
+    try:
+        return xem_truoc_dong_hang(ket_noi, phieu_id, cac_dong, None, False, BAN_LE, loai_hinh)
+    finally:
+        ket_noi.close()
+
+
+cd_si = [DongPhieuBan(sp_a.id, 6, "chai"), DongPhieuBan(sp_b.id, 1)]
+r_le = xt_loai(cd_si, "nguoi_tieu_dung")
+r_si = xt_loai(cd_si, "ban_si")
+kiem_tra("xem trước bán cho người tiêu dùng: có định mức, có khối", r_le["co_dinh_muc"] and len(r_le["cac_khoi"]) > 0)
+kiem_tra("xem trước bán sỉ: không định mức, không khối, giá theo bảng giá",
+         not r_si["co_dinh_muc"] and r_si["cac_khoi"] == [] and not any(x["trong_khoi"] for x in r_si["cac_dong"])
+         and [x["don_gia"] for x in r_si["cac_dong"]] == [10000, 20000])
+p_si2 = PhieuBan(loai_hinh="ban_si", bang_gia_id=BAN_LE, cac_dong=cd_si)
+luu_phieu_ban_moi(p_si2)
+d_si2 = doc(p_si2.id)
+kiem_tra("lưu phiếu bán sỉ: giữ loại hình, không khối, không giảm định mức",
+         d_si2["loai_hinh"] == "ban_si" and not d_si2["co_dinh_muc"] and d_si2["cac_khoi"] == []
+         and [x["don_gia"] for x in d_si2["cac_dong"]] == [10000, 20000])
+p_le2 = PhieuBan(bang_gia_id=BAN_LE, cac_dong=cd_si)
+luu_phieu_ban_moi(p_le2)
+kiem_tra("phiếu không gửi loại hình là bán cho người tiêu dùng, có định mức",
+         doc(p_le2.id)["loai_hinh"] == "nguoi_tieu_dung" and doc(p_le2.id)["co_dinh_muc"]
+         and doc(p_le2.id)["cac_dong"][0]["don_gia"] == 9000)
+luu_sua_phieu_ban(PhieuBan(id=p_si2.id, cac_dong=cd_si))
+kiem_tra("sửa phiếu sỉ (không gửi loại hình) vẫn không áp định mức",
+         doc(p_si2.id)["loai_hinh"] == "ban_si" and doc(p_si2.id)["cac_dong"][0]["don_gia"] == 10000)
 
 print("\nTất cả kiểm thử phiếu bán (ngày giờ, trạng thái, bảng giá) đã đạt.")

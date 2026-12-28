@@ -222,7 +222,7 @@ phai_bao_loi("số lượng không phải số", moi(DongPhieuBan(sp_a.id, "abc"
 phai_bao_loi("đơn giá âm", moi(DongPhieuBan(sp_a.id, 1, "", -5)), "không âm")
 phai_bao_loi("đơn giá không phải số", moi(DongPhieuBan(sp_a.id, 1, "", "abc")), "không âm")
 phai_bao_loi("sản phẩm không tồn tại", moi(DongPhieuBan(999, 1)), "không tìm thấy sản phẩm")
-phai_bao_loi("không còn lập được phiếu bán sỉ", moi_si := (lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="ban_si", cac_dong=[DongPhieuBan(sp_a.id, 1)]))), "không còn nữa")
+phai_bao_loi("loại hình lạ báo lỗi", moi_si := (lambda: luu_phieu_ban_moi(PhieuBan(loai_hinh="abc", cac_dong=[DongPhieuBan(sp_a.id, 1)]))), "Loại hình")
 p_si = PhieuBan(cac_dong=[DongPhieuBan(sp_a.id, 1)])
 luu_phieu_ban_moi(p_si, datetime(2026, 11, 26, 9, 30))
 d_si = doc(p_si.id)

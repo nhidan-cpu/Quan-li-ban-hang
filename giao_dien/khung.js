@@ -8,7 +8,7 @@
   const MENU = [
     { ten: "Tổng quan", icon: "nha", href: "/trang/tong-quan" },
     { ten: "Hàng hóa", icon: "hop", con: [
-        { ten: "Hàng hóa", href: "/" }, { ten: "Bảng giá", href: "/trang/bang-gia" }, { ten: "Định mức giá", href: "/trang/dinh-muc-gia" } ] },
+        { ten: "Danh sách hàng hóa", href: "/" }, { ten: "Bảng giá", href: "/trang/bang-gia" }, { ten: "Định mức giá", href: "/trang/dinh-muc-gia" } ] },
     { ten: "Nhập hàng", icon: "xe", con: [
         { ten: "Phiếu nhập", href: "/trang/phieu-nhap" }, { ten: "Trả hàng đã nhập", href: "/trang/tra-hang?loai=da_nhap" } ] },
     { ten: "Bán hàng", icon: "gio", con: [

@@ -130,3 +130,9 @@ table.bang { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .hang-form > label { padding-top: 0; }
   .hang-form .goi-y-nho { grid-column: 1; }
 }
+
+/* Thanh tab con trong một trang (ví dụ Hàng hóa: Danh sách | Bảng giá | Định mức giá) */
+.tab-con { display: flex; gap: 4px; border-bottom: 1px solid var(--vien); margin: 0 0 16px; overflow-x: auto; }
+.tab-con a { padding: 9px 18px; border-bottom: 3px solid transparent; color: var(--chu-mo, #6b7280); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.tab-con a:hover { color: var(--chinh); }
+.tab-con a[aria-current="page"] { color: var(--chinh); border-bottom-color: var(--chinh); }

@@ -4,36 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quản lý bán hàng - Bảng giá</title>
+  <link rel="stylesheet" href="/tai-nguyen/khung.css">
   <style>
     /* Chữ và màu nền cơ bản của cả trang */
-    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
-    .trang { max-width: 1280px; margin: 0 auto; padding: 20px 16px; }
-    h1 { font-size: 22px; margin: 0 0 16px; }
+    .trang { padding: 0; }
+    h1 { font-size: 20px; margin: 0 0 14px; }
     h2 { font-size: 18px; margin: 0 0 12px; }
-
-    /* Thanh chuyển giữa các trang ở đầu trang */
-    .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
-    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
-    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
-
-    /* Mục Đối tác xổ xuống hai mục con: Khách hàng và Nhà cung cấp */
-    .menu-con { position: relative; }
-    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
-    .menu-con summary::-webkit-details-marker { display: none; }
-    .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
-      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
-    .menu-xo a { display: block; padding: 8px 14px; }
-    .menu-xo a:hover { background: #f0f5f2; }
-
+ 
     /* Ô nhập chữ và nút bấm dùng chung kiểu */
     input[type=text], input[type=search] {
-      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
-      border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #e3e8f2;
+      border-radius: 6px; font: inherit; background: #fff; color: #1c2a45;
     }
-    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button { padding: 8px 14px; border: 1px solid #e3e8f2; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
     button:disabled { opacity: .5; cursor: not-allowed; }
-    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
-    button.nguy { color: #b23a2b; border-color: #e3c2bd; }
+    button.chinh { background: #2f6df0; border-color: #2f6df0; color: #fff; font-weight: 600; }
+    button.nguy { color: #e5484d; border-color: #f3c4c6; }
     button.nho { padding: 4px 12px; font-size: 13px; }
 
     /* Bố cục hai cột: danh sách bảng giá bên trái, bảng sản phẩm bên phải (màn hình hẹp thì xếp dọc) */
@@ -41,16 +27,16 @@
     @media (max-width: 800px) { .bo-cuc { grid-template-columns: 1fr; } }
 
     /* Khung danh sách các bảng giá */
-    .the { background: #fff; border: 1px solid #d6dad3; border-radius: 8px; padding: 12px; }
+    .the { background: #fff; border: 1px solid #e3e8f2; border-radius: 8px; padding: 12px; }
     .dau-the { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .ds-bang { list-style: none; margin: 0; padding: 0; }
     .muc-bang { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left;
       border: 0; border-radius: 6px; background: none; padding: 8px 10px; margin-bottom: 2px; }
-    .muc-bang:hover { background: #f0f5f2; }
-    .muc-bang[aria-current="true"] { background: #e4efe9; font-weight: 650; }
-    .nhan-mac-dinh { font-size: 11px; color: #5d6a64; border: 1px solid #d6dad3; border-radius: 999px; padding: 1px 8px; }
-    .hanh-dong-bang { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #d6dad3; }
-    .ghi-chu { font-size: 13px; color: #5d6a64; margin: 10px 0 0; }
+    .muc-bang:hover { background: #f1f4fb; }
+    .muc-bang[aria-current="true"] { background: #e8f0ff; font-weight: 650; }
+    .nhan-mac-dinh { font-size: 11px; color: #6b7790; border: 1px solid #e3e8f2; border-radius: 999px; padding: 1px 8px; }
+    .hanh-dong-bang { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e3e8f2; }
+    .ghi-chu { font-size: 13px; color: #6b7790; margin: 10px 0 0; }
 
     /* Thanh thông báo màu đỏ khi có giá bán thấp hơn giá vốn */
     .thanh-canh-bao { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
@@ -61,173 +47,93 @@
     .thanh-tim input[type=search] { flex: 1 1 260px; width: auto; }
 
     /* Bảng sản phẩm; nếu màn hình hẹp thì bảng tự có thanh cuộn ngang */
-    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #e3e8f2; border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; min-width: 760px; }
-    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
-    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #e3e8f2; vertical-align: top; }
+    th { font-size: 13px; color: #6b7790; background: #f7f9fd; }
     .so { text-align: right; font-variant-numeric: tabular-nums; }
-    .trong { text-align: center; color: #5d6a64; padding: 24px; }
-    .mo { color: #5d6a64; }
-    .ngung-ban { color: #5d6a64; }
-    .lo { color: #b23a2b; font-weight: 650; }
+    .trong { text-align: center; color: #6b7790; padding: 24px; }
+    .mo { color: #6b7790; }
+    .ngung-ban { color: #6b7790; }
+    .lo { color: #e5484d; font-weight: 650; }
 
     /* Hộp thoại nhập tên bảng giá */
-    dialog { width: min(420px, 94vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; }
+    dialog { width: min(420px, 94vw); padding: 0; border: 1px solid #e3e8f2; border-radius: 10px; color: #1c2a45; }
     dialog::backdrop { background: rgba(20, 30, 26, .45); }
-    .dau-hop { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; }
+    .dau-hop { padding: 14px 20px; border-bottom: 1px solid #e3e8f2; font-weight: 650; font-size: 17px; }
     .than-hop { padding: 16px 20px; }
-    .chan-hop { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
-    label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
-    .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
+    .chan-hop { padding: 12px 20px; border-top: 1px solid #e3e8f2; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    label { display: block; font-size: 13px; color: #6b7790; margin-bottom: 4px; }
+    .thong-bao-loi { color: #e5484d; margin-right: auto; font-size: 14px; }
   
   
     /* Ô nhập giá trên dòng sản phẩm; chuyển đỏ khi thấp hơn giá vốn */
-    input.o-gia { width: 140px; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d6dad3; border-radius: 6px;
-      font: inherit; text-align: right; background: #fff; color: #1d2723; }
-    input.o-gia.lo { border-color: #b23a2b; color: #b23a2b; font-weight: 650; }
-    .phu { font-size: 12px; min-height: 16px; margin-top: 2px; text-align: right; color: #5d6a64; }
-    .phu.lo { color: #b23a2b; }
+    input.o-gia { width: 140px; box-sizing: border-box; padding: 6px 8px; border: 1px solid #e3e8f2; border-radius: 6px;
+      font: inherit; text-align: right; background: #fff; color: #1c2a45; }
+    input.o-gia.lo { border-color: #e5484d; color: #e5484d; font-weight: 650; }
+    .phu { font-size: 12px; min-height: 16px; margin-top: 2px; text-align: right; color: #6b7790; }
+    .phu.lo { color: #e5484d; }
 
     
     /* Mũi tên xem thêm đơn vị quy đổi và bảng con */
-    .nut-mo { border: 0; background: none; padding: 2px 6px; font-size: 14px; cursor: pointer; color: #0e6655; }
-    .dong-con > td { background: #f7faf8; padding: 8px 12px 12px 44px; }
+    .nut-mo { border: 0; background: none; padding: 2px 6px; font-size: 14px; cursor: pointer; color: #2f6df0; }
+    .dong-con > td { background: #f7f9fd; padding: 8px 12px 12px 44px; }
     .bang-con-boc { overflow-x: auto; }
-    .bang-con { width: auto; min-width: 0; border: 1px solid #d6dad3; background: #fff; }
+    .bang-con { width: auto; min-width: 0; border: 1px solid #e3e8f2; background: #fff; }
     .bang-con th, .bang-con td { padding: 6px 10px; }
     .bang-con tr:last-child td { border-bottom: 0; }
     .nhac { color: #8a6100; }
-    label.tick-nho { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1d2723; margin: 0; white-space: nowrap; }
+    label.tick-nho { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1c2a45; margin: 0; white-space: nowrap; }
 
 
     /* Dòng chữ nhỏ "Xem gợi ý giá vốn": hiện khi rê chuột vào dòng (màn hình cảm ứng thì luôn hiện) */
-    .goi-y-link { display: block; border: 0; background: none; padding: 0; margin-top: 2px; font-size: 12px; color: #0e6655;
+    .goi-y-link { display: block; border: 0; background: none; padding: 0; margin-top: 2px; font-size: 12px; color: #2f6df0;
       text-decoration: underline; cursor: pointer; visibility: hidden; }
     tr:hover .goi-y-link, .goi-y-link:focus { visibility: visible; }
     @media (hover: none) { .goi-y-link { visibility: visible; } }
 
     /* Khung note gợi ý giá nhập gần nhất, có mũi tên chỉ lên dòng chữ vừa bấm */
-    .khung-goi-y { position: fixed; z-index: 30; background: #fff; border: 1px solid #d6dad3; border-radius: 8px;
+    .khung-goi-y { position: fixed; z-index: 30; background: #fff; border: 1px solid #e3e8f2; border-radius: 8px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 12px 14px; max-width: min(640px, 94vw); }
     .khung-goi-y::before { content: ""; position: absolute; top: -7px; left: var(--mui-ten, 20px); width: 12px; height: 12px;
-      background: #fff; border-left: 1px solid #d6dad3; border-top: 1px solid #d6dad3; transform: rotate(45deg); }
+      background: #fff; border-left: 1px solid #e3e8f2; border-top: 1px solid #e3e8f2; transform: rotate(45deg); }
     .goi-y-tieu-de { font-size: 13px; font-weight: 650; margin-bottom: 8px; }
-    .bang-goi-y { width: auto; min-width: 0; border: 1px solid #d6dad3; }
+    .bang-goi-y { width: auto; min-width: 0; border: 1px solid #e3e8f2; }
     .bang-goi-y th, .bang-goi-y td { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
     .bang-goi-y td { border-bottom: 0; }
 
     /* Hộp thoại thêm sản phẩm vào bảng giá tự tạo */
     #hop-them-sp { width: min(560px, 94vw); }
     .ds-sp { list-style: none; margin: 12px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
-    .muc-sp { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid #eef0ec; }
-    .phu-sp { font-size: 12px; color: #5d6a64; }
-    button.bot { border-color: #e3c2bd; color: #b23a2b; }
+    .muc-sp { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid #eef2fb; }
+    .phu-sp { font-size: 12px; color: #6b7790; }
+    button.bot { border-color: #f3c4c6; color: #e5484d; }
 
     
     /* Hộp thoại Tính giá */
     #hop-tinh-gia { width: min(860px, 96vw); }
     .cong-thuc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-    .the-gia-ban { background: #0e6655; color: #fff; font-weight: 650; padding: 8px 12px; border-radius: 6px; }
-    .cong-thuc select, .cong-thuc input, .tuy-chon-tg select { padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px;
-      font: inherit; background: #fff; color: #1d2723; box-sizing: border-box; }
+    .the-gia-ban { background: #2f6df0; color: #fff; font-weight: 650; padding: 8px 12px; border-radius: 6px; }
+    .cong-thuc select, .cong-thuc input, .tuy-chon-tg select { padding: 8px 10px; border: 1px solid #e3e8f2; border-radius: 6px;
+      font: inherit; background: #fff; color: #1c2a45; box-sizing: border-box; }
     .cong-thuc input { width: 130px; text-align: right; }
     .tuy-chon-tg { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 14px; }
-    .tuy-chon-tg label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: #1d2723; }
+    .tuy-chon-tg label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: #1c2a45; }
     #khung-xem-truoc.cu { opacity: .45; }
-    .bang-boc-nho { max-height: 40vh; overflow: auto; border: 1px solid #d6dad3; border-radius: 8px; }
+    .bang-boc-nho { max-height: 40vh; overflow: auto; border: 1px solid #e3e8f2; border-radius: 8px; }
     .bang-xem-truoc { min-width: 640px; }
     .bang-xem-truoc th { position: sticky; top: 0; }
 
     
-    /* Mục menu đang mở được gạch chân */
-    .menu-con.hien-tai summary { font-weight: 650; border-bottom: 2px solid #0e6655; }
 
-    /* Hai tab của nhóm Thiết lập giá: Bảng giá và Bảng định mức giá (hai trang dùng chung thanh tab này) */
-    .tabs { display: flex; gap: 4px; border-bottom: 1px solid #d6dad3; margin-bottom: 14px; }
-    .tab { padding: 8px 16px; border-bottom: 3px solid transparent; color: #5d6a64; text-decoration: none; }
-    .tab[aria-current="page"] { color: #0e6655; font-weight: 650; border-bottom-color: #0e6655; }
   </style>
 </head>
 <body>
   <script src="/tai-nguyen/phien.js"></script>
+  <script src="/tai-nguyen/khung.js"></script>
+  <script src="/tai-nguyen/thao_tac.js"></script>
   <div class="trang">
-    <!-- Thanh chuyển giữa các trang -->
-    <nav class="menu">
-      <a href="/">Hàng hóa</a>
-      <details class="menu-con hien-tai">
-        <summary>Thiết lập giá ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/bang-gia">Bảng giá</a>
-          <a href="/trang/dinh-muc-gia">Bảng định mức giá</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Đối tác ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
-          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
-          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Nhập hàng ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/phieu-nhap">Phiếu nhập</a>
-          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Kho ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/kho">Danh sách kho</a>
-          <a href="/trang/kiem-ke">Kiểm kê</a>
-        </div>
-      </details>
-      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
-      <details class="menu-con">
-        <summary>Thu &amp; chi ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/thu-chi?tab=chi">Chi</a>
-          <a href="/trang/thu-chi?tab=thu">Thu</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Công nợ ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/cong-no?tab=thu">Phải thu</a>
-          <a href="/trang/cong-no?tab=chi">Phải chi</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Bán hàng ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/phieu-ban">Phiếu bán</a>
-          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Báo cáo ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/bao-cao?loai=ban-hang">Báo cáo bán hàng</a>
-          <a href="/trang/bao-cao?loai=nhap-hang">Báo cáo nhập hàng</a>
-          <a href="/trang/bao-cao?loai=loi-nhuan">Báo cáo lợi nhuận</a>
-          <a href="/trang/bao-cao?loai=don-hang">Lợi nhuận theo đơn hàng</a>
-          <a href="/trang/bao-cao?loai=ton-kho">Báo cáo tồn kho</a>
-          <a href="/trang/bao-cao?loai=so-quy">Sổ quỹ thu chi</a>
-          <a href="/trang/bao-cao?loai=cong-no">Báo cáo công nợ</a>
-        </div>
-      </details>
-      <a href="/trang/cai-dat">Cài đặt</a>
-    </nav>
-
-    <h1>Thiết lập giá</h1>
-
-    <!-- Hai tab của nhóm Thiết lập giá -->
-    <nav class="tabs" aria-label="Thiết lập giá">
-      <a class="tab" href="/trang/bang-gia" aria-current="page">Bảng giá</a>
-      <a class="tab" href="/trang/dinh-muc-gia">Bảng định mức giá</a>
-    </nav>
-
+    <h1>Bảng giá</h1>
     <div class="bo-cuc">
       <!-- Bên trái: danh sách các bảng giá -->
       <aside class="the" aria-label="Danh sách bảng giá">
@@ -864,7 +770,7 @@
     // Xóa bảng giá tự tạo (hỏi lại cho chắc, vì không hoàn tác được)
     async function xoaBang() {
       const bangHienTai = cacBangGia.find((b) => b.id === bangDangChon);
-      if (!(await ThaoTac.xacNhan(`Xóa bảng giá "${bangHienTai.ten_bang_gia}" cùng toàn bộ giá bên trong? Không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
+      if (!(await ThaoTac.xacNhan(`Bạn có chắc chắn muốn xóa ${bangHienTai.ten_bang_gia} ?\nToàn bộ giá bên trong bảng sẽ bị xóa và không thể hoàn tác.`, { nutCo: "Xóa", nguy: true }))) return;
       const phanHoi = await fetch("/bang-gia/" + bangDangChon, { method: "DELETE" });
       if (!phanHoi.ok) {
         const loi = await phanHoi.json();

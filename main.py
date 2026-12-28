@@ -1093,8 +1093,9 @@ class PhieuBanNhap(BaseModel):
     # Phiếu đang Hoàn thành muốn sửa thì gửi "dat_hang" (mở lại và sửa trong cùng lần lưu).
     trang_thai: str | None = None
 
-    # Loại hình: chỉ còn "nguoi_tieu_dung" (đã bỏ phiếu bán sỉ), gửi giá trị khác sẽ báo lỗi
-    loai_hinh: str = "nguoi_tieu_dung"
+    # Loại hình: "ban_si" (bán sỉ, không áp dụng định mức giá) hoặc "nguoi_tieu_dung". Trống: phiếu mới là
+    # "nguoi_tieu_dung", khi sửa thì giữ loại hình cũ.
+    loai_hinh: str | None = None
 
     # Danh sách dòng hàng. Không gửi (null) là giữ nguyên dòng hàng đã lưu; gửi danh sách (kể cả rỗng)
     # là thay toàn bộ dòng hàng của phiếu bằng danh sách này.
@@ -1182,7 +1183,7 @@ def them_phieu_ban(du_lieu: PhieuBanNhap, request: Request):
 def sua_phieu_ban(phieu_id: int, du_lieu: PhieuBanNhap, request: Request):
     kiem_tra_quyen_khi_ban(request, du_lieu)
     phieu = phieu_ban.PhieuBan(
-        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id,
+        khach_hang_id=du_lieu.khach_hang_id, ghi_chu=du_lieu.ghi_chu, id=phieu_id, loai_hinh=du_lieu.loai_hinh,
         kho_id=du_lieu.kho_id, bo_chon_kho=du_lieu.bo_chon_kho, chiet_khau_kieu=du_lieu.chiet_khau_kieu, chiet_khau_gia_tri=du_lieu.chiet_khau_gia_tri,
         hinh_thuc_thanh_toan=du_lieu.hinh_thuc_thanh_toan, khach_tra=du_lieu.khach_tra, thu_tien_ngay=du_lieu.thu_tien_ngay, bang_gia_id=du_lieu.bang_gia_id, ngay_gio=du_lieu.ngay_gio,
         trang_thai=du_lieu.trang_thai, cac_dong=tao_cac_dong_tu_du_lieu(du_lieu),
@@ -1266,6 +1267,8 @@ class TinhDongHangNhap(BaseModel):
     lam_moi_dinh_muc: bool = False
     # Bảng giá đang chọn trên form (trống: bảng của phiếu đang sửa, hoặc bảng giá bán lẻ mặc định nếu phiếu mới)
     bang_gia_id: int | None = None
+    # Loại hình đang chọn trên form ("ban_si" thì không áp dụng định mức giá); trống: loại hình của phiếu đang sửa
+    loai_hinh: str | None = None
 
 
 # Tính thử các dòng hàng: giá sau giảm định mức, thành tiền, các khối định mức và tổng thanh toán,
@@ -1281,7 +1284,7 @@ def api_tinh_dong_hang(du_lieu: TinhDongHangNhap):
     try:
         return phieu_ban.xem_truoc_dong_hang(
             ket_noi, du_lieu.phieu_id, cac_dong, du_lieu.cac_khoi_khong_ap_dung, du_lieu.lam_moi_dinh_muc,
-            du_lieu.bang_gia_id,
+            du_lieu.bang_gia_id, du_lieu.loai_hinh,
         )
     except ValueError as loi:
         raise HTTPException(status_code=400, detail=str(loi))

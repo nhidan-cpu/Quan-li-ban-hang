@@ -32,9 +32,9 @@ CHUYEN_TRANG_THAI = {
     "da_huy": (),
 }
 
-# Loại hình phiếu bán: chỉ còn một form bán hàng ("nguoi_tieu_dung"). "ban_si" chỉ còn để đọc các phiếu bán sỉ
-# cũ (nếu có) trong dữ liệu; không tạo mới được, và phiếu cũ sửa lại thì thành phiếu bán thường.
-TEN_LOAI_HINH = {"nguoi_tieu_dung": "Bán cho người tiêu dùng", "ban_si": "Bán sỉ (phiếu cũ)"}
+# Loại hình phiếu bán: "ban_si" (bán sỉ, form mặc định: không áp dụng định mức giá/khối) và "nguoi_tieu_dung"
+# (bán cho người tiêu dùng: có định mức giá nếu dùng bảng giá bán lẻ mặc định).
+TEN_LOAI_HINH = {"nguoi_tieu_dung": "Bán cho người tiêu dùng", "ban_si": "Bán sỉ"}
 
 
 @dataclass
@@ -64,7 +64,8 @@ class PhieuBan:
     # Ghi chú của cả phiếu, có thể để trống (ví dụ: giao buổi sáng)
     ghi_chu: str = ""
     # Loại hình: chỉ còn "nguoi_tieu_dung" (đã bỏ phiếu bán sỉ)
-    loai_hinh: str = "nguoi_tieu_dung"
+    # Trống (None): phiếu mới là "nguoi_tieu_dung"; khi sửa thì giữ loại hình cũ
+    loai_hinh: str | None = None
     # Kho chung cho cả phiếu (để trống là kho mặc định; khi sửa để trống là giữ kho cũ)
     kho_id: int = None
     # Gửi True để bỏ chọn kho xuất (về "chưa chọn"); kho_id để trống mà không bỏ chọn thì khi sửa là giữ như cũ
@@ -112,10 +113,10 @@ class PhieuBan:
                 raise ValueError("Khách hàng không hợp lệ.")
         # Ghi chú: bỏ khoảng trắng thừa ở hai đầu; để trống cũng được
         self.ghi_chu = (self.ghi_chu or "").strip()
-        # Quy tắc: không còn bán sỉ
-        if self.loai_hinh == "ban_si":
-            raise ValueError("Phiếu bán sỉ không còn nữa, chỉ lập được phiếu bán hàng thông thường.")
-        if self.loai_hinh != "nguoi_tieu_dung":
+        # Loại hình: trống là không đổi (phiếu mới sẽ là bán cho người tiêu dùng như trước đây)
+        if self.loai_hinh in ("", 0):
+            self.loai_hinh = None
+        if self.loai_hinh is not None and self.loai_hinh not in TEN_LOAI_HINH:
             raise ValueError("Loại hình phiếu bán không hợp lệ.")
         # Bảng giá để trống (None, rỗng hoặc 0) là không chọn
         if self.bang_gia_id in (None, "", 0):
@@ -597,25 +598,29 @@ def khoi_thanh_dict(khoi, cac_dong):
     return ket_qua
 
 
-def bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id):
+def bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id, loai_hinh=None):
     """Chốt bảng giá để tính các dòng của một phiếu (phieu_id là None nếu phiếu mới).
     Trả về (id bảng giá, có áp dụng định mức không, vừa đổi sang bảng giá khác không).
-    Chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá."""
+    Chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá, và phiếu bán sỉ thì không bao giờ áp dụng.
+    loai_hinh trống: lấy loại hình đã lưu của phiếu (phiếu mới coi là bán cho người tiêu dùng)."""
     bang_cu_id = None
     if phieu_id is not None:
-        dong = ket_noi.execute("SELECT bang_gia_id FROM phieu_ban WHERE id = ?", (phieu_id,)).fetchone()
+        dong = ket_noi.execute(
+            "SELECT bang_gia_id, loai_hinh FROM phieu_ban WHERE id = ?", (phieu_id,)).fetchone()
         bang_cu_id = None if dong is None else dong["bang_gia_id"]
+        if not loai_hinh and dong is not None:
+            loai_hinh = dong["loai_hinh"]
     bang_id, ma_mac_dinh = chot_bang_gia(ket_noi, bang_gia_id, bang_cu_id, dang_sua=phieu_id is not None)
     doi_bang = phieu_id is not None and bang_cu_id is not None and bang_id != bang_cu_id
-    return bang_id, ma_mac_dinh == "ban_le", doi_bang
+    return bang_id, ma_mac_dinh == "ban_le" and loai_hinh != "ban_si", doi_bang
 
 
 def xem_truoc_dong_hang(ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung=None, lam_moi_dinh_muc=False,
-                        bang_gia_id=None):
+                        bang_gia_id=None, loai_hinh=None):
     """TÍNH THỬ các dòng hàng (giá, khối định mức, tổng) đúng như khi lưu nhưng KHÔNG ghi gì.
     phieu_id là phiếu đang sửa (để giữ ảnh chụp cũ), None nếu là phiếu mới. bang_gia_id: bảng giá đang chọn
     trên form (để trống là bảng giá của phiếu đang sửa, hoặc bảng giá bán lẻ mặc định nếu là phiếu mới)."""
-    bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id)
+    bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu_id, bang_gia_id, loai_hinh)
     cac_dong_tinh, cac_khoi = chuan_bi_cac_dong(
         ket_noi, phieu_id, cac_dong, cac_khoi_khong_ap_dung, lam_moi_dinh_muc, bang_id, co_dinh_muc, doi_bang
     )
@@ -759,7 +764,7 @@ def dong_thanh_phieu(dong):
         # Bảng giá của phiếu; chỉ bảng giá bán lẻ mặc định mới áp dụng định mức giá
         "bang_gia_id": dong["bang_gia_id"],
         "ten_bang_gia": dong["ten_bang_gia"] or "",
-        "co_dinh_muc": dong["ma_bang_gia_mac_dinh"] == "ban_le",
+        "co_dinh_muc": dong["ma_bang_gia_mac_dinh"] == "ban_le" and dong["loai_hinh"] != "ban_si",
         "so_dong": dong["so_dong"],
         # Chiết khấu cả hóa đơn; tong_thanh_toan là số tiền phải trả sau chiết khấu
         "chiet_khau_kieu": dong["chiet_khau_kieu"],
@@ -854,7 +859,8 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
     try:
         kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
         kho_phieu_id, kho_da_chon = chot_kho_xuat(ket_noi, phieu.kho_id, phieu.bo_chon_kho)
-        bang_id, co_dinh_muc, _ = bang_gia_cua_phieu(ket_noi, None, phieu.bang_gia_id)
+        bang_id, co_dinh_muc, _ = bang_gia_cua_phieu(ket_noi, None, phieu.bang_gia_id, phieu.loai_hinh)
+        loai_hinh = phieu.loai_hinh or "nguoi_tieu_dung"
         ck_kieu, ck_gia_tri = chot_chiet_khau(phieu)
         hinh_thuc, khach_tra = chot_thanh_toan(phieu)
         ma_phieu = tao_ma_phieu_ban(ket_noi, thoi_diem)
@@ -863,8 +869,8 @@ def luu_phieu_ban_moi(phieu, thoi_diem=None):
             """INSERT INTO phieu_ban
                    (ma_phieu, ngay_gio, trang_thai, loai_hinh, khach_hang_id, ghi_chu, kho_id, kho_da_chon, bang_gia_id,
                     chiet_khau_kieu, chiet_khau_gia_tri, hinh_thuc_thanh_toan, khach_tra, thu_tien_ngay)
-               VALUES (?, ?, 'dat_hang', 'nguoi_tieu_dung', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (ma_phieu, ngay_gio, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id,
+               VALUES (?, ?, 'dat_hang', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (ma_phieu, ngay_gio, loai_hinh, phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id,
              ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, 1 if phieu.thu_tien_ngay else 0),
         )
         phieu_id = con_tro.lastrowid
@@ -935,7 +941,8 @@ def luu_sua_phieu_ban(phieu):
             kiem_tra_khach_hang(ket_noi, phieu.khach_hang_id)
         # Kho chung và bảng giá: không gửi thì giữ cái cũ
         kho_phieu_id, kho_da_chon = chot_kho_xuat(ket_noi, phieu.kho_id, phieu.bo_chon_kho, cu)
-        bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu.id, phieu.bang_gia_id)
+        bang_id, co_dinh_muc, doi_bang = bang_gia_cua_phieu(ket_noi, phieu.id, phieu.bang_gia_id, phieu.loai_hinh)
+        loai_hinh = phieu.loai_hinh or cu["loai_hinh"]
         ngay_gio = phieu.ngay_gio or cu["ngay_gio"]
         ck_kieu, ck_gia_tri = chot_chiet_khau(phieu, cu)
         hinh_thuc, khach_tra = chot_thanh_toan(phieu, cu)
@@ -952,14 +959,14 @@ def luu_sua_phieu_ban(phieu):
             if cac_ma:
                 raise ValueError(
                     f"{cu['ma_phieu']} đã phát sinh {', '.join(cac_ma)}, muốn sửa hãy hủy phiếu phát sinh trước.")
-        # Phiếu bán sỉ cũ (nếu có) sửa lại thì thành phiếu bán thường
+        # Loại hình: không gửi thì giữ loại hình cũ
         ket_noi.execute(
             """UPDATE phieu_ban SET khach_hang_id = ?, ghi_chu = ?, kho_id = ?, kho_da_chon = ?, bang_gia_id = ?,
                       ngay_gio = ?, chiet_khau_kieu = ?, chiet_khau_gia_tri = ?, hinh_thuc_thanh_toan = ?,
-                      khach_tra = ?, thu_tien_ngay = ?, loai_hinh = 'nguoi_tieu_dung'
+                      khach_tra = ?, thu_tien_ngay = ?, loai_hinh = ?
                WHERE id = ?""",
             (phieu.khach_hang_id, phieu.ghi_chu, kho_phieu_id, int(kho_da_chon), bang_id, ngay_gio,
-             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, thu_ngay, phieu.id),
+             ck_kieu, ck_gia_tri, hinh_thuc, khach_tra, thu_ngay, loai_hinh, phieu.id),
         )
         # Đổi kho chung mà không gửi lại dòng hàng thì các dòng đã lưu cũng chuyển sang kho mới
         if phieu.cac_dong is None and kho_phieu_id != cu["kho_id"]:
@@ -999,7 +1006,7 @@ def luu_sua_phieu_ban(phieu):
         phieu.ma_phieu = cu["ma_phieu"]
         phieu.ngay_gio = ngay_gio
         phieu.trang_thai = trang_thai_sau
-        phieu.loai_hinh = "nguoi_tieu_dung"
+        phieu.loai_hinh = loai_hinh
     except Exception:
         # Có lỗi thì hủy hết, phiếu giữ nguyên như cũ
         ket_noi.rollback()

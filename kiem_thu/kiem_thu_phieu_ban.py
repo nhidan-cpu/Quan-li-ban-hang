@@ -117,10 +117,12 @@ p6 = PhieuBan(kh_b.id, "đơn sỉ cũ")
 luu_phieu_ban_moi(p6, datetime(2026, 11, 26, 9, 0))
 chay_sql("UPDATE phieu_ban SET loai_hinh = 'ban_si' WHERE id = ?", (p6.id,))   # giả lập dữ liệu cũ
 d = doc(p6.id)
-kiem_tra("phiếu sỉ cũ vẫn đọc được: ghi 'Bán sỉ (phiếu cũ)', mã BH261126-0001",
-         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ (phiếu cũ)")
-phai_bao_loi("không lập mới được phiếu bán sỉ",
-             lambda: luu_phieu_ban_moi(PhieuBan(None, "", "ban_si"), datetime(2026, 11, 26, 9, 5)), "không còn nữa")
+kiem_tra("phiếu bán sỉ đọc được: ghi 'Bán sỉ', mã BH261126-0001",
+         p6.ma_phieu == "BH261126-0001" and d["loai_hinh"] == "ban_si" and d["ten_loai_hinh"] == "Bán sỉ")
+p6b = PhieuBan(None, "", "ban_si")
+luu_phieu_ban_moi(p6b, datetime(2026, 11, 26, 9, 5))
+kiem_tra("lập mới được phiếu bán sỉ", doc(p6b.id)["loai_hinh"] == "ban_si")
+chay_sql("UPDATE phieu_ban SET da_xoa = 1 WHERE id = ?", (p6b.id,))
 phai_bao_loi("loại hình không hợp lệ thì báo lỗi",
              lambda: luu_phieu_ban_moi(PhieuBan(None, "", "abc"), datetime(2026, 11, 26, 10, 0)), "Loại hình")
 kiem_tra("lỗi loại hình không để lại phiếu nào: có đúng 6 phiếu", len(tim()) == 6)
