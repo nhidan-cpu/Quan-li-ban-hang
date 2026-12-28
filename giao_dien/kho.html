@@ -4,32 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quản lý bán hàng - Kho</title>
+  <link rel="stylesheet" href="/tai-nguyen/khung.css">
   <style>
     /* Chữ và màu nền cơ bản của cả trang (giống các trang Hàng hóa, Đối tác) */
-    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: #f5f6f2; color: #1d2723; }
+    body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: var(--nen); color: var(--chu); }
     .trang { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
     h1 { font-size: 22px; margin: 0 0 12px; }
 
     /* Thanh chuyển giữa các trang ở đầu trang */
     .menu { display: flex; gap: 18px; margin-bottom: 14px; font-size: 14px; }
-    .menu a { color: #0e6655; text-decoration: none; padding-bottom: 2px; }
-    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid #0e6655; }
+    .menu a { color: var(--chinh); text-decoration: none; padding-bottom: 2px; }
+    .menu a.hien-tai { font-weight: 650; border-bottom: 2px solid var(--chinh); }
     .menu-con { position: relative; }
-    .menu-con summary { cursor: pointer; color: #0e6655; list-style: none; padding-bottom: 2px; }
+    .menu-con summary { cursor: pointer; color: var(--chinh); list-style: none; padding-bottom: 2px; }
     .menu-con summary::-webkit-details-marker { display: none; }
     .menu-xo { position: absolute; z-index: 20; top: 26px; left: 0; min-width: 160px; background: #fff;
-      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
+      border: 1px solid var(--vien); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); padding: 4px 0; }
     .menu-xo a { display: block; padding: 8px 14px; }
-    .menu-xo a:hover { background: #f0f5f2; }
+    .menu-xo a:hover { background: var(--chinh-nhat); }
 
     /* Ô nhập chữ và nút bấm dùng chung kiểu */
     input[type=text], input[type=search], select {
-      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3;
-      border-radius: 6px; font: inherit; background: #fff; color: #1d2723;
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--vien);
+      border-radius: 6px; font: inherit; background: #fff; color: var(--chu);
     }
-    button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    button { padding: 8px 14px; border: 1px solid var(--vien); border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
     button:disabled { opacity: .5; cursor: not-allowed; }
-    button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    button.chinh { background: var(--chinh); border-color: var(--chinh); color: #fff; font-weight: 600; }
     button.nho { padding: 4px 10px; font-size: 13px; }
     button.xoa { color: #b23a2b; }
 
@@ -38,130 +39,87 @@
     .thanh-tim input[type=search] { flex: 1 1 260px; width: auto; }
 
     /* Bảng danh sách kho */
-    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid #d6dad3; border-radius: 8px; }
+    .bang-boc { overflow-x: auto; background: #fff; border: 1px solid var(--vien); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #d6dad3; vertical-align: top; }
-    th { font-size: 13px; color: #5d6a64; background: #fafbf8; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--vien); vertical-align: top; }
+    th { font-size: 13px; color: var(--mo); background: #f6f8fd; }
     td.so, th.so { text-align: right; }
     .ten-kho { font-weight: 650; }
-    .phu { font-size: 13px; color: #5d6a64; margin-top: 2px; }
+    .phu { font-size: 13px; color: var(--mo); margin-top: 2px; }
     .ngung { color: #b23a2b; }
-    .mac-dinh { font-size: 12px; color: #0e6655; border: 1px solid #0e6655; border-radius: 10px; padding: 0 7px; margin-left: 6px; font-weight: 500; }
-    .trong { text-align: center; color: #5d6a64; padding: 24px; }
+    .mac-dinh { font-size: 12px; color: var(--chinh); border: 1px solid var(--chinh); border-radius: 10px; padding: 0 7px; margin-left: 6px; font-weight: 500; }
+    .trong { text-align: center; color: var(--mo); padding: 24px; }
     .co-the-bam { cursor: pointer; }
-    .co-the-bam:hover { background: #f0f5f2; }
+    .co-the-bam:hover { background: var(--chinh-nhat); }
     .thanh-loi { color: #b23a2b; margin: 0 0 12px; font-size: 14px; min-height: 0; }
 
     /* Hộp thoại: form thêm / sửa kho và form chi tiết kho */
-    dialog { width: min(560px, 94vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; }
+    dialog { width: min(560px, 94vw); padding: 0; border: 1px solid var(--vien); border-radius: 10px; color: var(--chu); }
     dialog.rong { width: min(900px, 96vw); }
     dialog::backdrop { background: rgba(20, 30, 26, .45); }
-    .dau-hop { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; }
+    .dau-hop { padding: 14px 20px; border-bottom: 1px solid var(--vien); font-weight: 650; font-size: 17px; }
     .than-hop { padding: 16px 20px; max-height: 70vh; overflow-y: auto; }
-    .chan-hop { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .chan-hop { padding: 12px 20px; border-top: 1px solid var(--vien); display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
     .luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
-    .goi-y { font-size: 13px; color: #5d6a64; margin: 4px 0 0; }
+    label { display: block; font-size: 13px; color: var(--mo); margin-bottom: 4px; }
+    .goi-y { font-size: 13px; color: var(--mo); margin: 4px 0 0; }
     .thong-bao-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
 
     /* Form chi tiết: hai ô tổng và bảng sản phẩm trong kho */
     .tong { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin-bottom: 14px; }
-    .tong .nhan { color: #5d6a64; }
+    .tong .nhan { color: var(--mo); }
     .tong .gia-tri { font-weight: 650; }
-    .thong-tin-kho { color: #5d6a64; font-size: 14px; margin-bottom: 12px; }
+    .thong-tin-kho { color: var(--mo); font-size: 14px; margin-bottom: 12px; }
     .bang-ct { min-width: 720px; }
     .thanh-sp { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
     .thanh-sp .goi-y { margin: 0; flex: 1; }
-    .danh-sach-chon { max-height: 45vh; overflow-y: auto; border: 1px solid #d6dad3; border-radius: 6px; margin-top: 10px; }
+    .danh-sach-chon { max-height: 45vh; overflow-y: auto; border: 1px solid var(--vien); border-radius: 6px; margin-top: 10px; }
     .danh-sach-chon label.tick { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; margin: 0; font-size: 14px;
-      color: #1d2723; border-bottom: 1px solid #ecefe9; cursor: pointer; }
-    .danh-sach-chon label.tick:hover { background: #f0f5f2; }
+      color: var(--chu); border-bottom: 1px solid #ecefe9; cursor: pointer; }
+    .danh-sach-chon label.tick:hover { background: var(--chinh-nhat); }
+
+    /* ===== Giao diện mới ===== */
+    .trang { max-width: none; margin: 0; padding: 0; }
+    .the-k { background: var(--the); border-radius: 12px; box-shadow: var(--bong); padding: 16px; margin-top: 14px; }
+    .dau-the { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .dau-the h1 { margin: 0; font-size: 19px; }
+    .thanh-tim select { width: auto; }
+    .chan-ds { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; color: var(--mo); }
+    .nhan-tt { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--xanh-la-nhat); color: #1e7a3c; }
+    .nhan-tt.ngung { background: var(--chinh-nhat); color: var(--mo); }
+    .nut-xem { border: 0; background: none; color: var(--chinh); cursor: pointer; padding: 2px 6px; vertical-align: middle; }
+    #hop-form, #hop-chi-tiet { position: static; width: 100%; max-width: 100%; margin: 14px 0 0; border: 0; border-radius: 12px; box-shadow: var(--bong); }
+    #hop-chi-tiet .than-hop { max-height: none; }
+    .the-so { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .the-so div { background: var(--chinh-nhat); border-radius: 10px; padding: 12px 14px; }
+    .the-so span { display: block; color: var(--mo); font-size: 13px; }
+    .the-so b { font-size: 18px; }
+    .tt-kho { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; border: 1px solid var(--vien); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+    .tt-kho span { color: var(--mo); }
   </style>
 </head>
 <body>
   <script src="/tai-nguyen/phien.js"></script>
+  <script src="/tai-nguyen/khung.js"></script>
   <div class="trang">
     <!-- Thanh chuyển giữa các trang -->
-    <nav class="menu">
-      <a href="/">Hàng hóa</a>
-      <details class="menu-con">
-        <summary>Đối tác ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/doi-tac?tab=khach-hang">Khách hàng</a>
-          <a href="/trang/doi-tac?tab=nha-cung-cap">Nhà cung cấp</a>
-          <a href="/trang/doi-tac?tab=nhan-vien">Nhân viên</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Nhập hàng ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/phieu-nhap">Phiếu nhập</a>
-          <a href="/trang/tra-hang?loai=da_nhap">Trả hàng đã nhập</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary style="font-weight:650;border-bottom:2px solid #0e6655">Kho ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/kho">Danh sách kho</a>
-          <a href="/trang/kiem-ke">Kiểm kê</a>
-        </div>
-      </details>
-      <a href="/trang/danh-sach-phieu">Danh sách phiếu</a>
-      <details class="menu-con">
-        <summary>Thu &amp; chi ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/thu-chi?tab=chi">Chi</a>
-          <a href="/trang/thu-chi?tab=thu">Thu</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Công nợ ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/cong-no?tab=thu">Phải thu</a>
-          <a href="/trang/cong-no?tab=chi">Phải chi</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Bán hàng ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/phieu-ban">Phiếu bán</a>
-          <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
-        </div>
-      </details>
-      <details class="menu-con">
-        <summary>Báo cáo ▾</summary>
-        <div class="menu-xo">
-          <a href="/trang/bao-cao?loai=ban-hang">Báo cáo bán hàng</a>
-          <a href="/trang/bao-cao?loai=nhap-hang">Báo cáo nhập hàng</a>
-          <a href="/trang/bao-cao?loai=loi-nhuan">Báo cáo lợi nhuận</a>
-          <a href="/trang/bao-cao?loai=don-hang">Lợi nhuận theo đơn hàng</a>
-          <a href="/trang/bao-cao?loai=ton-kho">Báo cáo tồn kho</a>
-          <a href="/trang/bao-cao?loai=so-quy">Sổ quỹ thu chi</a>
-          <a href="/trang/bao-cao?loai=cong-no">Báo cáo công nợ</a>
-        </div>
-      </details>
-      <a href="/trang/cai-dat">Cài đặt</a>
-    </nav>
 
-    <h1>Kho</h1>
-
-    <!-- Lỗi chung của trang (ví dụ không xóa được kho) -->
     <p class="thanh-loi" id="thanh-loi" role="alert"></p>
-
-    <!-- Ô tìm kiếm và nút thêm kho -->
-    <div class="thanh-tim">
-      <input type="search" id="o-tim" placeholder="Tìm theo mã kho, tên kho hoặc địa chỉ" autofocus>
-      <button class="chinh" id="nut-them">Thêm kho</button>
-    </div>
-
-    <!-- Danh sách kho: mỗi kho một dòng. Phần thân bảng do JavaScript điền vào -->
-    <div class="bang-boc">
-      <table>
-        <thead>
-          <tr><th style="width:120px">Mã kho</th><th>Kho</th><th class="o-thao-tac">Thao tác</th></tr>
-        </thead>
-        <tbody id="than-bang"></tbody>
-      </table>
+    <div class="the-k" id="the-ds">
+      <div class="dau-the"><h1>Danh sách kho</h1><button class="chinh" id="nut-them">+ Thêm kho</button></div>
+      <div class="thanh-tim">
+        <input type="search" id="o-tim" placeholder="Tìm theo mã kho, tên kho hoặc địa chỉ" autofocus>
+        <select id="l-tt" class="o-nhap" style="width:auto" aria-label="Lọc theo trạng thái">
+          <option value="">Trạng thái: Tất cả</option><option value="hoat_dong">Hoạt động</option><option value="ngung_hoat_dong">Ngừng hoạt động</option>
+        </select>
+      </div>
+      <div class="bang-boc">
+        <table>
+          <thead><tr><th>STT</th><th>Mã kho</th><th>Tên kho</th><th>Địa chỉ</th><th>Trạng thái</th><th class="o-thao-tac">Thao tác</th></tr></thead>
+          <tbody id="than-bang"></tbody>
+        </table>
+      </div>
+      <div class="chan-ds"><span id="ds-dem"></span></div>
     </div>
   </div>
 
@@ -201,13 +159,19 @@
 
   <!-- Form chi tiết kho: tổng số lượng, tổng giá trị và các sản phẩm trong kho -->
   <dialog id="hop-chi-tiet" class="rong">
-    <div class="dau-hop" id="ct-ten-kho">Kho</div>
+    <div class="dau-hop" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <span><span id="ct-ten-kho">Kho</span> <span class="nhan-tt" id="ct-trang-thai"></span></span>
+      <span><button type="button" id="ct-sua">Sửa thông tin</button> <button type="button" id="nut-dong-ct">← Quay lại</button></span>
+    </div>
     <div class="than-hop">
-      <div class="thong-tin-kho" id="ct-thong-tin"></div>
-      <div class="tong">
-        <span class="nhan">Số lượng tồn kho:</span><span class="gia-tri" id="ct-so-luong"></span>
-        <span class="nhan">Giá trị tồn kho:</span><span class="gia-tri" id="ct-gia-tri"></span>
+      <div class="the-so">
+        <div><span>Tổng số lượng tồn</span><b id="ct-so-luong"></b></div>
+        <div><span>Giá trị tồn kho</span><b id="ct-gia-tri"></b></div>
+        <div><span>Số mặt hàng</span><b id="ct-so-mat-hang"></b></div>
       </div>
+      <div class="tt-kho" id="ct-thong-tin"></div>
+      <h3>Sản phẩm trong kho</h3>
+      <input type="search" id="ct-tim" placeholder="Tìm theo mã hoặc tên sản phẩm" style="margin-bottom:10px">
       <!-- Thêm sản phẩm vào kho: chỉ kho do người dùng thêm. Kho mặc định luôn có đầy đủ sản phẩm -->
       <div class="thanh-sp">
         <p class="goi-y" id="ct-goi-y"></p>
@@ -225,9 +189,8 @@
           <tbody id="ct-than-bang"></tbody>
         </table>
       </div>
-    </div>
-    <div class="chan-hop">
-      <button type="button" id="nut-dong-ct">Đóng</button>
+      <div class="chan-ds"><span id="ct-dem"></span>
+        <span><button type="button" id="ct-truoc">‹</button> <span id="ct-so-trang"></span> <button type="button" id="ct-sau">›</button></span></div>
     </div>
   </dialog>
 
@@ -290,51 +253,59 @@
         return;
       }
       cacKho = await phanHoi.json();
+      veKho();
+    }
+
+    function veKho() {
+      const tuKhoa = $("o-tim").value.trim(), tt = $("l-tt").value;
+      const loc = cacKho.filter((k) => !tt || k.trang_thai === tt);
+      $("ds-dem").textContent = loc.length ? `Hiển thị ${loc.length} kho` : "";
       thanBang.replaceChildren();
-      if (cacKho.length === 0) {
+      if (loc.length === 0) {
         const dong = document.createElement("tr");
         const o = oChu(tuKhoa ? "Không có kho nào khớp." : "Chưa có kho nào.", "trong");
-        o.colSpan = 3;
+        o.colSpan = 6;
         dong.appendChild(o);
         thanBang.appendChild(dong);
         return;
       }
-      for (const kho of cacKho) {
+      loc.forEach((kho, viTri) => {
         const dong = document.createElement("tr");
-        dong.appendChild(oChu(kho.ma_kho));
-
-        // Cột giữa: tên kho, địa chỉ và trạng thái xếp dọc
-        const oKho = document.createElement("td");
-        const ten = document.createElement("div");
-        ten.className = "ten-kho";
-        ten.textContent = kho.ten_kho;
+        const oTen = oChu(kho.ten_kho, "ten-kho");
         if (kho.la_mac_dinh) {
           const nhan = document.createElement("span");
           nhan.className = "mac-dinh";
           nhan.textContent = "Mặc định";
-          ten.appendChild(nhan);
+          oTen.appendChild(nhan);
         }
-        const diaChi = document.createElement("div");
-        diaChi.className = "phu";
-        diaChi.textContent = kho.dia_chi || "Chưa có địa chỉ";
-        const trangThai = document.createElement("div");
-        trangThai.className = "phu" + (kho.trang_thai === "hoat_dong" ? "" : " ngung");
-        trangThai.textContent = kho.ten_trang_thai;
-        oKho.append(ten, diaChi, trangThai);
-        dong.appendChild(oKho);
+        const oTt = document.createElement("td");
+        const nhanTt = document.createElement("span");
+        nhanTt.className = "nhan-tt" + (kho.trang_thai === "hoat_dong" ? "" : " ngung");
+        nhanTt.textContent = kho.ten_trang_thai;
+        oTt.appendChild(nhanTt);
+        dong.append(oChu(viTri + 1), oChu(kho.ma_kho), oTen, oChu(kho.dia_chi || ""), oTt);
 
         // Cột thao tác: sửa / xóa (kho mặc định không xóa được)
-        dong.appendChild(ThaoTac.taoO(
+        const oThaoTac = ThaoTac.taoO(
           { sua: () => moFormSua(kho), xoa: () => xoaKho(kho) },
           kho.la_mac_dinh ? { xoa: "Không thể xóa kho mặc định" } : {}
-        ));
+        );
+        const xem = document.createElement("button");
+        xem.type = "button";
+        xem.className = "nut-xem";
+        xem.title = "Xem chi tiết kho";
+        xem.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+        xem.addEventListener("click", (e) => { e.stopPropagation(); moChiTiet(kho.id); });
+        oThaoTac.prepend(xem);
+        dong.appendChild(oThaoTac);
         // Bấm vào dòng thì mở chi tiết kho (tồn kho và các sản phẩm trong kho)
         dong.classList.add("co-the-bam");
         dong.title = "Bấm để xem chi tiết kho";
         dong.addEventListener("click", () => moChiTiet(kho.id));
         thanBang.appendChild(dong);
-      }
+      });
     }
+    $("l-tt").addEventListener("change", veKho);
 
     // Gõ vào ô tìm thì tải lại sau một nhịp ngắn (khỏi gọi máy chủ sau mỗi phím)
     let hen = null;
@@ -354,7 +325,8 @@
       $("f-trang-thai").disabled = macDinh;
       $("goi-y-mac-dinh").hidden = !macDinh;
       $("thong-bao-loi").textContent = "";
-      hopForm.showModal();
+      if (!hopForm.open) hopForm.show();
+      setTimeout(() => hopForm.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
       $("f-ten").focus();
     }
 
@@ -388,7 +360,8 @@
       }
       hopForm.close();
       thanhLoi.textContent = "";
-      taiDanhSach();
+      await taiDanhSach();
+      if (hopChiTiet.open) moChiTiet(khoDangXem.id);
     }
 
     $("nut-luu").addEventListener("click", luuKho);
@@ -427,13 +400,41 @@
       $("ct-goi-y").textContent = kho.la_mac_dinh
         ? "Kho mặc định luôn có đầy đủ sản phẩm của danh sách hàng hóa."
         : "Số lượng và giá trị tồn tính từ các phiếu đã hoàn thành, không nhập tay.";
-      $("ct-thong-tin").textContent = kho.ma_kho + (kho.dia_chi ? " · " + kho.dia_chi : "") + " · " + kho.ten_trang_thai;
+      $("ct-trang-thai").textContent = kho.ten_trang_thai;
+      $("ct-trang-thai").className = "nhan-tt" + (kho.trang_thai === "hoat_dong" ? "" : " ngung");
+      $("ct-thong-tin").replaceChildren(...[["Mã kho", kho.ma_kho], ["Tên kho", kho.ten_kho], ["Địa chỉ", kho.dia_chi || "Chưa có địa chỉ"], ["Trạng thái", kho.ten_trang_thai]]
+        .flatMap(([nhan, giaTri]) => [Object.assign(document.createElement("span"), { textContent: nhan }), Object.assign(document.createElement("div"), { textContent: giaTri })]));
+      $("ct-so-mat-hang").textContent = dinhDangSo(kho.cac_san_pham.length);
 
       // Số lượng tồn kho: cộng số lượng của các sản phẩm (đều tính theo đơn vị tính chính của từng sản phẩm)
       const tongSoLuong = kho.cac_san_pham.reduce((tong, sp) => tong + sp.so_luong_ton, 0);
       $("ct-so-luong").textContent = dinhDangSo(tongSoLuong);
       $("ct-gia-tri").textContent = dinhDangTien(kho.tong_gia_tri_ton) + " đ";
 
+      if (!hopChiTiet.open) {
+        trangCt = 1;
+        $("ct-tim").value = "";
+        hopForm.close();
+        $("the-ds").hidden = true;
+        hopChiTiet.show();
+        $("khe-tren-trai").textContent = "Kho  ›  Chi tiết kho";
+        window.scrollTo(0, 0);
+      }
+      veSanPham();
+    }
+
+    let trangCt = 1;
+    const MOI_TRANG = 10;
+    function veSanPham() {
+      const kho = khoDangXem, tim = $("ct-tim").value.trim().toLowerCase();
+      const loc = kho.cac_san_pham.filter((sp) => (sp.ten_san_pham + " " + sp.ma_san_pham.join(" ")).toLowerCase().includes(tim));
+      const soTrang = Math.max(1, Math.ceil(loc.length / MOI_TRANG));
+      trangCt = Math.min(trangCt, soTrang);
+      const dau = (trangCt - 1) * MOI_TRANG, danhSach = loc.slice(dau, dau + MOI_TRANG);
+      $("ct-dem").textContent = loc.length ? `Hiển thị ${dau + 1} - ${dau + danhSach.length} / ${loc.length} sản phẩm` : "";
+      $("ct-so-trang").textContent = `${trangCt}/${soTrang}`;
+      $("ct-truoc").disabled = trangCt <= 1;
+      $("ct-sau").disabled = trangCt >= soTrang;
       const thanCt = $("ct-than-bang");
       thanCt.replaceChildren();
       if (kho.cac_san_pham.length === 0) {
@@ -443,7 +444,7 @@
         dong.appendChild(o);
         thanCt.appendChild(dong);
       }
-      for (const sp of kho.cac_san_pham) {
+      for (const sp of danhSach) {
         const dong = document.createElement("tr");
         dong.append(
           oChu(sp.ma_san_pham.join(", ")),
@@ -463,7 +464,6 @@
         }
         thanCt.appendChild(dong);
       }
-      if (!hopChiTiet.open) hopChiTiet.showModal();
     }
 
     // Bỏ một sản phẩm khỏi kho (không xóa sản phẩm ở hàng hóa)
@@ -543,8 +543,20 @@
       moChiTiet(khoDangXem.id);
     });
 
-    $("nut-dong-ct").addEventListener("click", () => hopChiTiet.close());
+    $("nut-dong-ct").addEventListener("click", () => {
+      hopChiTiet.close();
+      hopForm.close();
+      $("the-ds").hidden = false;
+      $("khe-tren-trai").textContent = "Kho  ›  Danh sách kho";
+      taiDanhSach();
+    });
+    $("ct-sua").addEventListener("click", () => moFormSua(khoDangXem));
+    $("ct-tim").addEventListener("input", () => { trangCt = 1; veSanPham(); });
+    $("ct-truoc").addEventListener("click", () => { trangCt--; veSanPham(); });
+    $("ct-sau").addEventListener("click", () => { trangCt++; veSanPham(); });
 
+    $("khe-tren-trai").textContent = "Kho  ›  Danh sách kho";
+    document.addEventListener("DOMContentLoaded", () => $("noi-dung-trang").append(hopChiTiet, hopForm));
     taiDanhSach();
   </script>
 </body>

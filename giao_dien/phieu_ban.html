@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quản lý bán hàng - Bán hàng</title>
+  <link rel="stylesheet" href="/tai-nguyen/khung.css">
   <style>
     /* ---------- Màu và chữ: giữ đúng tone của các trang hiện có (phieu_ban.html, hang_hoa.html...) ---------- */
     :root {
-      --nen: #f5f6f2; --chu: #1d2723; --mo: #5d6a64; --vien: #d6dad3; --vien-nhat: #eef0ec;
-      --xanh: #0e6655; --xanh-nhat: #e8f3ee; --xanh-hover: #f0f5f2; --tieu-de-bang: #fafbf8;
+      --nen: #f1f4fb; --chu: #1c2a45; --mo: #6b7790; --vien: #e3e8f2; --vien-nhat: #eef1f8;
+      --xanh: #2f6df0; --xanh-nhat: #e8f0ff; --xanh-hover: #e8f0ff; --tieu-de-bang: #f6f8fd;
       --do: #b23a2b; --do-nhat: #fbeceb; --vang-nhat: #fdf3d8; --vang-chu: #8a6100; --luc-chu: #1e7a3c; --luc-nhat: #e0f1e6;
     }
     * { box-sizing: border-box; }
@@ -42,8 +43,8 @@
     .nhan.da-huy { background: #f6e0dc; color: var(--do); }
 
     /* ---------- Khung trang ---------- */
-    .thanh-tren { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--vien); }
-    .thanh-tren .day { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 13px; }
+    .dau-bh { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--vien); }
+    .dau-bh .day { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 13px; }
     kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--vien); border-bottom-width: 2px; border-radius: 4px; background: var(--tieu-de-bang); }
 
     .khung-chinh { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
@@ -104,7 +105,7 @@
     .khung-khoi .khoi.tat { background: var(--tieu-de-bang); color: var(--mo); }
     .khung-khoi .khoi label { margin: 0 0 0 auto; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
     /* Link "Xem gợi ý giá vốn nhập gần nhất": hiện khi rê chuột vào vùng tên sản phẩm (màn hình cảm ứng thì luôn hiện) */
-    .goi-y-link { border: 0; background: none; padding: 0; margin-left: 8px; font-size: 12px; font-weight: 400; color: #0e6655;
+    .goi-y-link { border: 0; background: none; padding: 0; margin-left: 8px; font-size: 12px; font-weight: 400; color: #2f6df0;
       text-decoration: underline; cursor: pointer; visibility: hidden; }
     .o-ten:hover .goi-y-link, .goi-y-link:focus { visibility: visible; }
     @media (hover: none) { .goi-y-link { visibility: visible; } }
@@ -176,16 +177,16 @@
 
     /* Ô tìm và chọn đối tác (nhà cung cấp / khách hàng): gõ mã hoặc tên, chọn trong danh sách gợi ý */
     .chon-dt { position: relative; flex: 1; min-width: 0; }
-    .chon-dt > input[type=search] { width: 100%; padding: 8px 10px 8px 34px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; background: #fff; color: #1d2723; }
-    .chon-dt .icon-tim-dt { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; color: #5d6a64; pointer-events: none; }
+    .chon-dt > input[type=search] { width: 100%; padding: 8px 10px 8px 34px; border: 1px solid #e3e8f2; border-radius: 6px; font: inherit; background: #fff; color: #1c2a45; }
+    .chon-dt .icon-tim-dt { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; color: #6b7790; pointer-events: none; }
     .chon-dt .ds-goi-y { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 2px); max-height: 260px; overflow-y: auto; background: #fff;
-      border: 1px solid #d6dad3; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+      border: 1px solid #e3e8f2; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
     .chon-dt .ds-goi-y[hidden] { display: none; }
     .chon-dt .muc { padding: 7px 12px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; font-size: 15px; }
-    .chon-dt .muc small { color: #5d6a64; font-size: 12px; white-space: nowrap; }
-    .chon-dt .muc.dang-chon, .chon-dt .muc:hover { background: #e8f3ee; }
-    .chon-dt .muc b { color: #0e6655; font-weight: 700; }
-    .chon-dt .khong-co { padding: 9px 12px; color: #5d6a64; font-size: 13px; }
+    .chon-dt .muc small { color: #6b7790; font-size: 12px; white-space: nowrap; }
+    .chon-dt .muc.dang-chon, .chon-dt .muc:hover { background: #e8f0ff; }
+    .chon-dt .muc b { color: #2f6df0; font-weight: 700; }
+    .chon-dt .khong-co { padding: 9px 12px; color: #6b7790; font-size: 13px; }
     /* Ô chọn kèm nút "+" thêm nhanh khách hàng, và form thêm nhanh (cùng kiểu form trang Đối tác) */
     .co-nut-cong { display: flex; gap: 6px; align-items: stretch; }
     .co-nut-cong > select { flex: 1; min-width: 0; }
@@ -290,12 +291,28 @@
       .bien-lai { box-shadow: none; margin: 0; }
       .to-in { zoom: 1 !important; width: auto !important; min-height: 0 !important; padding: 0 !important; box-shadow: none; }
     }
+
+    /* ===== Giao diện mới ===== */
+    body { display: block; height: auto; }
+    .dau-bh { display: flex; align-items: center; gap: 12px; margin-top: 8px; border: 0; background: none; padding: 0 0 10px; }
+    .khung-chinh { grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+    .cot-trai, .cot-phai { background: #fff; border: 0; border-radius: 12px; box-shadow: var(--bong); padding: 16px; overflow: visible; }
+    .dau-phieu { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+    .dau-phieu input, .dau-phieu select, .dau-phieu textarea { width: 100%; box-sizing: border-box; }
+    .dau-phieu .ca-hang { grid-column: 1 / -1; }
+    .dau-phieu .hai-o { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: span 2; }
+    @media (max-width: 700px) { .dau-phieu .hai-o { grid-column: auto; } }
+    .khung-luoi { min-height: 240px; max-height: 55vh; }
+    .tong-duoi { margin-left: auto; width: min(420px, 100%); }
+    @media (max-width: 1100px) { .khung-chinh { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <script src="/tai-nguyen/phien.js"></script>
+  <script src="/tai-nguyen/khung.js"></script>
   <!-- Thanh trên cùng -->
-  <header class="thanh-tren">
+  <script>document.getElementById("khe-tren-trai").textContent = "Bán hàng  ›  Phiếu bán";</script>
+  <header class="dau-bh">
     <h1>Bán hàng</h1>
         <span class="nhan dat-hang" id="nhan-che-do">Hóa đơn mới</span>
     <div class="day">
@@ -307,6 +324,33 @@
   <div class="khung-chinh">
     <!-- ================= Cột trái: tìm sản phẩm và dòng hàng ================= -->
     <main class="cot-trai">
+      <div class="dau-phieu">
+      <section>
+        <label for="f-khach-hang-tim">Khách hàng</label>
+        <div class="co-nut-cong">
+          <div class="chon-dt">
+            <svg class="icon-tim-dt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" id="f-khach-hang-tim" placeholder="Khách lẻ. Gõ mã hoặc tên để chọn khách hàng" autocomplete="off">
+            <input type="hidden" id="f-khach-hang">
+            <div class="ds-goi-y" id="ds-khach-hang" hidden></div>
+          </div>
+          <button type="button" class="nut-cong" id="nut-them-khach" title="Thêm khách hàng mới" aria-label="Thêm khách hàng mới">+</button>
+        </div>
+        <div class="goi-y-form" id="ghi-chu-khach"></div>
+      </section>
+        <div class="hai-o">
+          <div><label for="f-ngay">Ngày</label><input type="date" id="f-ngay"></div>
+          <div><label for="f-gio">Giờ</label><input type="time" id="f-gio"></div>
+        </div>
+        <div>
+          <label for="f-kho">Kho xuất</label>
+          <select id="f-kho"><option value="">Chưa chọn kho xuất</option></select>
+        </div>
+        <div class="ca-hang"><div>
+          <label for="f-ghi-chu">Ghi chú</label>
+          <textarea id="f-ghi-chu" rows="2" placeholder="Ví dụ: sáng lấy hàng"></textarea>
+        </div></div>
+      </div>
       <div>
         <div class="o-tim-boc">
           <svg class="icon-tim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -351,45 +395,35 @@
       <!-- Các khối định mức (giảm giá theo số lượng gộp) do máy chủ tính; tick "Không áp dụng" để tắt khối đó -->
       <div class="khung-khoi" id="khung-khoi" hidden></div>
 
+      <section class="nhom-tien tong-duoi">
+        <div class="dong-tien"><span>Cộng tiền hàng</span><strong id="t-cong">0</strong></div>
+        <div class="dong-tien">
+          <label for="f-ck" style="margin:0; font-size:15px; color:inherit">Chiết khấu</label>
+          <div class="nhap-ck">
+            <input type="text" id="f-ck" class="o-so" inputmode="decimal" value="0" aria-label="Giá trị chiết khấu cả hóa đơn">
+            <select id="f-ck-kieu" aria-label="Kiểu chiết khấu cả hóa đơn"><option value="phan_tram">%</option><option value="gia_tri">đ</option></select>
+          </div>
+        </div>
+        <div class="tong-thanh-toan"><span>Tổng cộng thanh toán</span><strong id="t-tong">0</strong></div>
+      </section>
+
       <div class="chan-trai">
         <button type="button" id="nut-danh-sach">Danh sách hóa đơn</button>
         <a href="/trang/tra-hang?loai=da_ban">Trả hàng đã bán</a>
         <!-- Khi ghép vào dự án: đổi thành trang chủ (dashboard) -->
-        <a href="/">← Quay lại trang chủ</a>
       </div>
     </main>
 
     <!-- ================= Cột phải: thông tin hóa đơn, tiền, thanh toán ================= -->
     <aside class="cot-phai">
-      <section>
-        <label for="f-khach-hang-tim">Khách hàng</label>
-        <div class="co-nut-cong">
-          <div class="chon-dt">
-            <svg class="icon-tim-dt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-            <input type="search" id="f-khach-hang-tim" placeholder="Khách lẻ. Gõ mã hoặc tên để chọn khách hàng" autocomplete="off">
-            <input type="hidden" id="f-khach-hang">
-            <div class="ds-goi-y" id="ds-khach-hang" hidden></div>
-          </div>
-          <button type="button" class="nut-cong" id="nut-them-khach" title="Thêm khách hàng mới" aria-label="Thêm khách hàng mới">+</button>
-        </div>
-        <div class="goi-y-form" id="ghi-chu-khach"></div>
-      </section>
+      <h3 style="margin:0;color:#2f6df0">Thông tin thanh toán</h3>
 
       <section>
         <label for="f-ma">Mã đơn hàng</label>
         <input type="text" id="f-ma" readonly placeholder="Tự tạo khi lưu">
-        <div class="hai-o" style="margin-top: 10px">
-          <div><label for="f-ngay">Ngày</label><input type="date" id="f-ngay"></div>
-          <div><label for="f-gio">Giờ</label><input type="time" id="f-gio"></div>
-        </div>
-        <div style="margin-top: 10px">
-          <label for="f-kho">Kho xuất</label>
-          <select id="f-kho"><option value="">Chưa chọn kho xuất</option></select>
-        </div>
-        <div style="margin-top: 10px">
-          <label for="f-ghi-chu">Ghi chú</label>
-          <textarea id="f-ghi-chu" rows="2" placeholder="Ví dụ: sáng lấy hàng"></textarea>
-        </div>
+        
+        
+        
         <div style="margin-top: 10px">
           <label for="f-trang-thai">Trạng thái</label>
           <select id="f-trang-thai">
@@ -408,17 +442,6 @@
         </div>
       </section>
 
-      <section class="nhom-tien">
-        <div class="dong-tien"><span>Cộng tiền hàng</span><strong id="t-cong">0</strong></div>
-        <div class="dong-tien">
-          <label for="f-ck" style="margin:0; font-size:15px; color:inherit">Chiết khấu</label>
-          <div class="nhap-ck">
-            <input type="text" id="f-ck" class="o-so" inputmode="decimal" value="0" aria-label="Giá trị chiết khấu cả hóa đơn">
-            <select id="f-ck-kieu" aria-label="Kiểu chiết khấu cả hóa đơn"><option value="phan_tram">%</option><option value="gia_tri">đ</option></select>
-          </div>
-        </div>
-        <div class="tong-thanh-toan"><span>Tổng cộng thanh toán</span><strong id="t-tong">0</strong></div>
-      </section>
 
       <section class="nhom-tien" id="khoi-thanh-toan">
         <div>
@@ -527,7 +550,7 @@
 
   <dialog id="hop-in">
     <div class="dau-hop"><span id="in-tieu-de">Xem trước phiếu in</span></div>
-    <div class="chon-kho-in" id="chon-kho-in">Mẫu in: <b id="ten-mau-in"></b> <span style="color:#5d6a64">(đổi trong Cài đặt)</span></div>
+    <div class="chon-kho-in" id="chon-kho-in">Mẫu in: <b id="ten-mau-in"></b> <span style="color:#6b7790">(đổi trong Cài đặt)</span></div>
     <div class="than-hop"><div class="to-in" id="to-in" hidden></div><div class="bien-lai" id="bien-lai"></div></div>
     <div class="chan-hop">
       <button type="button" id="in-dong">Đóng</button>
