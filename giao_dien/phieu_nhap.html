@@ -33,7 +33,7 @@
       border-radius: 6px; font: inherit; background: #fff; color: var(--chu);
     }
     /* Ô bị khóa vì chỉ xem phiếu: nền xám nhạt nhưng chữ vẫn rõ */
-    input:disabled, select:disabled { background: #f3f4f0; color: var(--chu); }
+    input:disabled, select:disabled { background: #f3f6fd; color: var(--chu); }
     /* Ô máy tự tính (không cho nhập): nền xám để phân biệt với ô nhập */
     input[readonly] { background: #e9ecea; }
     button { padding: 8px 14px; border: 1px solid var(--vien); border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
@@ -65,7 +65,7 @@
 
     /* Hộp thoại form phiếu nhập */
     dialog { width: min(1180px, 96vw); padding: 0; border: 1px solid var(--vien); border-radius: 10px; color: var(--chu); }
-    dialog::backdrop { background: rgba(20, 30, 26, .45); }
+    dialog::backdrop { background: rgba(20, 30, 60, .45); }
     .dau-hop { padding: 14px 20px; border-bottom: 1px solid var(--vien); font-weight: 650; font-size: 17px; display: flex; align-items: center; gap: 10px; }
     .than-hop { padding: 16px 20px; max-height: 70vh; overflow-y: auto; }
     .chan-hop { padding: 12px 20px; border-top: 1px solid var(--vien); display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
@@ -137,7 +137,7 @@
     /* Bảng gợi ý sản phẩm: dùng chung cho mọi dòng, đặt ngay dưới ô đang gõ */
     .goi-y-sp { position: fixed; z-index: 10; display: none; background: #fff; border: 1px solid var(--vien);
       border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .15); max-height: 280px; overflow-y: auto; }
-    .goi-y-sp button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #eef0ec;
+    .goi-y-sp button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #eef1f8;
       border-radius: 0; background: #fff; padding: 8px 12px; }
     .goi-y-sp button:hover { background: var(--chinh-nhat); }
     .goi-y-sp .ten { font-weight: 600; }

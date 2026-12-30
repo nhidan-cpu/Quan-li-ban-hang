@@ -5,16 +5,16 @@
 (function () {
   const kieu = document.createElement("style");
   kieu.textContent = `
-    .chung-tu { margin: 10px 0 0; border: 1px solid #d6dad3; border-radius: 8px; background: #fff; font-size: 14px; }
-    .chung-tu summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: #0e6655; }
+    .chung-tu { margin: 10px 0 0; border: 1px solid #e3e8f2; border-radius: 8px; background: #fff; font-size: 14px; }
+    .chung-tu summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: #2f6df0; }
     .chung-tu table { width: 100%; border-collapse: collapse; }
-    .chung-tu th, .chung-tu td { padding: 6px 12px; text-align: left; border-top: 1px solid #e6e9e3; }
-    .chung-tu th { font-size: 12px; color: #5d6a64; font-weight: 600; }
+    .chung-tu th, .chung-tu td { padding: 6px 12px; text-align: left; border-top: 1px solid #e3e8f2; }
+    .chung-tu th { font-size: 12px; color: #6b7790; font-weight: 600; }
     .chung-tu td.so { text-align: right; white-space: nowrap; }
     .chung-tu tr.bam { cursor: pointer; }
-    .chung-tu tr.bam:hover { background: #eef6f2; }
+    .chung-tu tr.bam:hover { background: #eef3ff; }
     .chung-tu .huy { color: #b23a2b; }
-    .chung-tu .trong { padding: 8px 12px; color: #5d6a64; border-top: 1px solid #e6e9e3; }
+    .chung-tu .trong { padding: 8px 12px; color: #6b7790; border-top: 1px solid #e3e8f2; }
   `;
   document.head.appendChild(kieu);
 

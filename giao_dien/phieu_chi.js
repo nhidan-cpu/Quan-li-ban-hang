@@ -10,21 +10,21 @@
   ];
   const kieu = document.createElement("style");
   kieu.textContent = `
-    #hop-phieu-chi { width: min(680px, 95vw); padding: 0; border: 1px solid #d6dad3; border-radius: 10px; color: #1d2723; font-family: inherit; }
-    #hop-phieu-chi::backdrop { background: rgba(20, 30, 26, .45); }
-    #hop-phieu-chi .pc-dau { padding: 14px 20px; border-bottom: 1px solid #d6dad3; font-weight: 650; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+    #hop-phieu-chi { width: min(680px, 95vw); padding: 0; border: 1px solid #e3e8f2; border-radius: 10px; color: #1c2a45; font-family: inherit; }
+    #hop-phieu-chi::backdrop { background: rgba(20, 30, 60, .45); }
+    #hop-phieu-chi .pc-dau { padding: 14px 20px; border-bottom: 1px solid #e3e8f2; font-weight: 650; font-size: 17px; display: flex; align-items: center; gap: 10px; }
     #hop-phieu-chi .pc-than { padding: 16px 20px; max-height: 72vh; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
-    #hop-phieu-chi .pc-chan { padding: 12px 20px; border-top: 1px solid #d6dad3; display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
-    #hop-phieu-chi label { display: block; font-size: 13px; color: #5d6a64; margin-bottom: 4px; }
-    #hop-phieu-chi input, #hop-phieu-chi select, #hop-phieu-chi textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; background: #fff; color: #1d2723; }
+    #hop-phieu-chi .pc-chan { padding: 12px 20px; border-top: 1px solid #e3e8f2; display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+    #hop-phieu-chi label { display: block; font-size: 13px; color: #6b7790; margin-bottom: 4px; }
+    #hop-phieu-chi input, #hop-phieu-chi select, #hop-phieu-chi textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #e3e8f2; border-radius: 6px; font: inherit; background: #fff; color: #1c2a45; }
     #hop-phieu-chi textarea { resize: vertical; min-height: 64px; }
-    #hop-phieu-chi input:disabled, #hop-phieu-chi select:disabled, #hop-phieu-chi textarea:disabled { background: #f3f4f0; color: #5d6a64; }
+    #hop-phieu-chi input:disabled, #hop-phieu-chi select:disabled, #hop-phieu-chi textarea:disabled { background: #f3f6fd; color: #6b7790; }
     #hop-phieu-chi .pc-rong { grid-column: 1 / -1; }
     #hop-phieu-chi .pc-tay { margin-top: 6px; }
-    #hop-phieu-chi .pc-ghi-chu { font-size: 13px; color: #0e6655; background: #e8f3ee; border-radius: 6px; padding: 8px 10px; }
+    #hop-phieu-chi .pc-ghi-chu { font-size: 13px; color: #2f6df0; background: #e8f0ff; border-radius: 6px; padding: 8px 10px; }
     #hop-phieu-chi .pc-loi { color: #b23a2b; margin-right: auto; font-size: 14px; }
-    #hop-phieu-chi button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
-    #hop-phieu-chi button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    #hop-phieu-chi button { padding: 8px 14px; border: 1px solid #e3e8f2; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    #hop-phieu-chi button.chinh { background: #2f6df0; border-color: #2f6df0; color: #fff; font-weight: 600; }
     #hop-phieu-chi button:disabled { opacity: .5; cursor: not-allowed; }
     #hop-phieu-chi .pc-nhan { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e0f1e6; color: #1e7a3c; }
     #hop-phieu-chi .pc-nhan.da_huy { background: #f6e0dc; color: #b23a2b; }
@@ -197,14 +197,14 @@
   function hoiGhiNhanNo(chenh, vietLai) {
     return new Promise((xong) => {
       const h = tao("dialog"); h.id = "hop-hoi-no";
-      h.style.cssText = "width:min(460px,92vw);padding:0;border:1px solid #d6dad3;border-radius:10px;color:#1d2723;font-family:inherit";
+      h.style.cssText = "width:min(460px,92vw);padding:0;border:1px solid #e3e8f2;border-radius:10px;color:#1c2a45;font-family:inherit";
       const t = tao("div", "", ""); t.style.cssText = "padding:16px 20px;line-height:1.5";
       t.textContent = `Tiền thực chi < giá trị còn nợ ${dinhDangTien(chenh)} đ, bạn có muốn ghi nhận công nợ không?`;
-      const c = tao("div", ""); c.style.cssText = "padding:12px 20px;border-top:1px solid #d6dad3;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap";
+      const c = tao("div", ""); c.style.cssText = "padding:12px 20px;border-top:1px solid #e3e8f2;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap";
       let kq = null;
       const nut = (chu, v, chinh) => {
         const b = tao("button", chinh ? "chinh" : "", chu); b.type = "button";
-        b.style.cssText = "padding:8px 14px;border:1px solid " + (chinh ? "#0e6655" : "#d6dad3") + ";border-radius:6px;font:inherit;cursor:pointer;background:" + (chinh ? "#0e6655;color:#fff;font-weight:600" : "#fff");
+        b.style.cssText = "padding:8px 14px;border:1px solid " + (chinh ? "#2f6df0" : "#e3e8f2") + ";border-radius:6px;font:inherit;cursor:pointer;background:" + (chinh ? "#2f6df0;color:#fff;font-weight:600" : "#fff");
         b.addEventListener("click", () => { kq = v; h.close(); }); return b;
       };
       c.append(nut("Quay lại", null), nut("Không – làm tròn", "giam"), nut("Ghi nhận công nợ", "no", true));

@@ -13,17 +13,17 @@
     nav.menu.dang-cho { visibility: hidden; }
     nav.menu { flex-wrap: wrap; row-gap: 6px; align-items: baseline; }
     nav.menu a, nav.menu summary { white-space: nowrap; }
-    .nguoi-dung-menu { margin-left: auto; color: #5d6a64; display: flex; gap: 10px; align-items: baseline; white-space: nowrap; }
-    .nguoi-dung-menu b { color: #1d2723; font-weight: 600; }
-    dialog.doi-mat-khau { border: 0; border-radius: 12px; padding: 20px 22px; width: min(380px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); font-family: system-ui, "Segoe UI", sans-serif; color: #1d2723; }
-    dialog.doi-mat-khau::backdrop { background: rgba(20, 30, 26, .45); }
+    .nguoi-dung-menu { margin-left: auto; color: #6b7790; display: flex; gap: 10px; align-items: baseline; white-space: nowrap; }
+    .nguoi-dung-menu b { color: #1c2a45; font-weight: 600; }
+    dialog.doi-mat-khau { border: 0; border-radius: 12px; padding: 20px 22px; width: min(380px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.3); font-family: system-ui, "Segoe UI", sans-serif; color: #1c2a45; }
+    dialog.doi-mat-khau::backdrop { background: rgba(20, 30, 60, .45); }
     dialog.doi-mat-khau h3 { margin: 0 0 12px; }
-    dialog.doi-mat-khau label { display: block; font-size: 13px; color: #5d6a64; margin: 10px 0 4px; }
-    dialog.doi-mat-khau input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d6dad3; border-radius: 6px; font: inherit; }
+    dialog.doi-mat-khau label { display: block; font-size: 13px; color: #6b7790; margin: 10px 0 4px; }
+    dialog.doi-mat-khau input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #e3e8f2; border-radius: 6px; font: inherit; }
     dialog.doi-mat-khau .loi { color: #b23a2b; font-size: 14px; min-height: 18px; margin: 10px 0 0; }
     dialog.doi-mat-khau .nut { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-    dialog.doi-mat-khau button { padding: 8px 14px; border: 1px solid #d6dad3; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
-    dialog.doi-mat-khau button.chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
+    dialog.doi-mat-khau button { padding: 8px 14px; border: 1px solid #e3e8f2; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+    dialog.doi-mat-khau button.chinh { background: #2f6df0; border-color: #2f6df0; color: #fff; font-weight: 600; }
   `;
   document.head.appendChild(kieu);
 

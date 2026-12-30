@@ -25,7 +25,7 @@
     .nut-thao-tac.xoa:hover:not(:disabled) { background: #fdeceb; }
     .nut-thao-tac:disabled { opacity: .35; cursor: not-allowed; }
     .thong-bao-nho { position: fixed; z-index: 9999; top: 16px; right: 16px; max-width: min(420px, 92vw); padding: 10px 14px; border-radius: 8px;
-      background: #1d2723; color: #fff; font-size: 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
+      background: #1c2a45; color: #fff; font-size: 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
     .thong-bao-nho.loi { background: #b23a2b; }
   `;
   document.head.appendChild(kieu);
@@ -80,20 +80,20 @@
     const k = document.createElement("style");
     k.id = "kieu-hop-xac-nhan";
     k.textContent = `
-      dialog.hop-xac-nhan { width: min(420px, 92vw); padding: 0; border: 1px solid #d6dad3; border-radius: 12px; color: #1d2723;
-        font-family: inherit; box-shadow: 0 12px 40px rgba(20, 30, 26, .25); }
-      dialog.hop-xac-nhan::backdrop { background: rgba(20, 30, 26, .45); }
+      dialog.hop-xac-nhan { width: min(420px, 92vw); padding: 0; border: 1px solid #e3e8f2; border-radius: 12px; color: #1c2a45;
+        font-family: inherit; box-shadow: 0 12px 40px rgba(20, 30, 60, .25); }
+      dialog.hop-xac-nhan::backdrop { background: rgba(20, 30, 60, .45); }
       .hop-xac-nhan .xn-dau { display: flex; align-items: center; gap: 10px; padding: 16px 20px 6px; font-weight: 650; font-size: 18px; }
       .hop-xac-nhan .xn-dau svg { flex: none; }
       .hop-xac-nhan .xn-dau span { flex: 1; }
-      .hop-xac-nhan .xn-dong { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #5d6a64; padding: 2px 6px; border-radius: 6px; }
-      .hop-xac-nhan .xn-dong:hover { background: #f0f2ee; }
+      .hop-xac-nhan .xn-dong { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #6b7790; padding: 2px 6px; border-radius: 6px; }
+      .hop-xac-nhan .xn-dong:hover { background: #eef2fb; }
       .hop-xac-nhan .xn-noi-dung { padding: 10px 20px 18px; line-height: 1.5; white-space: pre-line; }
       .hop-xac-nhan .xn-nut { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px 18px; }
-      .hop-xac-nhan .xn-nut button { padding: 8px 20px; border: 1px solid #d6dad3; border-radius: 8px; background: #fff; color: #1d2723; font: inherit; cursor: pointer; }
-      .hop-xac-nhan .xn-nut button:hover { background: #f0f2ee; }
-      .hop-xac-nhan .xn-nut button.xn-chinh { background: #0e6655; border-color: #0e6655; color: #fff; font-weight: 600; }
-      .hop-xac-nhan .xn-nut button.xn-chinh:hover { background: #0b5547; }
+      .hop-xac-nhan .xn-nut button { padding: 8px 20px; border: 1px solid #e3e8f2; border-radius: 8px; background: #fff; color: #1c2a45; font: inherit; cursor: pointer; }
+      .hop-xac-nhan .xn-nut button:hover { background: #eef2fb; }
+      .hop-xac-nhan .xn-nut button.xn-chinh { background: #2f6df0; border-color: #2f6df0; color: #fff; font-weight: 600; }
+      .hop-xac-nhan .xn-nut button.xn-chinh:hover { background: #1f55c9; }
       .hop-xac-nhan .xn-nut button.xn-nguy { background: #b23a2b; border-color: #b23a2b; }
       .hop-xac-nhan .xn-nut button.xn-nguy:hover { background: #962f22; }
     `;
