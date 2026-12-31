@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pathlib import Path
 
 # mo_ket_noi: mở kết nối dữ liệu; tao_bang: tạo bảng nếu chưa có
+from nghiep_vu import hinh_anh
 from nghiep_vu.co_so_du_lieu import mo_ket_noi, tao_bang
 
 # Phần xử lý nghiệp vụ: hàng hóa, đối tác (nhà cung cấp và khách hàng), phiếu nhập, tồn kho
@@ -267,6 +268,30 @@ def xem_hang_hoa(san_pham_id: int):
     if san_pham is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm.")
     return san_pham
+
+
+# Ảnh sản phẩm: trình duyệt gửi thẳng nội dung file JPEG trong thân yêu cầu
+@app.get("/hang-hoa/{san_pham_id}/hinh-anh")
+def xem_hinh_anh(san_pham_id: int):
+    du_lieu = hinh_anh.doc_hinh(san_pham_id)
+    if du_lieu is None:
+        raise HTTPException(status_code=404, detail="Sản phẩm chưa có ảnh.")
+    return Response(content=du_lieu, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.put("/hang-hoa/{san_pham_id}/hinh-anh")
+async def luu_hinh_anh(san_pham_id: int, request: Request):
+    try:
+        hinh_anh.luu_hinh(san_pham_id, await request.body())
+    except ValueError as loi:
+        raise HTTPException(status_code=400, detail=str(loi))
+    return {"thong_bao": "Đã lưu ảnh."}
+
+
+@app.delete("/hang-hoa/{san_pham_id}/hinh-anh")
+def xoa_hinh_anh(san_pham_id: int):
+    hinh_anh.xoa_hinh(san_pham_id)
+    return {"thong_bao": "Đã xóa ảnh."}
 
 
 # Hình dạng của một dòng đơn vị chuyển đổi khi gửi lên

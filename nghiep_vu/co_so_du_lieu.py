@@ -626,5 +626,7 @@ def tao_bang():
     if can_dien_gia_von:
         from nghiep_vu.gia_von import dien_gia_von_hoa_don_cu
         dien_gia_von_hoa_don_cu(ket_noi)
+    # Ảnh hàng hóa để ở bảng riêng cho việc đọc danh sách sản phẩm không bị nặng
+    ket_noi.execute("CREATE TABLE IF NOT EXISTS hinh_san_pham (san_pham_id INTEGER PRIMARY KEY, du_lieu BLOB NOT NULL)")
     ket_noi.commit()
     ket_noi.close()

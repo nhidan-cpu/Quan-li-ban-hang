@@ -446,6 +446,7 @@ def xoa_san_pham(san_pham_id):
         # Xóa các dòng phụ thuộc trước, rồi xóa sản phẩm (thiếu một bước thì hủy hết)
         for bang in ("ma_san_pham", "don_vi_chuyen_doi", "bang_gia_dong", "bang_dinh_muc_san_pham", "kho_san_pham"):
             ket_noi.execute(f"DELETE FROM {bang} WHERE san_pham_id = ?", (san_pham_id,))
+        ket_noi.execute("DELETE FROM hinh_san_pham WHERE san_pham_id = ?", (san_pham_id,))
         ket_noi.execute("DELETE FROM san_pham WHERE id = ?", (san_pham_id,))
         ket_noi.commit()
     except Exception:

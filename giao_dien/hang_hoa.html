@@ -121,6 +121,12 @@
             <option value="">— Chưa chọn —</option>
             <option>5%</option><option>8%</option><option>10%</option><option>KCT</option><option>KKKNT</option><option>Khác</option>
           </select></div>
+        <div class="hang-form" style="margin-top:12px"><label for="f-anh">Hình ảnh</label>
+          <div>
+            <img id="xem-anh" alt="Ảnh sản phẩm" hidden style="display:block;max-width:160px;max-height:160px;border-radius:8px;margin-bottom:8px">
+            <input type="file" id="f-anh" accept="image/*">
+            <button type="button" id="nut-xoa-anh" hidden>Xóa ảnh</button>
+          </div></div>
       </div>
     </details>
 
@@ -354,6 +360,42 @@
 
     const docTinhChat = () => document.querySelector('input[name="tinh-chat"]:checked').value;
 
+    // ----- Hình ảnh -----
+    let anhMoi = null, boAnh = false;      // ảnh vừa chọn (chưa lưu) và cờ "xóa ảnh đang có"
+    const xemAnh = $("xem-anh");
+    function hienAnh(diaChi) {
+      xemAnh.hidden = !diaChi;
+      $("nut-xoa-anh").hidden = !diaChi;
+      if (diaChi) xemAnh.src = diaChi; else xemAnh.removeAttribute("src");
+    }
+    xemAnh.addEventListener("error", () => hienAnh(""));      // sản phẩm chưa có ảnh
+
+    // Thu ảnh về cạnh dài nhất 600 điểm ảnh, đổi sang JPEG
+    async function thuNhoAnh(tep) {
+      const anh = await createImageBitmap(tep);
+      const tiLe = Math.min(1, 600 / Math.max(anh.width, anh.height));
+      const khung = document.createElement("canvas");
+      khung.width = Math.round(anh.width * tiLe);
+      khung.height = Math.round(anh.height * tiLe);
+      const ve = khung.getContext("2d");
+      ve.fillStyle = "#fff";                                  // nền trắng cho ảnh PNG trong suốt
+      ve.fillRect(0, 0, khung.width, khung.height);
+      ve.drawImage(anh, 0, 0, khung.width, khung.height);
+      return new Promise((xong) => khung.toBlob(xong, "image/jpeg", 0.85));
+    }
+    $("f-anh").addEventListener("change", async () => {
+      const tep = $("f-anh").files[0];
+      if (!tep) return;
+      try {
+        anhMoi = await thuNhoAnh(tep);
+        boAnh = false;
+        hienAnh(URL.createObjectURL(anhMoi));
+      } catch (loi) {
+        thongBaoLoi.textContent = "Không đọc được file ảnh này.";
+      }
+    });
+    $("nut-xoa-anh").addEventListener("click", () => { anhMoi = null; boAnh = true; $("f-anh").value = ""; hienAnh(""); });
+
     // Điền dữ liệu của một sản phẩm vào form (truyền {} để có form trống)
     function datForm(sp) {
       $("f-ten").value = sp.ten_san_pham || "";
@@ -362,6 +404,10 @@
       $("f-phan-loai").value = sp.phan_loai || "";
       $("f-dinh-muc").value = sp.dinh_muc_ton ?? "";
       $("f-thue").value = sp.thue_suat || "";
+      anhMoi = null;
+      boAnh = false;
+      $("f-anh").value = "";
+      hienAnh("");
       document.querySelector(`input[name="tinh-chat"][value="${sp.tinh_chat || "hang_hoa"}"]`).checked = true;
       $("f-kl-gia-tri").value = sp.khoi_luong_gia_tri ?? "";
       $("f-kl-don-vi").value = sp.khoi_luong_don_vi || "";
@@ -387,7 +433,7 @@
     function dongForm() { theForm.hidden = true; sanPhamDangSua = null; }
 
     function moForm() { sanPhamDangSua = null; datForm({}); hienForm("Thêm sản phẩm", false); }
-    function moFormSua(sp) { sanPhamDangSua = sp.id; datForm(sp); hienForm("Sửa sản phẩm", true); }
+    function moFormSua(sp) { sanPhamDangSua = sp.id; datForm(sp); hienForm("Sửa sản phẩm", true); hienAnh(`/hang-hoa/${sp.id}/hinh-anh?t=${Date.now()}`); }
     // Nhân bản: điền sẵn như sản phẩm cũ nhưng là sản phẩm mới, bỏ mã (mã vạch không được trùng) để máy tự tạo
     function moFormNhanBan(sp) {
       sanPhamDangSua = null;
@@ -423,6 +469,14 @@
         const loi = await phanHoi.json();
         thongBaoLoi.textContent = typeof loi.detail === "string" ? loi.detail : "Dữ liệu chưa đúng, bạn kiểm tra lại.";
         return;
+      }
+      // Lưu sản phẩm xong mới gửi ảnh, vì sản phẩm mới lúc này mới có id
+      if (anhMoi || (boAnh && dangSua)) {
+        const id = dangSua ? sanPhamDangSua : (await phanHoi.json()).id;
+        const kq = await fetch(`/hang-hoa/${id}/hinh-anh`, anhMoi
+          ? { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: anhMoi }
+          : { method: "DELETE" });
+        if (!kq.ok) ThaoTac.thongBao(await ThaoTac.layLoi(kq, "Sản phẩm đã lưu nhưng ảnh chưa lưu được."), "loi");
       }
       dongForm();
       ThaoTac.thongBao(dangSua ? "Đã lưu sản phẩm." : "Đã thêm sản phẩm.");
